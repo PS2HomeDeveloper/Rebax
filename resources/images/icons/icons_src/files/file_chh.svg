@@ -25,25 +25,13 @@
       <stop offset=".58" stop-color="#2484ca"/>
       <stop offset="1" stop-color="#12639c"/>
     </linearGradient>
-
-    <filter id="paperBlur">
-      <feGaussianBlur stdDeviation="28"/>
-    </filter>
-
-    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
-      <feGaussianBlur stdDeviation="34"/>
-    </filter>
-
-    <filter id="soft">
-      <feGaussianBlur stdDeviation="10"/>
-    </filter>
   </defs>
 
   <rect width="1536" height="1536" fill="url(#bg)"/>
 
   <path d="M250 128 Q250 100 278 100 H1008 L1262 354 V1375
            Q1262 1415 1222 1415 H278 Q250 1415 250 1387 Z"
-        fill="#24343b" opacity=".55" filter="url(#paperBlur)"/>
+        fill="#24343b" opacity=".55"/>
 
   <path d="M258 126 Q258 102 282 102 H1006 L1250 346 V1380
            Q1250 1402 1228 1402 H282 Q258 1402 258 1378 Z"
@@ -51,63 +39,111 @@
 
   <path d="M282 126 H995 L1228 359 V1368 H282 Z"
         fill="none" stroke="#43555c"
-        stroke-opacity=".22" stroke-width="10" filter="url(#soft)"/>
+        stroke-opacity=".22" stroke-width="10"/>
 
   <path d="M1006 102 L1250 346 H1034 Q1006 346 1006 318 Z"
-        fill="#17242a" opacity=".85" filter="url(#soft)"/>
+        fill="#17242a" opacity=".85"/>
 
   <path d="M1006 102 L1250 346 H1040 Q1006 346 1006 312 Z"
         fill="url(#fold)"/>
 
   <path d="M1018 116 L1226 324 H1044 Q1018 324 1018 298 Z"
-        fill="#819198" opacity=".16" filter="url(#soft)"/>
+        fill="#819198" opacity=".16"/>
 
   <!-- Blue glow -->
-  <text x="768" y="1180"
-        text-anchor="middle"
-        font-family="Arial, Helvetica, sans-serif"
-        font-size="500"
-        font-weight="900"
-        textLength="920"
-        lengthAdjust="spacingAndGlyphs"
-        fill="#238bd2"
-        opacity=".65"
-        filter="url(#glow)">chh</text>
+  <path d="
+    M458.09 1185.05
+    Q395.93 1185.05 362.07 1148.04
+    Q328.21 1111.02 328.21 1044.82
+    Q328.21 977.10 362.33 939.32
+    Q396.44 901.55 459.10 901.55
+    Q507.36 901.55 538.95 925.81
+    Q570.53 950.06 578.62 992.77
+    L507.11 996.30
+    Q504.08 975.33 491.95 962.82
+    Q479.82 950.32 457.59 950.32
+    Q402.75 950.32 402.75 1042.04
+    Q402.75 1136.54 458.60 1136.54
+    Q478.81 1136.54 492.45 1123.78
+    Q506.10 1111.02 509.38 1085.75
+    L580.64 1089.04
+    Q576.85 1117.08 560.55 1139.07
+    Q544.25 1161.05 517.72 1173.05
+    Q491.19 1185.05 458.09 1185.05 Z
+
+    M701.92 961.18
+    Q716.33 929.85 738.06 915.70
+    Q759.79 901.55 789.86 901.55
+    Q833.32 901.55 856.56 928.33
+    Q879.81 955.12 879.81 1006.66
+    V1180 H809.06 V1026.88
+    Q809.06 954.86 760.29 954.86
+    Q734.52 954.86 718.73 976.97
+    Q702.94 999.08 702.94 1033.70
+    V1180 H631.93 V805.03 H702.94 V907.36
+    Q702.94 934.90 700.91 961.18 Z
+
+    M1018.02 961.18
+    Q1032.43 929.85 1054.16 915.70
+    Q1075.89 901.55 1105.96 901.55
+    Q1149.42 901.55 1172.66 928.33
+    Q1195.91 955.12 1195.91 1006.66
+    V1180 H1125.16 V1026.88
+    Q1125.16 954.86 1076.39 954.86
+    Q1050.62 954.86 1034.83 976.97
+    Q1019.04 999.08 1019.04 1033.70
+    V1180 H948.03 V805.03 H1019.04 V907.36
+    Q1019.04 934.90 1017.01 961.18 Z"
+    fill="none" stroke="#238bd2"
+    stroke-width="65" stroke-opacity=".18"
+    stroke-linejoin="round" stroke-linecap="round"/>
 
   <!-- Main text -->
-  <text x="768" y="1180"
-        text-anchor="middle"
-        font-family="Arial, Helvetica, sans-serif"
-        font-size="500"
-        font-weight="900"
-        textLength="920"
-        lengthAdjust="spacingAndGlyphs"
-        fill="url(#blue)"
-        stroke="#5ab5f4"
-        stroke-opacity=".18"
-        stroke-width="5">chh</text>
+  <path d="
+    M458.09 1185.05
+    Q395.93 1185.05 362.07 1148.04
+    Q328.21 1111.02 328.21 1044.82
+    Q328.21 977.10 362.33 939.32
+    Q396.44 901.55 459.10 901.55
+    Q507.36 901.55 538.95 925.81
+    Q570.53 950.06 578.62 992.77
+    L507.11 996.30
+    Q504.08 975.33 491.95 962.82
+    Q479.82 950.32 457.59 950.32
+    Q402.75 950.32 402.75 1042.04
+    Q402.75 1136.54 458.60 1136.54
+    Q478.81 1136.54 492.45 1123.78
+    Q506.10 1111.02 509.38 1085.75
+    L580.64 1089.04
+    Q576.85 1117.08 560.55 1139.07
+    Q544.25 1161.05 517.72 1173.05
+    Q491.19 1185.05 458.09 1185.05 Z
 
-  <!-- Blue bloom -->
-  <text x="768" y="1180"
-        text-anchor="middle"
-        font-family="Arial, Helvetica, sans-serif"
-        font-size="500"
-        font-weight="900"
-        textLength="920"
-        lengthAdjust="spacingAndGlyphs"
-        fill="none"
-        stroke="#1978bd"
-        stroke-width="42"
-        stroke-opacity=".28"
-        filter="url(#soft)">chh</text>
+    M701.92 961.18
+    Q716.33 929.85 738.06 915.70
+    Q759.79 901.55 789.86 901.55
+    Q833.32 901.55 856.56 928.33
+    Q879.81 955.12 879.81 1006.66
+    V1180 H809.06 V1026.88
+    Q809.06 954.86 760.29 954.86
+    Q734.52 954.86 718.73 976.97
+    Q702.94 999.08 702.94 1033.70
+    V1180 H631.93 V805.03 H702.94 V907.36
+    Q702.94 934.90 700.91 961.18 Z
 
-  <!-- Crisp text -->
-  <text x="768" y="1180"
-        text-anchor="middle"
-        font-family="Arial, Helvetica, sans-serif"
-        font-size="500"
-        font-weight="900"
-        textLength="920"
-        lengthAdjust="spacingAndGlyphs"
-        fill="url(#blue)">chh</text>
+    M1018.02 961.18
+    Q1032.43 929.85 1054.16 915.70
+    Q1075.89 901.55 1105.96 901.55
+    Q1149.42 901.55 1172.66 928.33
+    Q1195.91 955.12 1195.91 1006.66
+    V1180 H1125.16 V1026.88
+    Q1125.16 954.86 1076.39 954.86
+    Q1050.62 954.86 1034.83 976.97
+    Q1019.04 999.08 1019.04 1033.70
+    V1180 H948.03 V805.03 H1019.04 V907.36
+    Q1019.04 934.90 1017.01 961.18 Z"
+    fill="url(#blue)"
+    stroke="#5ab5f4" stroke-opacity=".18"
+    stroke-width="5" stroke-linejoin="round"/>
+
 </svg>
