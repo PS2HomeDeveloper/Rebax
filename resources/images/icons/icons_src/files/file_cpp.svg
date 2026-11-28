@@ -1,5 +1,113 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-<path d="M14 5 H38 L52 19 V59 H14 Z" fill="#26323E" stroke="#5B6773" stroke-width="3" stroke-linejoin="round"/>
-<path d="M38 5 V19 H52 Z" fill="#5B6773" stroke="#5B6773" stroke-width="3" stroke-linejoin="round"/>
-<path d="M30 38 A6 6 0 1 0 30 50" fill="none" stroke="#4CC38A" stroke-width="4.5" stroke-linecap="round"/><path d="M36 38 V50 M31.5 44 H40.5 M45 38 V50 M40.5 44 H49.5" fill="none" stroke="#4CC38A" stroke-width="3.5" stroke-linecap="round" transform="translate(2 0)"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 1536 1536">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#000"/>
+      <stop offset=".5" stop-color="#020506"/>
+      <stop offset="1" stop-color="#000"/>
+    </linearGradient>
+
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#26363d"/>
+      <stop offset=".48" stop-color="#293a41"/>
+      <stop offset=".78" stop-color="#25353c"/>
+      <stop offset="1" stop-color="#18252b"/>
+    </linearGradient>
+
+    <linearGradient id="fold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#71838a" stop-opacity=".72"/>
+      <stop offset=".48" stop-color="#53676f" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#26363d" stop-opacity=".08"/>
+    </linearGradient>
+
+    <linearGradient id="green" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a3efbd"/>
+      <stop offset=".2" stop-color="#71d994"/>
+      <stop offset=".55" stop-color="#36b96a"/>
+      <stop offset="1" stop-color="#168b4b"/>
+    </linearGradient>
+
+    <filter id="paperBlur">
+      <feGaussianBlur stdDeviation="28"/>
+    </filter>
+
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="34"/>
+    </filter>
+
+    <filter id="soft">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+  </defs>
+
+  <rect width="1536" height="1536" fill="url(#bg)"/>
+
+  <path d="M250 128 Q250 100 278 100 H1008 L1262 354 V1375
+           Q1262 1415 1222 1415 H278 Q250 1415 250 1387 Z"
+        fill="#24343b" opacity=".55" filter="url(#paperBlur)"/>
+
+  <path d="M258 126 Q258 102 282 102 H1006 L1250 346 V1380
+           Q1250 1402 1228 1402 H282 Q258 1402 258 1378 Z"
+        fill="url(#paper)"/>
+
+  <path d="M282 126 H995 L1228 359 V1368 H282 Z"
+        fill="none" stroke="#43555c"
+        stroke-opacity=".22" stroke-width="10" filter="url(#soft)"/>
+
+  <path d="M1006 102 L1250 346 H1034 Q1006 346 1006 318 Z"
+        fill="#17242a" opacity=".85" filter="url(#soft)"/>
+
+  <path d="M1006 102 L1250 346 H1040 Q1006 346 1006 312 Z"
+        fill="url(#fold)"/>
+
+  <path d="M1018 116 L1226 324 H1044 Q1018 324 1018 298 Z"
+        fill="#819198" opacity=".16" filter="url(#soft)"/>
+
+  <!-- Green glow -->
+  <text x="768" y="1180"
+        text-anchor="middle"
+        font-family="Arial, Helvetica, sans-serif"
+        font-size="500"
+        font-weight="900"
+        textLength="920"
+        lengthAdjust="spacingAndGlyphs"
+        fill="#35c871"
+        opacity=".65"
+        filter="url(#glow)">cpp</text>
+
+  <!-- Main text -->
+  <text x="768" y="1180"
+        text-anchor="middle"
+        font-family="Arial, Helvetica, sans-serif"
+        font-size="500"
+        font-weight="900"
+        textLength="920"
+        lengthAdjust="spacingAndGlyphs"
+        fill="url(#green)"
+        stroke="#79e39c"
+        stroke-opacity=".18"
+        stroke-width="5">cpp</text>
+
+  <!-- Green bloom -->
+  <text x="768" y="1180"
+        text-anchor="middle"
+        font-family="Arial, Helvetica, sans-serif"
+        font-size="500"
+        font-weight="900"
+        textLength="920"
+        lengthAdjust="spacingAndGlyphs"
+        fill="none"
+        stroke="#1fae5e"
+        stroke-width="42"
+        stroke-opacity=".28"
+        filter="url(#soft)">cpp</text>
+
+  <!-- Crisp text -->
+  <text x="768" y="1180"
+        text-anchor="middle"
+        font-family="Arial, Helvetica, sans-serif"
+        font-size="500"
+        font-weight="900"
+        textLength="920"
+        lengthAdjust="spacingAndGlyphs"
+        fill="url(#green)">cpp</text>
 </svg>
