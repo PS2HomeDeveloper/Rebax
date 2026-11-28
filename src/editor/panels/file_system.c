@@ -207,7 +207,7 @@ enum {
     MENU_REFRESH, MENU_EXPAND_ALL, MENU_COLLAPSE_ALL, MENU_CLEAR_SEARCH
 };
 
-static const char *const k_root_dirs_menu[2] = { "assets", "source" };
+static const char *const k_root_dirs_menu[3] = { "assets", "source", "scenes" };
 static void expand_all(const char *dir_path, int depth);
 static char g_target_path[600];
 static int g_target_is_dir;
@@ -300,7 +300,7 @@ static void on_menu_choice(int id, void *user_data) {
         if (project == NULL) return;
         if (id == MENU_EXPAND_ALL || id == MENU_COLLAPSE_ALL) {
             g_expanded_count = 0;
-            for (int r = 0; r < 2; r++) {
+            for (int r = 0; r < 3; r++) {
                 snprintf(target, sizeof(target), "%s/%s", project, k_root_dirs_menu[r]);
                 toggle_expanded(target);
                 if (id == MENU_EXPAND_ALL) expand_all(target, 0);
@@ -594,14 +594,14 @@ static unsigned long long directory_signature(const char *dir_path, int depth, u
     return hash;
 }
 
-static const char *const k_root_dirs[2] = { "assets", "source" };
-static const char *const k_root_labels[2] = { "Assets://", "Source://" };
+static const char *const k_root_dirs[3] = { "assets", "source", "scenes" };
+static const char *const k_root_labels[3] = { "Assets://", "Source://", "Scenes://" };
 
 static unsigned long long assets_signature(void) {
     const char *project_path = current_project_get_path();
     if (project_path == NULL) return 0;
     unsigned long long hash = 14695981039346656037ULL;
-    for (int r = 0; r < 2; r++) {
+    for (int r = 0; r < 3; r++) {
         char root_path[600];
         snprintf(root_path, sizeof(root_path), "%s/%s", project_path, k_root_dirs[r]);
         hash = directory_signature(root_path, 0, hash);
@@ -656,7 +656,7 @@ static void rebuild_rows(void) {
     if (project_path == NULL) { g_needs_rebuild = 0; sync_tree_items(); return; }
     g_searching = g_search_field.text[0] != '\0';
     snprintf(g_last_search, sizeof(g_last_search), "%s", g_search_field.text);
-    for (int r = 0; r < 2; r++) {
+    for (int r = 0; r < 3; r++) {
         char root_path[600];
         snprintf(root_path, sizeof(root_path), "%s/%s", project_path, k_root_dirs[r]);
         struct stat status;

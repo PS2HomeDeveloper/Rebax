@@ -219,6 +219,7 @@ void scene_data_rename(int index, const char *name) {
     if (index < 0 || index >= g_node_count || name == NULL || name[0] == '\0') return;
     char unique[SCENE_NAME_MAX];
     snprintf(unique, sizeof(unique), "%s", name);
+    for (char *c = unique; *c != '\0'; c++) if (*c == '/' || *c == '"' || *c == '\\' || *c == '\n') *c = '_';
     for (int n = 2; n < 1000; n++) {
         int clash = 0;
         for (int i = 0; i < g_node_count; i++)

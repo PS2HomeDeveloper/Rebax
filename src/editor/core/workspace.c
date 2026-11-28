@@ -398,7 +398,7 @@ static void apply_close_scene_result(close_scene_result_t result, int tab_index)
                 *saved_index = tab_index;
                 char name[160];
                 snprintf(name, sizeof(name), "%s.rscene", current_scene_get_display_name());
-                file_manager_open_save(FILE_MANAGER_ROOT_ASSETS, name, on_scene_close_save_picked, saved_index);
+                file_manager_open_save(FILE_MANAGER_ROOT_SCENES, name, on_scene_close_save_picked, saved_index);
             }
         }
     }

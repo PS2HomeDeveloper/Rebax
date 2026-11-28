@@ -337,6 +337,8 @@ void export_scene_generate_from_file(const char *path) {
     scene_name[sizeof(scene_name) - 1] = '\0';
     char *dot = strrchr(scene_name, '.');
     if (dot != NULL) *dot = '\0';
+    char scene_name_display[128];
+    snprintf(scene_name_display, sizeof(scene_name_display), "%s", scene_name);
     for (char *p = scene_name; *p != '\0'; p++) {
         if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9'))) {
             *p = '_';
@@ -414,17 +416,29 @@ void export_scene_generate_from_file(const char *path) {
         return;
     }
 
+    int remap[MAX_NODES_PER_SCENE];
+    for (int k = 0; k < MAX_NODES_PER_SCENE; k++) remap[k] = -1;
+    for (int v = 0; v < valid_count; v++) remap[valid_node_indices[v]] = v;
     fprintf(g_codegen_main, "static const scene_node_entry_t %s_nodes[] = {\n", scene_name);
     for (int v = 0; v < valid_count; v++) {
         int i = valid_node_indices[v];
         rscene_node_t *node = &g_parsed_nodes[i];
         const node_registry_entry_t *entry = find_registry_entry_by_name(node->type);
-        char symbol[75];
+        char symbol[75], path[512];
+        int parent = (node->parent >= 0 && node->parent < MAX_NODES_PER_SCENE) ? remap[node->parent] : -1;
         interface_symbol_name(node->type, symbol, sizeof(symbol));
+        snprintf(path, sizeof(path), "%s", node->name);
+        for (int up = node->parent, guard = 0; up >= 0 && up < g_parsed_node_count && guard < 64; up = g_parsed_nodes[up].parent, guard++) {
+            char joined[512];
+            snprintf(joined, sizeof(joined), "%s/%s", g_parsed_nodes[up].name, path);
+            snprintf(path, sizeof(path), "%s", joined);
+        }
+        char full[640];
+        snprintf(full, sizeof(full), "%s/%s", scene_name_display, path);
         if (entry->property_count > 0) {
-            fprintf(g_codegen_main, "    { \"%s\", &%s, %s_%d_props },\n", node->name, symbol, scene_name, i);
+            fprintf(g_codegen_main, "    { \"%s\", &%s, %s_%d_props, %d },\n", full, symbol, scene_name, i, parent);
         } else {
-            fprintf(g_codegen_main, "    { \"%s\", &%s, NULL },\n", node->name, symbol);
+            fprintf(g_codegen_main, "    { \"%s\", &%s, NULL, %d },\n", full, symbol, parent);
         }
     }
     fprintf(g_codegen_main, "};\n\n");

@@ -259,7 +259,7 @@ static void update_completion(void) {
     static const char *const words[] = {
         "rebax_log", "rebax_delta_time", "rebax_key_down", "rebax_key_pressed", "rebax_find_node",
         "rebax_node_get_transform2d", "rebax_node_set_transform2d", "rebax_node_set_visible",
-        "rebax_node_is_visible", "rebax_node_get_float", "rebax_node_set_float", "rebax_node_get_int", "rebax_node_set_int", "rebax_image_load", "rebax_image_free", "rebax_image_draw",
+        "rebax_node_is_visible", "rebax_node", "rebax_node_move", "rebax_node_set_position", "rebax_node_set_rotation", "rebax_node_set_scale", "rebax_node_get_float", "rebax_node_set_float", "rebax_node_get_int", "rebax_node_set_int", "rebax_image_load", "rebax_image_free", "rebax_image_draw",
         "rebax_quit", "rebax_game_start", "rebax_game_update", "rebax_game_stop",
         "rebax_vec2_t", "rebax_transform2d_t", "rebax_image_t",
         "auto", "bool", "break", "case", "char", "class", "const", "continue", "double", "else",

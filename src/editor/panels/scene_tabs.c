@@ -175,9 +175,9 @@ static void unique_scene_path(const char *display_name, char *out, size_t size) 
     clean[n] = '\0';
     if (clean[0] == '\0') snprintf(clean, sizeof(clean), "scene");
     const char *root = current_project_get_path();
-    snprintf(out, size, "%s/assets/%s.rscene", root != NULL ? root : ".", clean);
+    snprintf(out, size, "%s/scenes/%s.rscene", root != NULL ? root : ".", clean);
     for (int i = 2; rebax_fs_exists(out) && i < 1000; i++) {
-        snprintf(out, size, "%s/assets/%s_%d.rscene", root != NULL ? root : ".", clean, i);
+        snprintf(out, size, "%s/scenes/%s_%d.rscene", root != NULL ? root : ".", clean, i);
     }
 }
 

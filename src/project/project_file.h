@@ -20,6 +20,7 @@
 
 #define PROJECT_FILE_NAME "project.rebax"
 #define PROJECT_ASSETS_DIR "assets"
+#define PROJECT_SCENES_DIR "scenes"
 #define PROJECT_META_DIR ".rebax"
 #define PROJECT_FORMAT_VERSION 1
 #define PROJECT_NAME_MAX 64

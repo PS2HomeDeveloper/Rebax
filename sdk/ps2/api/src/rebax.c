@@ -12,6 +12,11 @@ int rebax_node_get_transform2d(int node, rebax_transform2d_t *out) { (void)node;
 int rebax_node_set_transform2d(int node, const rebax_transform2d_t *value) { (void)node; return value != NULL; }
 int rebax_node_set_visible(int node, int visible) { (void)node; (void)visible; return 1; }
 int rebax_node_is_visible(int node) { (void)node; return 1; }
+int rebax_node(const char *path) { (void)path; return -1; }
+int rebax_node_set_position(int node, float x, float y) { (void)node; (void)x; (void)y; return 0; }
+int rebax_node_move(int node, float dx, float dy) { (void)node; (void)dx; (void)dy; return 0; }
+int rebax_node_set_rotation(int node, float radians) { (void)node; (void)radians; return 0; }
+int rebax_node_set_scale(int node, float x, float y) { (void)node; (void)x; (void)y; return 0; }
 int rebax_node_get_float(int node, const char *property, float *out_value) { (void)node; (void)property; (void)out_value; return 0; }
 int rebax_node_set_float(int node, const char *property, float value) { (void)node; (void)property; (void)value; return 0; }
 int rebax_node_get_int(int node, const char *property, int *out_value) { (void)node; (void)property; (void)out_value; return 0; }

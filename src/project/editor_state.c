@@ -48,8 +48,8 @@ int editor_state_load_last_scene(const char *root, char *out, int cap) {
     for (char *line = strtok_r(text, "\r\n", &save); line != NULL; line = strtok_r(NULL, "\r\n", &save)) {
         if (strncmp(line, "last_scene=", 11) != 0) continue;
         const char *rel = line + 11;
-        size_t prefix = strlen(PROJECT_ASSETS_DIR "/");
-        if (strncmp(rel, PROJECT_ASSETS_DIR "/", prefix) != 0 || !ends_with_rscene(rel)) return 0;
+        size_t prefix = strlen(PROJECT_SCENES_DIR "/");
+        if (strncmp(rel, PROJECT_SCENES_DIR "/", prefix) != 0 || !ends_with_rscene(rel)) return 0;
         if (strstr(rel, "..") != NULL || strchr(rel, '\\') != NULL || rel[0] == '/') return 0;
         char full[1200];
         snprintf(full, sizeof(full), "%s/%s", root, rel);
@@ -67,8 +67,8 @@ void editor_state_note_scene(const char *scene_path) {
     size_t root_len = strlen(root);
     if (strncmp(scene_path, root, root_len) != 0 || scene_path[root_len] != '/') return;
     const char *rel = scene_path + root_len + 1;
-    size_t prefix = strlen(PROJECT_ASSETS_DIR "/");
-    if (strncmp(rel, PROJECT_ASSETS_DIR "/", prefix) != 0 || !ends_with_rscene(rel)) return;
+    size_t prefix = strlen(PROJECT_SCENES_DIR "/");
+    if (strncmp(rel, PROJECT_SCENES_DIR "/", prefix) != 0 || !ends_with_rscene(rel)) return;
 
     char meta[1100];
     project_path_meta(root, meta, sizeof(meta));

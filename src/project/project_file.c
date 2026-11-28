@@ -133,8 +133,5 @@ int project_file_load(const char *root, project_settings_t *s, char *error, int 
     if (s->display_height <= 0 || s->display_height > 16384) s->display_height = 448;
     if (!dev_system_is_available(s->dev_system)) { set_error(error, error_cap, "This project uses a development system that is not available yet."); return 0; }
 
-    char assets[1100];
-    project_path_assets(root, assets, sizeof(assets));
-    if (!is_dir(assets)) { set_error(error, error_cap, "The assets folder is missing in this project."); return 0; }
     return 1;
 }
