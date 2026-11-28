@@ -20,6 +20,8 @@ void code_editor_update(int x, int y, int w, int h);
 void code_editor_draw(int x, int y, int w, int h);
 void code_editor_set_active(int active);
 int code_editor_open_path(const char *path);
+void code_editor_goto(int line, int column);
+const char *code_editor_current_title(void);
 void code_editor_shutdown(void);
 
 #endif

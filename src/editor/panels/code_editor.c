@@ -20,6 +20,7 @@
 
 #include "core/i18n.h"
 #include "editor/panels/code_editor.h"
+#include "editor/core/diagnostics.h"
 #include "platform/common/window.h"
 #include "editor/ui/font.h"
 #include "editor/ui/base.h"
@@ -607,6 +608,8 @@ static void save_to_path(const char *path) {
     g_dirty = 0;
     set_status("Saved");
     invalidate_view();
+    diagnostics_submit(g_path, g_title, g_text, g_length);
+    diagnostics_check_now();
 }
 
 static void on_save_file(const char *path, void *unused) {
@@ -845,6 +848,7 @@ static void rebuild_line_cache(void) {
     g_max_line_w = 0;
     for (int i = 0; i < line; i++) if (g_line_width[i] > g_max_line_w) g_max_line_w = g_line_width[i];
     g_cache_dirty = 0;
+    diagnostics_submit(g_path, g_title, g_text, g_length);
 }
 
 static size_t position_at(int x, int top_area, int px, int py) {
@@ -865,6 +869,20 @@ static int button_hit(int index, int x, int y, int w) {
     int bx = x + 8 + index * (CODE_EDITOR_BUTTON_WIDTH + CODE_EDITOR_BUTTON_GAP);
     return window_mouse_x() >= bx && window_mouse_x() < bx + CODE_EDITOR_BUTTON_WIDTH &&
            window_mouse_y() >= y && window_mouse_y() < y + CODE_EDITOR_TOOLBAR_HEIGHT;
+}
+
+const char *code_editor_current_title(void) { return g_title; }
+
+void code_editor_goto(int line, int column) {
+    if (line < 1) return;
+    size_t start = line_start(line - 1);
+    size_t end = line_end(start);
+    size_t position = start + (size_t)(column > 1 ? column - 1 : 0);
+    if (position > end) position = end;
+    g_cursor = g_anchor = position;
+    g_follow_cursor = 1;
+    g_has_focus = 1;
+    g_active = 1;
 }
 
 void code_editor_set_active(int active) {
@@ -1043,6 +1061,25 @@ void code_editor_draw(int x, int y, int w, int h) {
         }
         if (g_line_text[line]) window_draw_texture(g_line_text[line], x + CODE_EDITOR_GUTTER_WIDTH + 8 - g_scroll_x, ly + (CODE_EDITOR_LINE_HEIGHT - g_line_height[line]) / 2,
                                                     g_line_width[line], g_line_height[line]);
+        if (strcmp(diagnostics_title(), g_title) == 0) {
+            for (int d = 0; d < diagnostics_count(); d++) {
+                const diagnostic_t *item = diagnostics_get(d);
+                if (item->line != line + 1) continue;
+                size_t ls = line_start(line), le = line_end(ls);
+                size_t from = ls + (size_t)(item->column > 0 ? item->column - 1 : 0), to = from;
+                if (from > le) from = le;
+                to = from;
+                while (to < le && is_word_char(g_text[to])) to++;
+                if (to == from && to < le) to++;
+                if (to == from && from > ls) from--;
+                int x1 = x + CODE_EDITOR_GUTTER_WIDTH + 8 + prefix_width(ls, from - ls) - g_scroll_x;
+                int x2 = x + CODE_EDITOR_GUTTER_WIDTH + 8 + prefix_width(ls, to - ls) - g_scroll_x;
+                if (x2 <= x1) x2 = x1 + 6;
+                unsigned char r = item->severity == DIAGNOSTIC_ERROR ? 0xF1 : 0xCC, g = item->severity == DIAGNOSTIC_ERROR ? 0x4C : 0xA7, b = item->severity == DIAGNOSTIC_ERROR ? 0x4C : 0x00;
+                for (int px = x1; px < x2; px += 2) window_fill_rect(px, ly + CODE_EDITOR_LINE_HEIGHT - 3 + ((px - x1) / 2) % 2, 2, 1, r, g, b);
+                if (item->severity == DIAGNOSTIC_ERROR) break;
+            }
+        }
     }
     window_clear_clip_rect();
     window_fill_rect(x, top, CODE_EDITOR_GUTTER_WIDTH, bottom - top, gutter.r, gutter.g, gutter.b);
@@ -1050,6 +1087,15 @@ void code_editor_draw(int x, int y, int w, int h) {
         int line = g_scroll_line + row;
         if (line >= g_cached_line_count) break;
         if (g_line_number_text[line]) window_draw_texture_tinted(g_line_number_text[line], x + 6, top + row * CODE_EDITOR_LINE_HEIGHT + 4, g_line_number_w[line], g_line_number_h[line], UI_RGB(UI_COLOR_TEXT_DISABLED));
+    }
+    if (strcmp(diagnostics_title(), g_title) == 0) {
+        for (int d = 0; d < diagnostics_count(); d++) {
+            const diagnostic_t *item = diagnostics_get(d);
+            int row = item->line - 1 - g_scroll_line;
+            if (row < 0 || row >= visible) continue;
+            if (item->severity == DIAGNOSTIC_ERROR) window_fill_rect(x + CODE_EDITOR_GUTTER_WIDTH - 9, top + row * CODE_EDITOR_LINE_HEIGHT + (CODE_EDITOR_LINE_HEIGHT - 6) / 2, 6, 6, 0xF1, 0x4C, 0x4C);
+            else window_fill_rect(x + CODE_EDITOR_GUTTER_WIDTH - 9, top + row * CODE_EDITOR_LINE_HEIGHT + (CODE_EDITOR_LINE_HEIGHT - 6) / 2, 6, 6, 0xCC, 0xA7, 0x00);
+        }
     }
     int cx = x + CODE_EDITOR_GUTTER_WIDTH + 8 + prefix_width(line_start_for_cursor(), g_cursor - line_start_for_cursor()) - g_scroll_x;
     int cy = top + (current - g_scroll_line) * CODE_EDITOR_LINE_HEIGHT;
@@ -1083,14 +1129,21 @@ void code_editor_draw(int x, int y, int w, int h) {
     }
     window_fill_rect(x, bottom, w, CODE_EDITOR_STATUS_HEIGHT, toolbar.r, toolbar.g, toolbar.b);
     char status[256];
-    snprintf(status, sizeof(status), tr("%s  |  Ln %d, Col %d  |  %s"), g_status, current + 1, cursor_column() + 1,
-             g_dirty ? tr("Modified") : tr("Saved"));
+    {
+        char problems[96];
+        if (diagnostics_state() == DIAGNOSTICS_UNAVAILABLE) snprintf(problems, sizeof(problems), "%s", tr("Error checking unavailable"));
+        else if (strcmp(diagnostics_title(), g_title) != 0 || diagnostics_state() == DIAGNOSTICS_CHECKING) snprintf(problems, sizeof(problems), "%s", tr("Checking..."));
+        else snprintf(problems, sizeof(problems), tr("Errors: %d  Warnings: %d"), diagnostics_error_count(), diagnostics_warning_count());
+        snprintf(status, sizeof(status), tr("%s  |  Ln %d, Col %d  |  %s  |  %s"), g_status, current + 1, cursor_column() + 1,
+                 g_dirty ? tr("Modified") : tr("Saved"), problems);
+    }
     int sw = 0, sh = 0;
     window_texture_t *st = ui_make_text_texture(status, FONT_WEIGHT_REGULAR, 11, &sw, &sh);
     if (st) { window_draw_texture(st, x + 8, bottom + (CODE_EDITOR_STATUS_HEIGHT - sh) / 2, sw, sh); window_destroy_texture(st); }
 }
 
 void code_editor_shutdown(void) {
+    diagnostics_shutdown();
     free_line_cache();
     free_states(g_undo, &g_undo_count);
     free_states(g_redo, &g_redo_count);

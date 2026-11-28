@@ -734,3 +734,75 @@ modern_export_status_t modern_export_get_status(void) {
 const char *modern_export_current_architecture(void) { return g_modern_arch; }
 int modern_export_architecture_index(void) { return g_modern_architecture_index; }
 int modern_export_architecture_count(void) { return g_modern_architecture_count; }
+
+int modern_diagnostics_prepare(const char *work_dir, const char *relative_source, int width, int height,
+                               char *command, size_t command_cap, char *message, size_t message_cap) {
+    static const char *const order[] = { "linux", "android", "windows", "macos" };
+    if (g_modern_status == MODERN_EXPORT_RUNNING) { snprintf(message, message_cap, "busy"); return 0; }
+    char sdk_part[MODERN_PATH_CAP], compiler[MODERN_PATH_CAP];
+    const modern_target_t *target = NULL;
+    int found = 0, saw_sdk = 0;
+#if defined(_WIN32)
+    const char *suffix = ".exe";
+#else
+    const char *suffix = "";
+#endif
+    for (size_t p = 0; p < sizeof(order) / sizeof(order[0]) && !found; p++) {
+        int target_index = 0;
+        target = find_target(order[p], &target_index);
+        if (target == NULL) continue;
+        for (int a = 0; a < target->arch_count && !found; a++) {
+            snprintf(g_modern_target, sizeof(g_modern_target), "%s", order[p]);
+            snprintf(g_modern_arch, sizeof(g_modern_arch), "%s", target->architectures[a]);
+            g_modern_target_index = target_index;
+            g_modern_arch_index = modern_target_arch_index(target, g_modern_arch);
+            if (g_modern_arch_index < 0) continue;
+            snprintf(g_modern_sdk_root, sizeof(g_modern_sdk_root), "%s/%s", rebax_sdks_dir(), platform_sdk_name(target, g_modern_arch_index));
+            snprintf(sdk_part, sizeof(sdk_part), "%s/standard", g_modern_sdk_root);
+            if (!rebax_fs_is_dir(g_modern_sdk_root) || !rebax_fs_is_dir(sdk_part)) continue;
+            snprintf(sdk_part, sizeof(sdk_part), "%s/graphics/include/SDL2/SDL.h", g_modern_sdk_root);
+            if (!modern_is_regular_file(sdk_part)) continue;
+            saw_sdk = 1;
+            snprintf(compiler, sizeof(compiler), "%s/%s-%s/clang/bin/clang%s", rebax_toolchains_dir(), g_modern_target, g_modern_arch, suffix);
+            if (!modern_is_regular_file(compiler)) snprintf(compiler, sizeof(compiler), "%s/clang/bin/clang%s", rebax_toolchains_dir(), suffix);
+            if (!modern_is_regular_file(compiler)) continue;
+            found = 1;
+        }
+    }
+    if (!found) { snprintf(message, message_cap, saw_sdk ? "compiler" : "sdk"); return 0; }
+    snprintf(g_modern_compiler, sizeof(g_modern_compiler), "%s", compiler);
+    g_modern_release = 0;
+    snprintf(g_modern_source_dir, sizeof(g_modern_source_dir), "%s/src", work_dir);
+    if (!rebax_fs_mkdir_p(g_modern_source_dir)) { snprintf(message, message_cap, "workspace"); return 0; }
+    node_source_use("modern", g_modern_sdk_root);
+    {
+        char dst[MODERN_PATH_CAP];
+        FILE *config;
+        snprintf(dst, sizeof(dst), "%s/rebax_project_config.h", g_modern_source_dir);
+        config = fopen(dst, "w");
+        if (config == NULL) { snprintf(message, message_cap, "workspace"); return 0; }
+        fprintf(config, "#ifndef REBAX_PROJECT_CONFIG_H\n#define REBAX_PROJECT_CONFIG_H\n#define REBAX_PROJECT_WIDTH %d\n#define REBAX_PROJECT_HEIGHT %d\n#endif\n", width, height);
+        fclose(config);
+        static const char *const headers[] = { "rebax.h", "rebax.hpp", "node_interface.h", "rebax_sdk.h" };
+        for (size_t i = 0; i < sizeof(headers) / sizeof(headers[0]); i++) {
+            snprintf(dst, sizeof(dst), "%s/%s", g_modern_source_dir, headers[i]);
+            if (!node_source_copy(headers[i], dst) && i == 0) { snprintf(message, message_cap, "sdk"); return 0; }
+        }
+    }
+    g_extra_incs_count = 0;
+    g_extra_libs_count = 0;
+    export_native_discover(g_modern_source_dir, g_modern_sdk_root);
+    if (!configure_flags(target, g_modern_arch_index)) { snprintf(message, message_cap, "sdk"); return 0; }
+    {
+        int is_cpp = strstr(relative_source, ".cpp") != NULL || strstr(relative_source, ".cc") != NULL || strstr(relative_source, ".cxx") != NULL;
+        char source_path[MODERN_PATH_CAP];
+        snprintf(source_path, sizeof(source_path), "%s/project/%s", g_modern_source_dir, relative_source);
+        command[0] = '\0';
+        append_quoted(command, command_cap, g_modern_compiler);
+        modern_appendf(command, command_cap, " %s %s -fsyntax-only -fno-color-diagnostics -fno-caret-diagnostics -ferror-limit=60 ", g_modern_compile_flags,
+                       is_cpp ? "-x c++ -std=c++17 -fno-exceptions -fno-rtti" : "");
+        append_quoted(command, command_cap, source_path);
+        modern_appendf(command, command_cap, " 2>&1");
+    }
+    return 1;
+}

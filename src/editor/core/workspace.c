@@ -49,6 +49,7 @@
 #include "editor/viewport/2d.h"
 #include "editor/viewport/3d.h"
 #include "editor/panels/code_editor.h"
+#include "editor/panels/problems.h"
 #include "core/app_state.h"
 #include "project/current_project.h"
 #include "editor/core/project_session.h"
@@ -541,6 +542,7 @@ void editor_workspace_update(int window_w, int window_h) {
         if (g_camera_mode == EDITOR_CAMERA_MODE_3D) viewport_3d_update(center_x, viewport_y, center_w, viewport_h);
         else viewport_2d_update(center_x, viewport_y, center_w, viewport_h);
     }
+    problems_update(center_x, TOOLBAR_HEIGHT + camera_h, center_w, g_bottom_center_height, TAB_BAR_HEIGHT);
     update_splitters(window_w, window_h, mx, my);
 }
 
@@ -575,6 +577,7 @@ void editor_workspace_draw(int window_w, int window_h) {
     draw_host_region(PANEL_REGION_LEFT_BOTTOM, window_w, window_h);
     draw_host_region(PANEL_REGION_RIGHT_BOTTOM, window_w, window_h);
     ui_layout_draw_panel(center_x, col_top + camera_h, center_w, g_bottom_center_height, TAB_BAR_HEIGHT);
+    problems_draw(center_x, col_top + camera_h, center_w, g_bottom_center_height, TAB_BAR_HEIGHT);
 
     int scene_tabs_y = col_top;
     int camera_bar_y = scene_tabs_y + SCENE_TABS_BAR_HEIGHT;
@@ -630,6 +633,7 @@ void editor_workspace_poll(void) {
 }
 
 void editor_workspace_shutdown(void) {
+    problems_shutdown();
     for (int i = 0; i < TOOLBAR_MENU_ITEM_COUNT; i++) if (g_toolbar_menu_tex[i] != NULL) window_destroy_texture(g_toolbar_menu_tex[i]);
     if (g_move_title_tex != NULL) window_destroy_texture(g_move_title_tex);
     if (g_status_tex != NULL) window_destroy_texture(g_status_tex);

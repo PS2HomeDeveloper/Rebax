@@ -39,6 +39,7 @@
 #include "exporters/compiler/ps1/ps1_exporter.h"
 #include "exporters/compiler/ps2/ps2_exporter.h"
 #include "exporters/common/native_discovery.h"
+#include "editor/core/diagnostics.h"
 
 static int headless_command(int argc, char **argv) {
     if (argc < 2 || (strcmp(argv[1], "export") != 0 && strcmp(argv[1], "check") != 0)) return -1;
@@ -65,6 +66,15 @@ static int headless_command(int argc, char **argv) {
                 fprintf(stderr, "[rebax] unresolved header: %s\n", export_native_unresolved_at(i));
             current_project_clear();
             return 1;
+        }
+        {
+            int problems = diagnostics_check_project();
+            if (problems > 0) {
+                fprintf(stderr, "[rebax] check failed: %d error(s) in project source\n", problems);
+                current_project_clear();
+                return 1;
+            }
+            if (problems < 0) fprintf(stderr, "[rebax] note: source compilation check skipped (SDK or compiler not installed)\n");
         }
         printf("Rebax project is valid: %s (%s), native headers resolved\n", settings.name, project_type_id(settings.type));
         current_project_clear();

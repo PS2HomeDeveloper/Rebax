@@ -16,6 +16,8 @@
 #ifndef REBAX_MODERN_EXPORTER_H
 #define REBAX_MODERN_EXPORTER_H
 
+#include <stddef.h>
+
 typedef enum {
     MODERN_EXPORT_IDLE,
     MODERN_EXPORT_RUNNING,
@@ -33,5 +35,8 @@ modern_export_status_t modern_export_get_status(void);
 const char *modern_export_current_architecture(void);
 int modern_export_architecture_index(void);
 int modern_export_architecture_count(void);
+
+int modern_diagnostics_prepare(const char *work_dir, const char *relative_source, int width, int height,
+                               char *command, size_t command_cap, char *message, size_t message_cap);
 
 #endif

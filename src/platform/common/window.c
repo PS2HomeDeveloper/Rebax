@@ -36,6 +36,7 @@ static int g_inset_bottom = 0;
 static float g_scale = 1.0f;
 static unsigned g_fade_start = 0;
 static int g_last_w = 0, g_last_h = 0;
+static int g_last_orientation = -1;
 static int g_background = 0;
 
 static int g_user_scale_percent = 0;
@@ -291,8 +292,15 @@ void window_poll_events(void) {
 
     if (g_background) SDL_Delay(50);
 
+    {
+        int orientation = (int)SDL_GetDisplayOrientation(0);
+        if (g_last_orientation >= 0 && orientation != g_last_orientation) g_fade_start = SDL_GetTicks();
+        g_last_orientation = orientation;
+    }
+
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
+        if (event.type == SDL_DISPLAYEVENT && event.display.event == SDL_DISPLAYEVENT_ORIENTATION) g_fade_start = SDL_GetTicks();
         if (event.type == SDL_WINDOWEVENT) {
             if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED || event.window.event == SDL_WINDOWEVENT_RESTORED) reapply_immersive();
             if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) g_hold_until = 0;
@@ -568,7 +576,7 @@ void window_destroy_texture(window_texture_t *tex) {
     free(tex);
 }
 
-#define WINDOW_FADE_MS 320
+#define WINDOW_FADE_MS 420
 
 static void draw_resize_fade(void) {
     if (g_fade_start == 0) return;
