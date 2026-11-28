@@ -26,6 +26,8 @@ void window_fill_rect(int x, int y, int w, int h,
 typedef struct window_texture window_texture_t;
 typedef struct window_render_target window_render_target_t;
 
+void window_texture_set_linear(window_texture_t *tex);
+float window_get_render_scale(void);
 window_texture_t *window_create_texture(const unsigned char *rgba_pixels,
                                          int width, int height);
 void window_draw_texture(window_texture_t *tex, int x, int y, int w, int h);

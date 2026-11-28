@@ -19,7 +19,14 @@
 #define STBI_NO_LINEAR
 #include "../../third_party/stb_image.h"
 
+#define NANOSVG_IMPLEMENTATION
+#define NANOSVG_ALL_COLOR_KEYWORDS
+#include "../../third_party/nanosvg/nanosvg.h"
+#define NANOSVGRAST_IMPLEMENTATION
+#include "../../third_party/nanosvg/nanosvgrast.h"
+
 #include <ctype.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -212,161 +219,238 @@ static void write_png_rgba(const char *path, const unsigned char *rgba, int w, i
     sb_free(&png);
 }
 
-#define ATLAS_SIZE 256
-#define ICON_CELL 16
-#define ATLAS_COLUMNS (ATLAS_SIZE / ICON_CELL)
+#define ICON_CELL 64
+#define SMALL_CELL 32
+#define ATLAS_COLUMNS 16
+#define ATLAS_SIZE (ICON_CELL * ATLAS_COLUMNS)
+#define SMALL_ATLAS_SIZE (SMALL_CELL * ATLAS_COLUMNS)
+#define ICONS_PER_PAGE (ATLAS_COLUMNS * ATLAS_COLUMNS)
+#define MAX_ICONS 4096
 
-static void blit_icon(unsigned char *atlas, const unsigned char *icon, int iw, int ih, int x, int y) {
-    for (int sy = 0; sy < ih; sy++) {
-        int dy = y + sy;
-        if (dy >= ATLAS_SIZE) break;
-        for (int sx = 0; sx < iw; sx++) {
-            int dx = x + sx;
-            if (dx >= ATLAS_SIZE) break;
-            const unsigned char *s = icon + ((size_t)sy * (size_t)iw + (size_t)sx) * 4;
-            unsigned char *d = atlas + ((size_t)dy * ATLAS_SIZE + (size_t)dx) * 4;
-            if (s[3] == 0) continue;
-            if (s[3] == 255 || d[3] == 0) {
-                memcpy(d, s, 4);
-            } else {
-                float fs = (float)s[3] / 255.0f;
-                float fd = (float)d[3] / 255.0f;
-                float fo = fs + fd * (1.0f - fs);
-                for (int c = 0; c < 3; c++) {
-                    float v = ((float)s[c] * fs + (float)d[c] * fd * (1.0f - fs)) / fo;
-                    d[c] = (unsigned char)(v + 0.5f);
-                }
-                d[3] = (unsigned char)(fo * 255.0f + 0.5f);
-            }
-        }
+typedef struct {
+    char path[1600];
+    char atlas[128];
+    char name[128];
+    int is_svg;
+} icon_source_t;
+
+static icon_source_t *g_sources = NULL;
+static int g_source_count = 0;
+static char g_root[1600];
+
+static void sanitize_name(const char *in, char *out, size_t cap) {
+    size_t k = 0;
+    for (size_t j = 0; in[j] && k < cap - 1; j++) {
+        char c = in[j];
+        if (c == '-' || c == ' ') c = '_';
+        if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_') out[k++] = c;
     }
+    out[k] = '\0';
 }
 
-int cmd_icon_atlas(int argc, char **argv) {
-    if (argc < 3) die("usage: icon-atlas <out.png> <icon.png>...");
-    const char *out_path = argv[2];
-    int count = argc - 3;
-    if (count > ATLAS_COLUMNS * ATLAS_COLUMNS) {
-        die("too many icons (%d): the %dx%d atlas holds at most %d", count, ATLAS_SIZE,
-            ATLAS_SIZE, ATLAS_COLUMNS * ATLAS_COLUMNS);
-    }
+static void collect_icon(const char *file_path, void *user_data) {
+    (void)user_data;
+    const char *dot = strrchr(file_path, '.');
+    if (dot == NULL) return;
+    int is_svg = strcmp(dot, ".svg") == 0;
+    if (!is_svg && strcmp(dot, ".png") != 0) return;
+    if (g_source_count >= MAX_ICONS) die("too many icon sources");
+    size_t root_length = strlen(g_root);
+    const char *relative = file_path + root_length;
+    while (*relative == '/' || *relative == '\\') relative++;
+    const char *slash = strpbrk(relative, "/\\");
+    if (slash == NULL) die("icon '%s' must be inside an atlas folder (for example icons_src/common/)", file_path);
+    icon_source_t *source = &g_sources[g_source_count++];
+    size_t atlas_length = (size_t)(slash - relative);
+    char raw_atlas[128], raw_name[128], base[1600];
+    if (atlas_length >= sizeof(raw_atlas)) atlas_length = sizeof(raw_atlas) - 1;
+    memcpy(raw_atlas, relative, atlas_length);
+    raw_atlas[atlas_length] = '\0';
+    rebax_fs_basename_no_ext(file_path, raw_name, (int)sizeof(raw_name));
+    (void)base;
+    sanitize_name(raw_atlas, source->atlas, sizeof(source->atlas));
+    sanitize_name(raw_name, source->name, sizeof(source->name));
+    snprintf(source->path, sizeof(source->path), "%s", file_path);
+    source->is_svg = is_svg;
+}
 
-    unsigned char *atlas = (unsigned char *)calloc((size_t)ATLAS_SIZE * ATLAS_SIZE * 4, 1);
-    if (!atlas) die("out of memory");
+static int compare_sources(const void *a, const void *b) {
+    const icon_source_t *x = (const icon_source_t *)a, *y = (const icon_source_t *)b;
+    int c = strcmp(x->atlas, y->atlas);
+    if (c != 0) return c;
+    c = strcmp(x->name, y->name);
+    if (c != 0) return c;
+    return y->is_svg - x->is_svg;
+}
 
-    for (int i = 0; i < count; i++) {
-        const char *path = argv[3 + i];
+static unsigned char *render_icon(const icon_source_t *source) {
+    unsigned char *pixels = (unsigned char *)calloc((size_t)ICON_CELL * ICON_CELL * 4, 1);
+    if (pixels == NULL) die("out of memory");
+    if (source->is_svg) {
+        size_t length = 0;
+        unsigned char *text = read_file(source->path, &length);
+        if (text == NULL) die("cannot read icon '%s'", source->path);
+        char *copy = (char *)malloc(length + 1);
+        if (copy == NULL) die("out of memory");
+        memcpy(copy, text, length);
+        copy[length] = '\0';
+        free(text);
+        NSVGimage *image = nsvgParse(copy, "px", 96.0f);
+        free(copy);
+        if (image == NULL || image->width <= 0.0f || image->height <= 0.0f) die("cannot parse SVG icon '%s'", source->path);
+        float scale = (float)ICON_CELL / (image->width > image->height ? image->width : image->height);
+        float offset_x = ((float)ICON_CELL - image->width * scale) * 0.5f;
+        float offset_y = ((float)ICON_CELL - image->height * scale) * 0.5f;
+        NSVGrasterizer *rasterizer = nsvgCreateRasterizer();
+        if (rasterizer == NULL) die("out of memory");
+        nsvgRasterize(rasterizer, image, offset_x, offset_y, scale, pixels, ICON_CELL, ICON_CELL, ICON_CELL * 4);
+        nsvgDeleteRasterizer(rasterizer);
+        nsvgDelete(image);
+    } else {
         int w = 0, h = 0, comp = 0;
-        unsigned char *pix = stbi_load(path, &w, &h, &comp, 4);
-        if (!pix) die("cannot read PNG '%s': %s", path, stbi_failure_reason());
+        unsigned char *decoded = stbi_load(source->path, &w, &h, &comp, 4);
+        if (decoded == NULL) die("cannot read PNG '%s': %s", source->path, stbi_failure_reason());
         if (w != ICON_CELL || h != ICON_CELL) {
-            stbi_image_free(pix);
-            free(atlas);
-            die("icon '%s' is %dx%d; every engine icon must be exactly %dx%d", path, w, h,
-                ICON_CELL, ICON_CELL);
+            stbi_image_free(decoded);
+            die("icon '%s' is %dx%d; PNG icons must be exactly %dx%d (or provide an SVG)", source->path, w, h, ICON_CELL, ICON_CELL);
         }
-        blit_icon(atlas, pix, w, h, (i % ATLAS_COLUMNS) * ICON_CELL, (i / ATLAS_COLUMNS) * ICON_CELL);
-        stbi_image_free(pix);
+        memcpy(pixels, decoded, (size_t)ICON_CELL * ICON_CELL * 4);
+        stbi_image_free(decoded);
+    }
+    return pixels;
+}
+
+static void blit_cell(unsigned char *atlas, int atlas_size, const unsigned char *cell, int cell_size, int slot) {
+    int ox = (slot % ATLAS_COLUMNS) * cell_size, oy = (slot / ATLAS_COLUMNS) * cell_size;
+    for (int y = 0; y < cell_size; y++)
+        memcpy(atlas + ((size_t)(oy + y) * (size_t)atlas_size + (size_t)ox) * 4, cell + (size_t)y * (size_t)cell_size * 4, (size_t)cell_size * 4);
+}
+
+static void halve_cell(const unsigned char *big, unsigned char *small_cell) {
+    for (int y = 0; y < SMALL_CELL; y++) {
+        for (int x = 0; x < SMALL_CELL; x++) {
+            float r = 0, g = 0, b = 0, a = 0;
+            for (int dy = 0; dy < 2; dy++) {
+                for (int dx = 0; dx < 2; dx++) {
+                    const unsigned char *p = big + ((size_t)(y * 2 + dy) * ICON_CELL + (size_t)(x * 2 + dx)) * 4;
+                    float pa = (float)p[3];
+                    r += (float)p[0] * pa; g += (float)p[1] * pa; b += (float)p[2] * pa; a += pa;
+                }
+            }
+            unsigned char *d = small_cell + ((size_t)y * SMALL_CELL + (size_t)x) * 4;
+            if (a > 0.0f) {
+                d[0] = (unsigned char)(r / a + 0.5f);
+                d[1] = (unsigned char)(g / a + 0.5f);
+                d[2] = (unsigned char)(b / a + 0.5f);
+            } else {
+                d[0] = d[1] = d[2] = 0;
+            }
+            d[3] = (unsigned char)(a / 4.0f + 0.5f);
+        }
+    }
+}
+
+static void remove_png_callback(const char *file_path, void *user_data) {
+    (void)user_data;
+    const char *dot = strrchr(file_path, '.');
+    if (dot == NULL || strcmp(dot, ".png") != 0) return;
+    if (strstr(file_path, "icons_src") != NULL) return;
+    rebax_fs_remove_recursive(file_path);
+}
+
+int cmd_icon_build(int argc, char **argv) {
+    if (argc < 6) die("usage: icon-build <source_dir> <atlas_dir> <names.h> <pages.h>");
+    const char *source_dir = argv[2];
+    const char *atlas_dir = argv[3];
+    const char *names_path = argv[4];
+    const char *pages_path = argv[5];
+
+    g_sources = (icon_source_t *)calloc(MAX_ICONS, sizeof(icon_source_t));
+    if (g_sources == NULL) die("out of memory");
+    snprintf(g_root, sizeof(g_root), "%s", source_dir);
+    rebax_fs_walk_files(source_dir, collect_icon, NULL);
+    if (g_source_count == 0) die("no icon sources were found in '%s'", source_dir);
+    qsort(g_sources, (size_t)g_source_count, sizeof(icon_source_t), compare_sources);
+
+    int kept = 0;
+    for (int i = 0; i < g_source_count; i++) {
+        if (i + 1 < g_source_count && strcmp(g_sources[i].atlas, g_sources[i + 1].atlas) == 0 && strcmp(g_sources[i].name, g_sources[i + 1].name) == 0) {
+            if (g_sources[i].is_svg != g_sources[i + 1].is_svg) continue;
+            die("icon '%s' exists twice in atlas '%s'", g_sources[i].name, g_sources[i].atlas);
+        }
+        g_sources[kept++] = g_sources[i];
+    }
+    g_source_count = kept;
+    for (int i = 0; i < g_source_count; i++) {
+        if (g_sources[i].name[0] == '\0') die("icon file '%s' has an invalid name", g_sources[i].path);
+        for (int j = i + 1; j < g_source_count; j++)
+            if (strcmp(g_sources[i].name, g_sources[j].name) == 0)
+                die("icon name '%s' is used in more than one place ('%s' and '%s')", g_sources[i].name, g_sources[i].path, g_sources[j].path);
     }
 
-    write_png_rgba(out_path, atlas, ATLAS_SIZE, ATLAS_SIZE);
-    free(atlas);
+    if (!rebax_fs_mkdir_p(atlas_dir)) die("cannot create icon atlas directory '%s'", atlas_dir);
+    rebax_fs_walk_files(atlas_dir, remove_png_callback, NULL);
+
+    sb_t names = { 0, 0, 0 }, pages_body = { 0, 0, 0 }, page_names = { 0, 0, 0 }, icon_pages = { 0, 0, 0 }, icon_slots = { 0, 0, 0 };
+    sb_puts(&names, "/* Generated by rebax-tool icon-build from resources/images/icons/icons_src/ - do not edit. */\n");
+    sb_puts(&names, "#ifndef ICON_NAMES_H\n#define ICON_NAMES_H\n");
+
+    int page_total = 0;
+    int index = 0;
+    while (index < g_source_count) {
+        int end = index;
+        while (end < g_source_count && strcmp(g_sources[end].atlas, g_sources[index].atlas) == 0) end++;
+        for (int first = index; first < end; first += ICONS_PER_PAGE) {
+            int last = first + ICONS_PER_PAGE < end ? first + ICONS_PER_PAGE : end;
+            int page_number = (first - index) / ICONS_PER_PAGE + 1;
+            char page_name[200], large_path[1700], small_path[1700];
+            if (page_number == 1) snprintf(page_name, sizeof(page_name), "%s", g_sources[index].atlas);
+            else snprintf(page_name, sizeof(page_name), "%s_%d", g_sources[index].atlas, page_number);
+            unsigned char *large = (unsigned char *)calloc((size_t)ATLAS_SIZE * ATLAS_SIZE * 4, 1);
+            unsigned char *small_atlas = (unsigned char *)calloc((size_t)SMALL_ATLAS_SIZE * SMALL_ATLAS_SIZE * 4, 1);
+            unsigned char small_cell[SMALL_CELL * SMALL_CELL * 4];
+            if (large == NULL || small_atlas == NULL) die("out of memory");
+            for (int i = first; i < last; i++) {
+                int slot = i - first;
+                unsigned char *cell = render_icon(&g_sources[i]);
+                blit_cell(large, ATLAS_SIZE, cell, ICON_CELL, slot);
+                halve_cell(cell, small_cell);
+                blit_cell(small_atlas, SMALL_ATLAS_SIZE, small_cell, SMALL_CELL, slot);
+                free(cell);
+                sb_printf(&icon_pages, "%d,", page_total);
+                sb_printf(&icon_slots, "%d,", slot);
+            }
+            snprintf(large_path, sizeof(large_path), "%s/%s.png", atlas_dir, page_name);
+            snprintf(small_path, sizeof(small_path), "%s/%s_small.png", atlas_dir, page_name);
+            write_png_rgba(large_path, large, ATLAS_SIZE, ATLAS_SIZE);
+            write_png_rgba(small_path, small_atlas, SMALL_ATLAS_SIZE, SMALL_ATLAS_SIZE);
+            free(large);
+            free(small_atlas);
+            sb_printf(&page_names, "    \"%s\",\n", page_name);
+            page_total++;
+        }
+        index = end;
+    }
+
+    for (int i = 0; i < g_source_count; i++) sb_printf(&names, "#define ICON_%s %d\n", g_sources[i].name, i);
+    sb_printf(&names, "#define ICON_COUNT %d\n#endif\n", g_source_count);
+    write_file(names_path, names.data, names.len);
+
+    sb_puts(&pages_body, "/* Generated by rebax-tool icon-build; do not edit. */\n");
+    sb_puts(&pages_body, "#ifndef ICON_ATLAS_PAGES_H\n#define ICON_ATLAS_PAGES_H\n\n");
+    sb_printf(&pages_body, "#define ICON_ATLAS_PAGE_COUNT %d\n#define ICON_ATLAS_ICON_COUNT %d\n\n", page_total, g_source_count);
+    sb_puts(&pages_body, "static const char *const ICON_ATLAS_PAGE_NAMES[ICON_ATLAS_PAGE_COUNT] = {\n");
+    sb_append(&pages_body, page_names.data, page_names.len);
+    sb_puts(&pages_body, "};\n\nstatic const unsigned char ICON_ATLAS_ICON_PAGE[ICON_ATLAS_ICON_COUNT] = { ");
+    sb_append(&pages_body, icon_pages.data, icon_pages.len);
+    sb_puts(&pages_body, " };\n\nstatic const unsigned char ICON_ATLAS_ICON_SLOT[ICON_ATLAS_ICON_COUNT] = { ");
+    sb_append(&pages_body, icon_slots.data, icon_slots.len);
+    sb_puts(&pages_body, " };\n\n#endif\n");
+    write_file(pages_path, pages_body.data, pages_body.len);
+
+    sb_free(&names); sb_free(&pages_body); sb_free(&page_names); sb_free(&icon_pages); sb_free(&icon_slots);
+    free(g_sources);
+    g_sources = NULL;
     return 0;
 }
-
-static void write_icon_pages_header(const char *header_path, int page_count) {
-    sb_t out = { 0, 0, 0 };
-    sb_puts(&out, "/* Generated by rebax-tool icon-atlas-pages; do not edit. */\n");
-    sb_puts(&out, "#ifndef ICON_ATLAS_PAGES_H\n#define ICON_ATLAS_PAGES_H\n\n");
-    sb_printf(&out, "#define ICON_ATLAS_PAGE_COUNT %d\n\n", page_count);
-    sb_puts(&out, "#endif\n");
-    write_file(header_path, out.data, out.len);
-    sb_free(&out);
-}
-
-int cmd_icon_atlas_pages(int argc, char **argv) {
-    if (argc < 4) die("usage: icon-atlas-pages <out_dir> <out_header> <icon.png>...");
-    const char *out_dir = argv[2];
-    const char *header_path = argv[3];
-    int count = argc - 4;
-    if (count <= 0) die("no icon sources were provided");
-    if (!rebax_fs_mkdir_p(out_dir)) die("cannot create icon atlas directory '%s'", out_dir);
-
-    for (int page = 1; page <= 4096; page++) {
-        char old_path[1600];
-        snprintf(old_path, sizeof(old_path), "%s/icons%d.png", out_dir, page);
-        if (rebax_fs_exists(old_path)) {
-            if (!rebax_fs_remove_recursive(old_path)) die("cannot remove old atlas '%s'", old_path);
-        }
-    }
-
-    int page_count = (count + ATLAS_COLUMNS * ATLAS_COLUMNS - 1) /
-                     (ATLAS_COLUMNS * ATLAS_COLUMNS);
-    for (int page = 0; page < page_count; page++) {
-        unsigned char *atlas = (unsigned char *)calloc((size_t)ATLAS_SIZE * ATLAS_SIZE * 4, 1);
-        if (!atlas) die("out of memory");
-        int first = page * ATLAS_COLUMNS * ATLAS_COLUMNS;
-        int last = first + ATLAS_COLUMNS * ATLAS_COLUMNS;
-        if (last > count) last = count;
-        for (int i = first; i < last; i++) {
-            const char *path = argv[4 + i];
-            int w = 0, h = 0, comp = 0;
-            unsigned char *pix = stbi_load(path, &w, &h, &comp, 4);
-            if (!pix) {
-                free(atlas);
-                die("cannot read icon '%s': %s", path, stbi_failure_reason());
-            }
-            if (w != ICON_CELL || h != ICON_CELL) {
-                stbi_image_free(pix);
-                free(atlas);
-                die("icon '%s' is %dx%d; every engine icon must be exactly %dx%d", path, w, h,
-                    ICON_CELL, ICON_CELL);
-            }
-            int slot = i - first;
-            blit_icon(atlas, pix, w, h, (slot % ATLAS_COLUMNS) * ICON_CELL,
-                      (slot / ATLAS_COLUMNS) * ICON_CELL);
-            stbi_image_free(pix);
-        }
-        char out_path[1600];
-        snprintf(out_path, sizeof(out_path), "%s/icons%d.png", out_dir, page + 1);
-        write_png_rgba(out_path, atlas, ATLAS_SIZE, ATLAS_SIZE);
-        free(atlas);
-    }
-    write_icon_pages_header(header_path, page_count);
-    return 0;
-}
-
-int cmd_icon_names(int argc, char **argv) {
-    if (argc < 3) die("usage: icon-names <out.h> <icon.png>...");
-    int count = argc - 3;
-
-    sb_t out = { 0, 0, 0 };
-    sb_puts(&out, "/* Automatically generated during the build from embedded/images/icons/icons_src/ - do not edit manually */\n");
-    sb_puts(&out, "#ifndef ICON_NAMES_H\n#define ICON_NAMES_H\n");
-
-    for (int i = 0; i < count; i++) {
-        char base[1600], name[1600], safe[1600];
-        rebax_fs_basename(argv[3 + i], base, (int)sizeof(base));
-        rebax_fs_basename_no_ext(argv[3 + i], name, (int)sizeof(name));
-        (void)base;
-
-        size_t k = 0;
-        for (size_t j = 0; name[j] && k < sizeof(safe) - 1; j++) {
-            char c = name[j];
-            if (c == '-' || c == ' ') c = '_';
-            if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
-            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_') {
-                safe[k++] = c;
-            }
-        }
-        safe[k] = '\0';
-        sb_printf(&out, "#define ICON_%s %d\n", safe, i);
-    }
-    sb_printf(&out, "#define ICON_COUNT %d\n", count);
-    sb_puts(&out, "#endif\n");
-
-    write_file(argv[2], out.data, out.len);
-    sb_free(&out);
-    return 0;
-}
-

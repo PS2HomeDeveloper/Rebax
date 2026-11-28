@@ -503,6 +503,14 @@ void window_draw_render_target(window_render_target_t *target,
     SDL_SetTextureScaleMode(target->texture, old_mode);
 }
 
+void window_texture_set_linear(window_texture_t *tex) {
+    if (tex != NULL) SDL_SetTextureScaleMode(tex->sdl_texture, SDL_ScaleModeLinear);
+}
+
+float window_get_render_scale(void) {
+    return g_scale;
+}
+
 window_texture_t *window_create_texture(const unsigned char *rgba_pixels,
                                          int width, int height) {
     SDL_Texture *sdl_tex = SDL_CreateTexture(

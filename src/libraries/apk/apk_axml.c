@@ -32,6 +32,7 @@ static const known_attr_t KNOWN[] = {
     {"minSdkVersion", 0x0101020c}, {"versionCode", 0x0101021b}, {"versionName", 0x0101021c},
     {"targetSdkVersion", 0x01010270}, {"allowBackup", 0x01010280}, {"glEsVersion", 0x01010281},
     {"required", 0x0101028e}, {"extractNativeLibs", 0x010104ea}, {"requestLegacyExternalStorage", 0x01010603},
+    {"rotationAnimation", 0x0101053a},
 };
 
 enum { K_STR, K_DEC, K_HEX, K_BOOL, K_REF };

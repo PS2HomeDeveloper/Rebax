@@ -16,9 +16,7 @@
 #ifndef TOOL_COMMANDS_H
 #define TOOL_COMMANDS_H
 
-int cmd_icon_names(int argc, char **argv);
-int cmd_icon_atlas(int argc, char **argv);
-int cmd_icon_atlas_pages(int argc, char **argv);
+int cmd_icon_build(int argc, char **argv);
 int cmd_node_registry(int argc, char **argv);
 int cmd_node_editor_registry(int argc, char **argv);
 int cmd_node_sim_registry(int argc, char **argv);

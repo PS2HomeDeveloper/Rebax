@@ -28,9 +28,7 @@ static void usage(void) {
     fputs("usage: rebax-tool <command> [args]\n"
           "  mkdir <dir>...                          create directories (mkdir -p)\n"
           "  cp <src> <dst>                          copy a file\n"
-          "  icon-names <out.h> <icon.png>...        generate icon_names.h\n"
-          "  icon-atlas <out.png> <icon.png>...      build one 256x256 icon atlas PNG\n"
-          "  icon-atlas-pages <dir> <header> <icon.png>... build icons1.png, icons2.png, ...\n"
+          "  icon-build <src_dir> <atlas_dir> <names.h> <pages.h>  build icon atlases from SVG/PNG sources\n"
           "  node-registry <registry.h> <types.h> <node.c>...\n"
           "  node-editor-registry <out.h> <node_editor.c>...\n"
           "  node-sim-registry <out.h> <node_sim.c>...\n"
@@ -54,9 +52,7 @@ int main(int argc, char **argv) {
     if (strcmp(cmd, "mkdir") == 0) return cmd_mkdir(argc, argv);
     if (strcmp(cmd, "rm") == 0) return cmd_rm(argc, argv);
     if (strcmp(cmd, "cp") == 0) return cmd_cp(argc, argv);
-    if (strcmp(cmd, "icon-names") == 0) return cmd_icon_names(argc, argv);
-    if (strcmp(cmd, "icon-atlas") == 0) return cmd_icon_atlas(argc, argv);
-    if (strcmp(cmd, "icon-atlas-pages") == 0) return cmd_icon_atlas_pages(argc, argv);
+    if (strcmp(cmd, "icon-build") == 0) return cmd_icon_build(argc, argv);
     if (strcmp(cmd, "node-registry") == 0) return cmd_node_registry(argc, argv);
     if (strcmp(cmd, "node-editor-registry") == 0) return cmd_node_editor_registry(argc, argv);
     if (strcmp(cmd, "node-sim-registry") == 0) return cmd_node_sim_registry(argc, argv);

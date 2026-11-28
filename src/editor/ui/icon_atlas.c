@@ -24,31 +24,41 @@
 #include "platform/common/window.h"
 
 #define ATLAS_COLS 16
-#define CELL_SIZE 16
+#define LARGE_CELL 64
+#define SMALL_CELL 32
+#define SMALL_LIMIT 40
 
-static window_texture_t *g_atlas_tex[ICON_ATLAS_PAGE_COUNT];
+static window_texture_t *g_large[ICON_ATLAS_PAGE_COUNT];
+static window_texture_t *g_small[ICON_ATLAS_PAGE_COUNT];
 static int g_initialized = 0;
+
+static window_texture_t *load_page(const char *name, int expected) {
+    int w = 0, h = 0, channels = 0;
+    size_t data_size = 0;
+    unsigned char *data = resource_file_read(name, &data_size);
+    unsigned char *pixels = data
+        ? stbi_load_from_memory(data, (int)data_size, &w, &h, &channels, 4)
+        : NULL;
+    free(data);
+    if (pixels == NULL) return NULL;
+    window_texture_t *tex = NULL;
+    if (w == expected && h == expected) {
+        tex = window_create_texture(pixels, w, h);
+        if (tex != NULL) window_texture_set_linear(tex);
+    }
+    stbi_image_free(pixels);
+    return tex;
+}
 
 int icon_atlas_init(void) {
     if (g_initialized) return 1;
     for (int page = 0; page < ICON_ATLAS_PAGE_COUNT; page++) {
-        int w = 0, h = 0, channels = 0;
-        char name[96];
-        size_t data_size = 0;
-        snprintf(name, sizeof(name), "images/icons/icons%d.png", page + 1);
-        unsigned char *data = resource_file_read(name, &data_size);
-        unsigned char *pixels = data
-            ? stbi_load_from_memory(data, (int)data_size, &w, &h, &channels, 4)
-            : NULL;
-        free(data);
-        if (pixels == NULL || w != 256 || h != 256) {
-            if (pixels != NULL) stbi_image_free(pixels);
-            icon_atlas_shutdown();
-            return 0;
-        }
-        g_atlas_tex[page] = window_create_texture(pixels, w, h);
-        stbi_image_free(pixels);
-        if (g_atlas_tex[page] == NULL) {
+        char name[128];
+        snprintf(name, sizeof(name), "images/icons/%s.png", ICON_ATLAS_PAGE_NAMES[page]);
+        g_large[page] = load_page(name, LARGE_CELL * ATLAS_COLS);
+        snprintf(name, sizeof(name), "images/icons/%s_small.png", ICON_ATLAS_PAGE_NAMES[page]);
+        g_small[page] = load_page(name, SMALL_CELL * ATLAS_COLS);
+        if (g_large[page] == NULL || g_small[page] == NULL) {
             icon_atlas_shutdown();
             return 0;
         }
@@ -57,55 +67,54 @@ int icon_atlas_init(void) {
     return 1;
 }
 
-static int atlas_for_icon(int icon_id, int *out_local_id) {
-    int page_size = ATLAS_COLS * ATLAS_COLS;
-    if (icon_id < 0 || icon_id >= ICON_COUNT) return -1;
-    int page = icon_id / page_size;
-    *out_local_id = icon_id % page_size;
-    return page < ICON_ATLAS_PAGE_COUNT ? page : -1;
-}
+typedef struct {
+    window_texture_t *tex;
+    int sx, sy, cell;
+} icon_source_t;
 
-static void cell_position(int local_id, int *out_x, int *out_y) {
-    *out_x = (local_id % ATLAS_COLS) * CELL_SIZE;
-    *out_y = (local_id / ATLAS_COLS) * CELL_SIZE;
+static int resolve_icon(int icon_id, int size, icon_source_t *out) {
+    if (icon_id < 0 || icon_id >= ICON_ATLAS_ICON_COUNT) return 0;
+    int page = ICON_ATLAS_ICON_PAGE[icon_id];
+    int slot = ICON_ATLAS_ICON_SLOT[icon_id];
+    if (page >= ICON_ATLAS_PAGE_COUNT) return 0;
+    int use_small = (float)size * window_get_render_scale() <= (float)SMALL_LIMIT;
+    out->cell = use_small ? SMALL_CELL : LARGE_CELL;
+    out->tex = use_small ? g_small[page] : g_large[page];
+    out->sx = (slot % ATLAS_COLS) * out->cell;
+    out->sy = (slot / ATLAS_COLS) * out->cell;
+    return out->tex != NULL;
 }
 
 void icon_atlas_draw(int icon_id, int x, int y, int size) {
-    if (!g_initialized) return;
-    int local_id, page = atlas_for_icon(icon_id, &local_id);
-    if (page < 0) return;
-    int sx, sy;
-    cell_position(local_id, &sx, &sy);
-    window_draw_texture_region(g_atlas_tex[page], sx, sy, CELL_SIZE, CELL_SIZE,
-                               x, y, size, size);
+    icon_source_t src;
+    if (!g_initialized || !resolve_icon(icon_id, size, &src)) return;
+    window_draw_texture_region(src.tex, src.sx, src.sy, src.cell, src.cell, x, y, size, size);
 }
 
 void icon_atlas_draw_rotated(int icon_id, int x, int y, int size, double angle_degrees) {
-    if (!g_initialized) return;
-    int local_id, page = atlas_for_icon(icon_id, &local_id);
-    if (page < 0) return;
-    int sx, sy;
-    cell_position(local_id, &sx, &sy);
-    window_draw_texture_region_rotated(g_atlas_tex[page], sx, sy, CELL_SIZE, CELL_SIZE,
+    icon_source_t src;
+    if (!g_initialized || !resolve_icon(icon_id, size, &src)) return;
+    window_draw_texture_region_rotated(src.tex, src.sx, src.sy, src.cell, src.cell,
                                        x, y, size, size, angle_degrees);
 }
 
 void icon_atlas_draw_tinted(int icon_id, int x, int y, int size,
                             unsigned char r, unsigned char g, unsigned char b) {
-    if (!g_initialized) return;
-    int local_id, page = atlas_for_icon(icon_id, &local_id);
-    if (page < 0) return;
-    int sx, sy;
-    cell_position(local_id, &sx, &sy);
-    window_draw_texture_region_tinted(g_atlas_tex[page], sx, sy, CELL_SIZE, CELL_SIZE,
+    icon_source_t src;
+    if (!g_initialized || !resolve_icon(icon_id, size, &src)) return;
+    window_draw_texture_region_tinted(src.tex, src.sx, src.sy, src.cell, src.cell,
                                       x, y, size, size, r, g, b);
 }
 
 void icon_atlas_shutdown(void) {
     for (int page = 0; page < ICON_ATLAS_PAGE_COUNT; page++) {
-        if (g_atlas_tex[page] != NULL) {
-            window_destroy_texture(g_atlas_tex[page]);
-            g_atlas_tex[page] = NULL;
+        if (g_large[page] != NULL) {
+            window_destroy_texture(g_large[page]);
+            g_large[page] = NULL;
+        }
+        if (g_small[page] != NULL) {
+            window_destroy_texture(g_small[page]);
+            g_small[page] = NULL;
         }
     }
     g_initialized = 0;

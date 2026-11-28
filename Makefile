@@ -399,9 +399,9 @@ ICON_SRC_DIR := $(RESOURCES_DIR)/images/icons/icons_src
 ICON_ATLAS_DIR := $(RESOURCES_DIR)/images/icons
 ICON_NAMES_HEADER := $(GEN_DIR)/icon_names.h
 ICON_ATLAS_HEADER := $(GEN_DIR)/icon_atlas_pages.h
-ICON_ATLAS_PNGS := $(sort $(wildcard $(ICON_ATLAS_DIR)/icons[0-9]*.png))
-ICON_SOURCE_FILES := $(sort $(wildcard $(ICON_SRC_DIR)/*.png))
 rwildcard = $(filter-out $(patsubst %/,%,$(wildcard $1*/)),$(wildcard $1$2)) $(foreach d,$(wildcard $1*/),$(call rwildcard,$d,$2))
+ICON_ATLAS_PNGS := $(sort $(wildcard $(ICON_ATLAS_DIR)/*.png))
+ICON_SOURCE_FILES := $(sort $(call rwildcard,$(ICON_SRC_DIR)/,*.svg) $(call rwildcard,$(ICON_SRC_DIR)/,*.png))
 NODE_SDK_DIR := sdk/ps2
 NODE_SRC_DIR := $(NODE_SDK_DIR)/systems/nodes/src
 NODE_EDITOR_SRC_DIR := $(SRC_DIR)/dev_systems/nodes/editor
@@ -491,15 +491,16 @@ apk-selected: apk-package
 generate: gen-icons gen-node-registry gen-node-editor-registry gen-node-sim-registry
 gen-icons: | $(RTOOL) $(BUILD_DIR)
 	@$(RTOOL) mkdir $(GEN_DIR)
-	@$(RTOOL) icon-names $(ICON_NAMES_HEADER) $(ICON_SOURCE_FILES)
-	@$(RTOOL) icon-atlas-pages $(ICON_ATLAS_DIR) $(ICON_ATLAS_HEADER) $(ICON_SOURCE_FILES)
+	@$(RTOOL) icon-build $(ICON_SRC_DIR) $(ICON_ATLAS_DIR) $(ICON_NAMES_HEADER) $(ICON_ATLAS_HEADER)
 gen-node-registry: $(NODE_REGISTRY_GENERATED) $(NODE_TYPES_HEADER)
 gen-node-editor-registry: $(NODE_EDITOR_REGISTRY_GENERATED)
 gen-node-sim-registry: $(NODE_SIM_REGISTRY_GENERATED)
 
 $(ICON_NAMES_HEADER): $(ICON_SOURCE_FILES) | $(RTOOL) $(BUILD_DIR)
 	@$(RTOOL) mkdir $(GEN_DIR)
-	@$(RTOOL) icon-names $@ $(ICON_SOURCE_FILES)
+	@$(RTOOL) icon-build $(ICON_SRC_DIR) $(ICON_ATLAS_DIR) $(ICON_NAMES_HEADER) $(ICON_ATLAS_HEADER)
+
+$(ICON_ATLAS_HEADER): $(ICON_NAMES_HEADER)
 
 $(TARGET): $(OBJS) | $(RTOOL) $(OUTPUT_DIR)
 	$(if $(filter ios,$(TARGET_PLATFORM)),@$(RTOOL) mkdir $(IOS_DIR))
