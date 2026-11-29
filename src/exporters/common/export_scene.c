@@ -512,6 +512,12 @@ int export_scenes_generate(const char *project_root, const char *src_dir) {
     return 1;
 }
 
+const char *export_scenes_default_name(void) {
+    for (int i = 0; i < g_scene_name_count; i++)
+        if (strcmp(g_scene_names[i], "main") == 0) return g_scene_names[i];
+    return g_scene_name_count > 0 ? g_scene_names[0] : NULL;
+}
+
 void export_scene_reset(void) {
     g_parsed_node_count = 0;
 }

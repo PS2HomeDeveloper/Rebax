@@ -183,7 +183,7 @@ void ps1_export_update(void) {
                 export_native_discover(src_dir, sdk_root);
             }
             if (!export_native_finish(src_dir)) {
-                log_push("[exporter] FAILED: the project needs exactly one main function.");
+                log_push("[exporter] FAILED: the project has more than one main function.");
                 g_state = EXPORT_STATE_FAILED;
                 return;
             }

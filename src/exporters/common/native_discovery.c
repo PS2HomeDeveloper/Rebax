@@ -296,7 +296,24 @@ int export_native_finish(const char *src_dir) {
     if (!src_dir) return 0;
     snprintf(project_dir, sizeof(project_dir), "%s/project", src_dir);
     scan_main(project_dir);
-    if (g_main_count == 0) { log_push("[native] the project has no main function - add one to a source file."); return 0; }
+    if (g_main_count == 0) {
+        char path[DISCOVERY_MAX_PATH];
+        const char *scene = export_scenes_default_name();
+        FILE *f;
+        snprintf(path, sizeof(path), "%s/rebax_default_main.c", src_dir);
+        f = fopen(path, "w");
+        if (!f) { log_push("[native] could not write the default entry point."); return 0; }
+        fputs("#include \"rebax.h\"\n#include \"rebax_scenes.h\"\n\nint main(void) {\n    if (!rebax_init()) return 1;\n", f);
+        if (scene) fprintf(f, "    scene_%s_load();\n", scene);
+        fputs("    while (rebax_begin_frame()) {\n        float delta_time = rebax_delta_time();\n        (void)delta_time;\n", f);
+        if (scene) fprintf(f, "        scene_%s_update(delta_time);\n        scene_%s_draw();\n", scene, scene);
+        fputs("        rebax_end_frame();\n    }\n", f);
+        if (scene) fprintf(f, "    scene_%s_unload();\n", scene);
+        fputs("    rebax_shutdown();\n    return 0;\n}\n", f);
+        fclose(f);
+        log_push("[native] no main function in the project - using the default entry point.");
+        return 1;
+    }
     if (g_main_count > 1) { log_push("[native] the project has more than one main function - keep only one."); return 0; }
     return 1;
 }

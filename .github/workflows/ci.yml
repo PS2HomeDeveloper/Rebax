@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  repository_dispatch:
+    types: [rebax-sdk-published]
 
 permissions:
   contents: read
@@ -14,8 +16,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  gate:
+    name: Decide
+    runs-on: ubuntu-26.04
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: decide
+        shell: bash
+        run: |
+          build=true
+          if [ "${{ github.event_name }}" = "push" ]; then
+            before="${{ github.event.before }}"
+            if [ -n "$before" ] && ! echo "$before" | grep -Eq '^0+$' && git diff --name-only "$before" "${{ github.sha }}" | grep -q '^sdk/'; then
+              build=false
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   build:
     name: ${{ matrix.platform }} ${{ matrix.arch }}
+    needs: gate
+    if: needs.gate.outputs.build == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false

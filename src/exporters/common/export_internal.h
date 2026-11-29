@@ -98,6 +98,7 @@ void shell_step_cancel(export_shell_step_t *step);
 void export_scene_reset(void);
 void export_scene_walk_rscene_files(const char *dir_path, void (*on_file)(const char *path));
 int export_scenes_generate(const char *project_root, const char *src_dir);
+const char *export_scenes_default_name(void);
 void export_scene_add_image_path(const char *value);
 void export_scene_add_image_path_with_raw(const char *value, int raw_width,
                                           int raw_height, int raw_format);

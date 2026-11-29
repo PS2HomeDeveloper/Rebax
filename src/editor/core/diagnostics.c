@@ -229,8 +229,7 @@ static void parse_output(void) {
             snprintf(source_dir, sizeof(source_dir), "%s/source", root);
             if (rebax_fs_is_dir(source_dir)) {
                 int mains = export_native_main_count(source_dir);
-                if (mains == 0) add_item("source", 0, 0, DIAGNOSTIC_WARNING, "The project has no main function.");
-                else if (mains > 1) add_item("source", 0, 0, DIAGNOSTIC_WARNING, "The project has more than one main function.");
+                if (mains > 1) add_item("source", 0, 0, DIAGNOSTIC_WARNING, "The project has more than one main function.");
             }
         }
     }

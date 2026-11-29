@@ -26,8 +26,6 @@ static const ui_color_t UI_COLOR_BUTTON_BLUE = {0x2A, 0x6F, 0x97, 0xFF};
 static const ui_color_t UI_COLOR_VIEWPORT_BLACK = {0x00, 0x00, 0x00, 0xFF};
 static const ui_color_t UI_COLOR_PANEL_BG = {0x24, 0x2A, 0x35, 0xFF};
 static const ui_color_t UI_COLOR_HOVER_BLUE = {0x20, 0x55, 0x75, 0xFF};
-static const ui_color_t UI_COLOR_TAB_ACTIVE = {0x1E, 0x3F, 0x56, 0xFF};
-static const ui_color_t UI_COLOR_TAB_HOVER = {0x17, 0x2B, 0x3A, 0xFF};
 
 #define UI_RGB(color) (color).r, (color).g, (color).b
 

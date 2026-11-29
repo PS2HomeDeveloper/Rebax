@@ -446,7 +446,7 @@ static void prepare_export(void) {
     }
     export_native_discover(g_modern_source_dir, g_modern_sdk_root);
     if (!export_native_finish(g_modern_source_dir)) {
-        log_push("[modern] FAILED: the project needs exactly one main function.");
+        log_push("[modern] FAILED: the project has more than one main function.");
         g_modern_status = MODERN_EXPORT_FAILED;
         return;
     }

@@ -18,6 +18,7 @@ char g_extra_libs[EXPORT_MAX_EXTRA_FLAGS][160], g_extra_incs[EXPORT_MAX_EXTRA_FL
 int g_extra_libs_count, g_extra_incs_count, g_needs_image_loader, g_needs_engine_context_stub;
 export_rscene_node_t g_parsed_nodes[EXPORT_MAX_NODES_PER_SCENE];
 int g_parsed_node_count;
+const char *export_scenes_default_name(void) { return NULL; }
 void log_push(const char *text) { (void)text; }
 void log_pushf(const char *format, ...) { (void)format; }
 static void make_dir(const char *path) { if (mkdir(path, 0700) != 0) { perror(path); exit(2); } }

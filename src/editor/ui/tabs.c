@@ -119,15 +119,18 @@ void ui_tabs_draw(const ui_tabs_t *tabs, int x, int y, int w) {
         const ui_tab_cache_t *cache = &tabs->cache[i];
         int width = segment_width(tabs, i);
         if (tab_x >= x + w) break;
-        const ui_color_t *background = NULL;
-        if (i == tabs->selected_index) background = &UI_COLOR_TAB_ACTIVE;
-        else if (i == tabs->hovered_index) background = &UI_COLOR_TAB_HOVER;
-        if (background != NULL) window_fill_rect(tab_x, y, width, tabs->style.height,
-                                                   background->r, background->g, background->b);
+        int selected = i == tabs->selected_index;
+        int hovered = i == tabs->hovered_index;
+        unsigned char tint = selected ? 0xFF : (hovered ? 0xE0 : 0xA8);
+        if (selected) {
+            window_fill_rect(tab_x, y + tabs->style.height - 2, width, 2, UI_RGB(UI_COLOR_BUTTON_BLUE));
+        } else if (hovered) {
+            window_fill_rect(tab_x, y + tabs->style.height - 1, width, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
+        }
         if (cache->label_tex != NULL) {
-            window_draw_texture(cache->label_tex, tab_x + tabs->style.padding_x,
-                                y + (tabs->style.height - cache->label_h) / 2,
-                                cache->label_w, cache->label_h);
+            window_draw_texture_tinted(cache->label_tex, tab_x + tabs->style.padding_x,
+                                       y + (tabs->style.height - cache->label_h) / 2 - 1,
+                                       cache->label_w, cache->label_h, tint, tint, tint);
         }
         if (cache->closable) {
             ui_tabs_t *mutable_tabs = (ui_tabs_t *)tabs;
