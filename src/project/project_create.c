@@ -23,7 +23,7 @@
 
 #define DEFAULT_SCENE "scene_version=1\nnode_count=0\n\n"
 #define DEFAULT_SCENE_FILE "main.rscene"
-#define DEFAULT_NATIVE_SOURCE "#include <rebax.h>\n\nvoid rebax_game_start(void) { rebax_log(\"Native script started\"); }\nvoid rebax_game_update(float dt) { (void)dt; }\nvoid rebax_game_stop(void) { }\n"
+#define DEFAULT_NATIVE_SOURCE "#include <rebax.h>\n#include <rebax_scenes.h>\n\nint main(void) {\n    if (!rebax_init()) return 1;\n    scene_main_load();\n    while (rebax_begin_frame()) {\n        scene_main_update(rebax_delta_time());\n        scene_main_draw();\n        rebax_end_frame();\n    }\n    scene_main_unload();\n    rebax_shutdown();\n    return 0;\n}\n"
 
 project_create_result_t project_create(const project_create_options_t *o) {
     if (o == NULL || o->base_path == NULL || o->base_path[0] == '\0' || project_name_error(o->name) != NULL)

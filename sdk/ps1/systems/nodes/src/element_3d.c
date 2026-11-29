@@ -13,33 +13,24 @@
  */
 
 #include "node_interface.h"
+#include "element3d.h"
 
-typedef struct {
-    float position_x;
-    float position_y;
-    float position_z;
-    float rotation_x;
-    float rotation_y;
-    float rotation_z;
-    float scale_x;
-    float scale_y;
-    float scale_z;
-} element3d_instance_t;
 
-static void element3d_init(void *self) {
+
+void element3d_init(void *self) {
     (void)self;
 }
 
-static void element3d_update(void *self, float delta_time) {
+void element3d_update(void *self, float delta_time) {
     (void)self;
     (void)delta_time;
 }
 
-static void element3d_draw(void *self) {
+void element3d_draw(void *self) {
     (void)self;
 }
 
-static void element3d_destroy(void *self) {
+void element3d_destroy(void *self) {
     (void)self;
 }
 

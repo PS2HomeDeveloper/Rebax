@@ -14,31 +14,20 @@
 #include <stddef.h>
 #include <string.h>
 #include "node_interface.h"
+#include "sprite2d.h"
 #include "engine_context.h"
 #include "embedded_images.h"
 #include "ps1_tim.h"
 
-typedef struct {
-    float position_x;
-    float position_y;
-    float rotation;
-    float scale_x;
-    float scale_y;
-    const char *image_path;
-    int raw_width;
-    int raw_height;
-    int raw_format;
-    ps1_tim_image_t tim;
-    int loaded;
-} sprite2d_instance_t;
 
-static void sprite2d_init(void *self) {
+
+void sprite2d_init(void *self) {
     sprite2d_instance_t *instance = (sprite2d_instance_t *)self;
     memset(&instance->tim, 0, sizeof(instance->tim));
     instance->loaded = 0;
 }
 
-static void sprite2d_update(void *self, float delta_time) {
+void sprite2d_update(void *self, float delta_time) {
     (void)self;
     (void)delta_time;
 }
@@ -51,7 +40,7 @@ static void sprite2d_load(sprite2d_instance_t *instance) {
         instance->loaded = ps1_tim_upload(image->data, image->data_size, &instance->tim);
 }
 
-static void sprite2d_draw(void *self) {
+void sprite2d_draw(void *self) {
     sprite2d_instance_t *instance = (sprite2d_instance_t *)self;
     ps1_engine_context_t *context = ps1_engine_context();
     sprite2d_load(instance);
@@ -78,7 +67,7 @@ static void sprite2d_draw(void *self) {
     }
 }
 
-static void sprite2d_destroy(void *self) {
+void sprite2d_destroy(void *self) {
     sprite2d_instance_t *instance = (sprite2d_instance_t *)self;
     instance->loaded = 0;
 }

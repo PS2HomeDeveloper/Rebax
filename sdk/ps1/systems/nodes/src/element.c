@@ -13,25 +13,24 @@
  */
 
 #include "node_interface.h"
+#include "element.h"
 
-typedef struct {
-    char _unused;
-} element_instance_t;
 
-static void element_init(void *self) {
+
+void element_init(void *self) {
     (void)self;
 }
 
-static void element_update(void *self, float delta_time) {
+void element_update(void *self, float delta_time) {
     (void)self;
     (void)delta_time;
 }
 
-static void element_draw(void *self) {
+void element_draw(void *self) {
     (void)self;
 }
 
-static void element_destroy(void *self) {
+void element_destroy(void *self) {
     (void)self;
 }
 

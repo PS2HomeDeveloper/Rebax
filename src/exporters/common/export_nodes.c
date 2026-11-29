@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <ctype.h>
 #include <sys/stat.h>
 #include <dirent.h>
 #include "exporters/common/export_internal.h"
@@ -160,22 +161,11 @@ int export_nodes_copy_matched(const char *dest_src_dir) {
         type_name[i] = '\0';
         free(content);
 
-        int sdk_known = 0;
-        for (int t = 0; t < g_sdk_types_count; t++) {
-            if (strcmp(g_sdk_types[t], type_name) == 0) { sdk_known = 1; break; }
-        }
-        if (!sdk_known && g_sdk_types_count < EXPORT_MAX_USED_TYPES) {
-            strncpy(g_sdk_types[g_sdk_types_count], type_name,
-                    sizeof(g_sdk_types[g_sdk_types_count]) - 1);
-            g_sdk_types[g_sdk_types_count][sizeof(g_sdk_types[0]) - 1] = '\0';
-            g_sdk_types_count++;
-        }
-
         int is_used = 0;
         for (int t = 0; t < g_used_types_count; t++) {
             if (strcmp(g_used_types[t], type_name) == 0) { is_used = 1; break; }
         }
-        if (!is_used && !sdk_known && g_sdk_types_count == 0) continue;
+        if (!is_used) continue;
 
         char base_name[64];
         strncpy(base_name, entry_name, sizeof(base_name) - 1);
@@ -191,6 +181,20 @@ int export_nodes_copy_matched(const char *dest_src_dir) {
 
         if (!node_source_copy(name_c, dst_c)) { free(node_names.names); return 0; }
         node_source_copy(name_h, dst_h);
+        {
+            char typed_h[100], typed_dst[1600];
+            size_t k = 0;
+            for (; type_name[k] != '\0' && k < 90; k++) typed_h[k] = (char)tolower((unsigned char)type_name[k]);
+            typed_h[k] = '\0';
+            strcat(typed_h, ".h");
+            snprintf(typed_dst, sizeof(typed_dst), "%s/%s", dest_src_dir, typed_h);
+            if (!node_source_copy(typed_h, typed_dst)) {
+                log_pushf("[exporter] FAILED: the SDK package is missing %s; reinstall the SDK package.", typed_h);
+                free(node_names.names);
+                return 0;
+            }
+            scan_node_source_for_export_flags(typed_h);
+        }
 
         scan_node_source_for_export_flags(name_c);
         scan_node_source_for_export_flags(name_h);
@@ -202,12 +206,6 @@ int export_nodes_copy_matched(const char *dest_src_dir) {
 
     { char dst[1600]; snprintf(dst,sizeof(dst),"%s/node_interface.h",dest_src_dir); if(!node_source_copy("node_interface.h",dst)) return 0; }
     scan_node_source_for_export_flags("node_interface.h");
-
-    {
-        char sdk_dst[1600];
-        snprintf(sdk_dst, sizeof(sdk_dst), "%s/rebax_sdk.h", dest_src_dir);
-        if (!node_source_copy("rebax_sdk.h", sdk_dst)) return 0;
-    }
 
     {
         static const char *REBAX_API_FILES[] = { "rebax.h", "rebax.hpp", "rebax.c" };
@@ -225,7 +223,6 @@ int export_nodes_copy_matched(const char *dest_src_dir) {
 
     if (node_source_is_modern()) {
         static const char *MODERN_RUNTIME_FILES[] = {
-            "scene_runtime.h", "scene_runtime.c", "scene_loader_main.c",
             "engine_input.h", "engine_input.c", "engine_context.h",
             "engine_context.c", "embedded_images.h",
             "asset_image.h", "asset_image.c", "stb_image.h"
@@ -247,6 +244,8 @@ int export_nodes_copy_matched(const char *dest_src_dir) {
             if (!node_source_copy(PS1_RUNTIME_FILES[i], dst)) return 0;
         }
     }
+
+    if (!node_source_is_modern() && !node_source_is_ps1()) g_needs_engine_context_stub = 1;
 
     if (g_needs_engine_context_stub) {
         { char dst[1600]; snprintf(dst,sizeof(dst),"%s/engine_context.h",dest_src_dir); node_source_copy("engine_context.h",dst); }
@@ -349,4 +348,17 @@ int export_nodes_copy_matched(const char *dest_src_dir) {
     }
 
     return matched_count == g_used_types_count;
+}
+
+int export_nodes_copy_headers(const char *dest_src_dir) {
+    for (int t = 0; t < g_used_types_count; t++) {
+        char name[100], dst[1600];
+        size_t k = 0;
+        for (; g_used_types[t][k] != '\0' && k < 90; k++) name[k] = (char)tolower((unsigned char)g_used_types[t][k]);
+        name[k] = '\0';
+        strcat(name, ".h");
+        snprintf(dst, sizeof(dst), "%s/%s", dest_src_dir, name);
+        node_source_copy(name, dst);
+    }
+    return 1;
 }

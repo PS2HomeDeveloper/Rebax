@@ -20,25 +20,13 @@
 #include <math.h>
 #include <SDL2/SDL.h>
 #include "node_interface.h"
+#include "sprite2d.h"
 #include "engine_context.h"
 #include "asset_image.h"
 
-typedef struct {
-    float position_x;
-    float position_y;
-    float rotation;
-    float scale_x;
-    float scale_y;
-    const char *image_path;
-    int raw_width;
-    int raw_height;
-    int raw_format;
-    SDL_Texture *texture;
-    int texture_loaded;
-    int load_failed;
-} sprite2d_instance_t;
 
-static void sprite2d_init(void *self) {
+
+void sprite2d_init(void *self) {
     sprite2d_instance_t *instance = (sprite2d_instance_t *)self;
     instance->texture = NULL;
     instance->texture_loaded = 0;
@@ -72,12 +60,12 @@ static void sprite2d_load_texture(sprite2d_instance_t *instance) {
     instance->load_failed = 0;
 }
 
-static void sprite2d_update(void *self, float delta_time) {
+void sprite2d_update(void *self, float delta_time) {
     (void)self;
     (void)delta_time;
 }
 
-static void sprite2d_draw(void *self) {
+void sprite2d_draw(void *self) {
     sprite2d_instance_t *instance = (sprite2d_instance_t *)self;
     sprite2d_load_texture(instance);
     SDL_Renderer *renderer = engine_context_get_renderer();
@@ -98,7 +86,7 @@ static void sprite2d_draw(void *self) {
     SDL_RenderCopyExF(renderer, instance->texture, NULL, &destination, degrees, NULL, SDL_FLIP_NONE);
 }
 
-static void sprite2d_destroy(void *self) {
+void sprite2d_destroy(void *self) {
     sprite2d_instance_t *instance = (sprite2d_instance_t *)self;
     if (instance->texture != NULL) SDL_DestroyTexture(instance->texture);
     instance->texture = NULL;

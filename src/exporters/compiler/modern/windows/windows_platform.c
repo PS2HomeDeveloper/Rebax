@@ -37,11 +37,11 @@ static int configure(const modern_config_t *config) {
     modern_appendf(g_modern_link_post, sizeof(g_modern_link_post), "-L\"%s/lib\" -L\"%s/lib\"", config->runtime, config->graphics);
     snprintf(path, sizeof(path), "%s/lib/libSDL2.a", config->graphics);
     if (modern_is_regular_file(path)) {
-        modern_appendf(g_modern_link_post, sizeof(g_modern_link_post), " -lmingw32 -lSDL2main -lSDL2 -ldinput8 -ldxguid -ldxerr8 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lshell32 -lsetupapi -lversion -luuid -lws2_32 -lbcrypt -lmingwex -lmoldname -lmsvcrt -lkernel32 -ladvapi32");
+        modern_appendf(g_modern_link_post, sizeof(g_modern_link_post), " -lmingw32 -lSDL2 -ldinput8 -ldxguid -ldxerr8 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lshell32 -lsetupapi -lversion -luuid -lws2_32 -lbcrypt -lmingwex -lmoldname -lmsvcrt -lkernel32 -ladvapi32");
     } else {
         snprintf(path, sizeof(path), "%s/lib/libSDL2.dll.a", config->graphics);
         if (!modern_require_file(path, "Windows SDL2 import library")) return 0;
-        modern_appendf(g_modern_link_post, sizeof(g_modern_link_post), " -lmingw32 -lSDL2main \"%s/lib/libSDL2.dll.a\" -lws2_32 -lbcrypt -lmingwex -lmoldname -lmsvcrt -lkernel32 -ladvapi32 -lshell32 -luser32", config->graphics);
+        modern_appendf(g_modern_link_post, sizeof(g_modern_link_post), " -lmingw32 \"%s/lib/libSDL2.dll.a\" -lws2_32 -lbcrypt -lmingwex -lmoldname -lmsvcrt -lkernel32 -ladvapi32 -lshell32 -luser32", config->graphics);
     }
     if (!modern_locate_builtins(g_modern_sdk_root, "", builtins, sizeof(builtins))) {
         log_pushf("[modern] FAILED: the Windows compiler runtime is missing under %s/runtime/lib.", g_modern_sdk_root);

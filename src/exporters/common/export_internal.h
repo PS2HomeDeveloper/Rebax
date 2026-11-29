@@ -85,10 +85,6 @@ extern char g_extra_incs[EXPORT_MAX_EXTRA_FLAGS][160];
 extern int g_extra_incs_count;
 extern int g_needs_image_loader;
 extern int g_needs_engine_context_stub;
-extern char g_declared_interfaces[EXPORT_MAX_USED_TYPES][64];
-extern int g_declared_interfaces_count;
-extern FILE *g_codegen_main;
-extern FILE *g_codegen_table;
 extern export_rscene_node_t g_parsed_nodes[EXPORT_MAX_NODES_PER_SCENE];
 extern int g_parsed_node_count;
 
@@ -101,18 +97,17 @@ void shell_step_cancel(export_shell_step_t *step);
 
 void export_scene_reset(void);
 void export_scene_walk_rscene_files(const char *dir_path, void (*on_file)(const char *path));
-void export_scene_generate_from_file(const char *path);
+int export_scenes_generate(const char *project_root, const char *src_dir);
 void export_scene_add_image_path(const char *value);
 void export_scene_add_image_path_with_raw(const char *value, int raw_width,
                                           int raw_height, int raw_format);
 
 int export_nodes_copy_matched(const char *dest_src_dir);
+int export_nodes_copy_headers(const char *dest_src_dir);
 void export_scan_file_for_export_flags(const char *path);
 int export_project_copy_sources(const char *project_root, const char *dest_src_dir);
 int export_assets_convert_images(const char *dest_src_dir);
-void export_codegen_write_runtime_files(const char *src_dir);
 void export_codegen_write_engine_context_impl(const char *src_dir);
-int export_codegen_write_sdk_files(const char *src_dir);
 
 char *export_read_whole_file(const char *path, long *out_size);
 

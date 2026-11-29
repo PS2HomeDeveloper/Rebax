@@ -150,8 +150,6 @@ void export_scene_walk_rscene_files(const char *dir_path, void (*on_file)(const 
 
 export_rscene_node_t g_parsed_nodes[EXPORT_MAX_NODES_PER_SCENE];
 int g_parsed_node_count = 0;
-char g_declared_interfaces[EXPORT_MAX_USED_TYPES][64];
-int g_declared_interfaces_count = 0;
 
 static void parse_rscene_content(char *content) {
     g_parsed_node_count = 0;
@@ -250,15 +248,6 @@ static const node_registry_entry_t *find_registry_entry_by_name(const char *name
     return NULL;
 }
 
-static void interface_symbol_name(const char *type_name, char *out, size_t out_size) {
-    size_t i = 0;
-    for (; type_name[i] != '\0' && i < out_size - 11; i++) {
-        out[i] = (char)tolower((unsigned char)type_name[i]);
-    }
-    out[i] = '\0';
-    strncat(out, "_interface", out_size - strlen(out) - 1);
-}
-
 static float reference_screen_width(void) {
     const project_settings_t *settings = current_project_get_settings();
     return settings != NULL && settings->display_width > 0 ? (float)settings->display_width : 640.0f;
@@ -268,59 +257,70 @@ static float reference_screen_height(void) {
     return settings != NULL && settings->display_height > 0 ? (float)settings->display_height : 448.0f;
 }
 
-static void write_c_literal(FILE *f, node_property_type_t type, const char *string_value,
-                             const node_property_t *default_prop, const char *property_name) {
-    switch (type) {
+static void lower_symbol(const char *text, char *out, size_t out_size) {
+    size_t n = 0;
+    for (; text[n] != '\0' && n + 1 < out_size; n++) {
+        unsigned char c = (unsigned char)text[n];
+        out[n] = isalnum(c) ? (char)tolower(c) : '_';
+    }
+    out[n] = '\0';
+}
+
+static void identifier_from(const char *text, char *out, size_t out_size) {
+    size_t n = 0;
+    for (; text[n] != '\0' && n + 2 < out_size; n++) {
+        unsigned char c = (unsigned char)text[n];
+        out[n] = (isalnum(c) || c == '_') ? (char)c : '_';
+    }
+    out[n] = '\0';
+    if (n == 0 || isdigit((unsigned char)out[0])) {
+        memmove(out + 1, out, n + 1);
+        out[0] = '_';
+    }
+}
+
+static FILE *g_scene_source = NULL;
+static FILE *g_scene_header = NULL;
+static char g_scene_names[256][128];
+static int g_scene_name_count = 0;
+static int g_scene_total = 0;
+static char g_header_types[EXPORT_MAX_USED_TYPES][64];
+static int g_header_type_count = 0;
+
+static void write_initializer_value(FILE *f, const node_property_t *prop, const char *value) {
+    switch (prop->type) {
         case NODE_PROPERTY_TYPE_FLOAT: {
-            float v = (string_value != NULL) ? (float)atof(string_value)
-                      : (default_prop != NULL ? default_prop->default_value.f : 0.0f);
-            if (property_name != NULL && strcmp(property_name, "Position X") == 0) {
-                v += reference_screen_width() / 2.0f;
-            } else if (property_name != NULL && strcmp(property_name, "Position Y") == 0) {
-                v += reference_screen_height() / 2.0f;
-            }
-            fprintf(f, "{ .f = %.6ff }", v);
+            float v = value != NULL ? (float)atof(value) : prop->default_value.f;
+            if (strcmp(prop->name, "Position X") == 0) v += reference_screen_width() / 2.0f;
+            else if (strcmp(prop->name, "Position Y") == 0) v += reference_screen_height() / 2.0f;
+            fprintf(f, "%.6ff", v);
             break;
         }
-        case NODE_PROPERTY_TYPE_INT: {
-            int v = (string_value != NULL) ? atoi(string_value)
-                     : (default_prop != NULL ? default_prop->default_value.i : 0);
-            fprintf(f, "{ .i = %d }", v);
+        case NODE_PROPERTY_TYPE_INT:
+            fprintf(f, "%d", value != NULL ? atoi(value) : prop->default_value.i);
             break;
-        }
         case NODE_PROPERTY_TYPE_STRING: {
-            const char *s = string_value != NULL ? string_value
-                             : (default_prop != NULL && default_prop->default_value.s != NULL
-                                ? default_prop->default_value.s : "");
-            fputs("{ .s = \"", f);
+            const char *s = value != NULL ? value : (prop->default_value.s != NULL ? prop->default_value.s : "");
+            fputc('"', f);
             for (const char *p = export_public_path(s); *p != '\0'; p++) {
                 if (*p == '"' || *p == '\\') fputc('\\', f);
                 fputc(*p, f);
             }
-            fputs("\" }", f);
+            fputc('"', f);
             break;
         }
     }
 }
 
-static int ensure_interface_declared(FILE *f, const char *type_name) {
-    char symbol[75];
-    interface_symbol_name(type_name, symbol, sizeof(symbol));
-    for (int i = 0; i < g_declared_interfaces_count; i++) {
-        if (strcmp(g_declared_interfaces[i], symbol) == 0) return 1;
-    }
-    if (g_declared_interfaces_count >= MAX_USED_TYPES) return 0;
-    fprintf(f, "extern const node_interface_t %s;\n", symbol);
-    strncpy(g_declared_interfaces[g_declared_interfaces_count], symbol, 63);
-    g_declared_interfaces_count++;
-    return 1;
+static void remember_header_type(const char *type_name) {
+    for (int i = 0; i < g_header_type_count; i++)
+        if (strcmp(g_header_types[i], type_name) == 0) return;
+    if (g_header_type_count >= EXPORT_MAX_USED_TYPES) return;
+    snprintf(g_header_types[g_header_type_count++], 64, "%s", type_name);
 }
 
-FILE *g_codegen_main = NULL;
-FILE *g_codegen_table = NULL;
-
-void export_scene_generate_from_file(const char *path) {
-    if (g_codegen_main == NULL || g_codegen_table == NULL) return;
+static void generate_scene(const char *path) {
+    if (g_scene_source == NULL || g_scene_header == NULL) return;
 
     long size = 0;
     char *content = export_read_whole_file(path, &size);
@@ -328,127 +328,190 @@ void export_scene_generate_from_file(const char *path) {
         log_pushf("[exporter] WARNING: could not read scene file: %s", path);
         return;
     }
-    log_pushf("[exporter] scene file: %s (%ld bytes)", path, size);
 
     const char *slash = strrchr(path, '/');
     const char *base = (slash != NULL) ? slash + 1 : path;
-    char scene_name[128];
-    strncpy(scene_name, base, sizeof(scene_name) - 1);
-    scene_name[sizeof(scene_name) - 1] = '\0';
-    char *dot = strrchr(scene_name, '.');
+    char raw_name[128], scene_id[128];
+    snprintf(raw_name, sizeof(raw_name), "%s", base);
+    char *dot = strrchr(raw_name, '.');
     if (dot != NULL) *dot = '\0';
-    char scene_name_display[128];
-    snprintf(scene_name_display, sizeof(scene_name_display), "%s", scene_name);
-    for (char *p = scene_name; *p != '\0'; p++) {
-        if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9'))) {
-            *p = '_';
+    identifier_from(raw_name, scene_id, sizeof(scene_id));
+    for (int i = 0; i < g_scene_name_count; i++) {
+        if (strcmp(g_scene_names[i], scene_id) == 0) {
+            log_pushf("[exporter] WARNING: scene name '%s' is used twice - the second one was skipped.", raw_name);
+            free(content);
+            return;
         }
     }
+    if (g_scene_name_count < 256) snprintf(g_scene_names[g_scene_name_count++], 128, "%s", scene_id);
 
     parse_rscene_content(content);
 
-    if (g_parsed_node_count == 0) {
-        log_push("[exporter] this scene has no nodes - it was probably never saved or is empty.");
-        free(content);
-        return;
-    }
-    log_pushf("[exporter] this scene has %d node(s).", g_parsed_node_count);
-
-    int valid_node_indices[MAX_NODES_PER_SCENE];
+    int valid[MAX_NODES_PER_SCENE];
+    char var_names[MAX_NODES_PER_SCENE][192];
+    char type_symbols[MAX_NODES_PER_SCENE][64];
     int valid_count = 0;
 
     for (int i = 0; i < g_parsed_node_count; i++) {
         rscene_node_t *node = &g_parsed_nodes[i];
         const node_registry_entry_t *entry = find_registry_entry_by_name(node->type);
         if (entry == NULL) {
-            log_pushf("[exporter] WARNING: node type '%s' in scene '%s' not found in registry - skipped.",
-                      node->type, scene_name);
+            log_pushf("[exporter] WARNING: node type '%s' in scene '%s' is not known - skipped.", node->type, raw_name);
             continue;
         }
-
         add_unique(g_used_types, &g_used_types_count, MAX_USED_TYPES, node->type);
+        remember_header_type(node->type);
 
-        ensure_interface_declared(g_codegen_main, node->type);
-
-        if (entry->property_count > 0) {
-            fprintf(g_codegen_main, "static const node_property_value_t %s_%d_props[] = {\n",
-                    scene_name, i);
-            for (int p = 0; p < entry->property_count; p++) {
-                const node_property_t *prop = &entry->properties[p];
-                const rscene_kv_t *kv = find_prop(node, prop->name);
-                char baked[64];
-                const char *literal = kv != NULL ? kv->value : NULL;
-                if (prop->type == NODE_PROPERTY_TYPE_FLOAT && node->parent >= 0 && has_transform(node)) {
-                    float wx, wy, wr, wsx, wsy, wv = 0.0f;
-                    int is_transform = 1;
-                    world_transform(i, &wx, &wy, &wr, &wsx, &wsy);
-                    if (strcmp(prop->name, "Position X") == 0) wv = wx;
-                    else if (strcmp(prop->name, "Position Y") == 0) wv = wy;
-                    else if (strcmp(prop->name, "Rotation") == 0) wv = wr;
-                    else if (strcmp(prop->name, "Scale X") == 0) wv = wsx;
-                    else if (strcmp(prop->name, "Scale Y") == 0) wv = wsy;
-                    else is_transform = 0;
-                    if (is_transform) { snprintf(baked, sizeof(baked), "%.6f", (double)wv); literal = baked; }
-                }
-                fprintf(g_codegen_main, "    ");
-                write_c_literal(g_codegen_main, prop->type, literal, prop, prop->name);
-                fprintf(g_codegen_main, ", /* %s */\n", prop->name);
-
-                if (prop->is_asset_path && kv != NULL && kv->value[0] != '\0') {
-                    const rscene_kv_t *rw = find_prop(node, "Raw Width");
-                    const rscene_kv_t *rh = find_prop(node, "Raw Height");
-                    const rscene_kv_t *rf = find_prop(node, "Raw Format");
-                    export_scene_add_image_path_with_raw(
-                        kv->value,
-                        rw != NULL ? atoi(rw->value) : 0,
-                        rh != NULL ? atoi(rh->value) : 0,
-                        rf != NULL ? atoi(rf->value) : 0);
-                }
-            }
-            fprintf(g_codegen_main, "};\n\n");
-        }
-
-        valid_node_indices[valid_count++] = i;
-    }
-
-    if (valid_count == 0) {
-        free(content);
-        return;
-    }
-
-    int remap[MAX_NODES_PER_SCENE];
-    for (int k = 0; k < MAX_NODES_PER_SCENE; k++) remap[k] = -1;
-    for (int v = 0; v < valid_count; v++) remap[valid_node_indices[v]] = v;
-    fprintf(g_codegen_main, "static const scene_node_entry_t %s_nodes[] = {\n", scene_name);
-    for (int v = 0; v < valid_count; v++) {
-        int i = valid_node_indices[v];
-        rscene_node_t *node = &g_parsed_nodes[i];
-        const node_registry_entry_t *entry = find_registry_entry_by_name(node->type);
-        char symbol[75], path[512];
-        int parent = (node->parent >= 0 && node->parent < MAX_NODES_PER_SCENE) ? remap[node->parent] : -1;
-        interface_symbol_name(node->type, symbol, sizeof(symbol));
-        snprintf(path, sizeof(path), "%s", node->name);
+        char path_text[512];
+        snprintf(path_text, sizeof(path_text), "%s", node->name);
         for (int up = node->parent, guard = 0; up >= 0 && up < g_parsed_node_count && guard < 64; up = g_parsed_nodes[up].parent, guard++) {
             char joined[512];
-            snprintf(joined, sizeof(joined), "%s/%s", g_parsed_nodes[up].name, path);
-            snprintf(path, sizeof(path), "%s", joined);
+            snprintf(joined, sizeof(joined), "%s_%s", g_parsed_nodes[up].name, path_text);
+            snprintf(path_text, sizeof(path_text), "%s", joined);
         }
-        char full[640];
-        snprintf(full, sizeof(full), "%s/%s", scene_name_display, path);
-        if (entry->property_count > 0) {
-            fprintf(g_codegen_main, "    { \"%s\", &%s, %s_%d_props, %d },\n", full, symbol, scene_name, i, parent);
-        } else {
-            fprintf(g_codegen_main, "    { \"%s\", &%s, NULL, %d },\n", full, symbol, parent);
+        char full[640], ident[192];
+        snprintf(full, sizeof(full), "%s_%s", scene_id, path_text);
+        identifier_from(full, ident, sizeof(ident));
+        int clash = 0;
+        for (int v = 0; v < valid_count; v++) if (strcmp(var_names[v], ident) == 0) clash++;
+        if (clash > 0) {
+            char suffixed[192];
+            snprintf(suffixed, sizeof(suffixed), "%.180s_%d", ident, clash + 1);
+            snprintf(ident, sizeof(ident), "%s", suffixed);
         }
+        snprintf(var_names[valid_count], sizeof(var_names[0]), "%s", ident);
+        lower_symbol(node->type, type_symbols[valid_count], sizeof(type_symbols[0]));
+        valid[valid_count++] = i;
     }
-    fprintf(g_codegen_main, "};\n\n");
 
-    fprintf(g_codegen_table, "    { \"%s\", %s_nodes, %d },\n", scene_name, scene_name, valid_count);
+    fprintf(g_scene_source, "/* scene: %s */\n", raw_name);
+    fprintf(g_scene_header, "/* scene: %s */\n", raw_name);
+    for (int v = 0; v < valid_count; v++) {
+        int i = valid[v];
+        rscene_node_t *node = &g_parsed_nodes[i];
+        const node_registry_entry_t *entry = find_registry_entry_by_name(node->type);
+        fprintf(g_scene_header, "extern %s_instance_t %s;\n", type_symbols[v], var_names[v]);
+        fprintf(g_scene_source, "%s_instance_t %s = {", type_symbols[v], var_names[v]);
+        if (entry->property_count == 0) {
+            fputs(" 0 };\n", g_scene_source);
+            continue;
+        }
+        fputc('\n', g_scene_source);
+        for (int p = 0; p < entry->property_count; p++) {
+            const node_property_t *prop = &entry->properties[p];
+            const rscene_kv_t *kv = find_prop(node, prop->name);
+            char baked[64];
+            const char *value = kv != NULL ? kv->value : NULL;
+            if (prop->type == NODE_PROPERTY_TYPE_FLOAT && node->parent >= 0 && has_transform(node)) {
+                float wx, wy, wr, wsx, wsy, wv = 0.0f;
+                int is_transform = 1;
+                world_transform(i, &wx, &wy, &wr, &wsx, &wsy);
+                if (strcmp(prop->name, "Position X") == 0) wv = wx;
+                else if (strcmp(prop->name, "Position Y") == 0) wv = wy;
+                else if (strcmp(prop->name, "Rotation") == 0) wv = wr;
+                else if (strcmp(prop->name, "Scale X") == 0) wv = wsx;
+                else if (strcmp(prop->name, "Scale Y") == 0) wv = wsy;
+                else is_transform = 0;
+                if (is_transform) { snprintf(baked, sizeof(baked), "%.6f", (double)wv); value = baked; }
+            }
+            char field[64];
+            lower_symbol(prop->name, field, sizeof(field));
+            fprintf(g_scene_source, "    .%s = ", field);
+            write_initializer_value(g_scene_source, prop, value);
+            fputs(",\n", g_scene_source);
 
+            if (prop->is_asset_path && kv != NULL && kv->value[0] != '\0') {
+                const rscene_kv_t *rw = find_prop(node, "Raw Width");
+                const rscene_kv_t *rh = find_prop(node, "Raw Height");
+                const rscene_kv_t *rf = find_prop(node, "Raw Format");
+                export_scene_add_image_path_with_raw(kv->value,
+                    rw != NULL ? atoi(rw->value) : 0,
+                    rh != NULL ? atoi(rh->value) : 0,
+                    rf != NULL ? atoi(rf->value) : 0);
+            }
+        }
+        fputs("};\n", g_scene_source);
+    }
+
+    static const char *const STAGES[4][2] = {
+        { "load", "init" }, { "update", "update" }, { "draw", "draw" }, { "unload", "destroy" }
+    };
+    for (int stage = 0; stage < 4; stage++) {
+        const char *args = stage == 1 ? "float delta_time" : "void";
+        fprintf(g_scene_header, "void scene_%s_%s(%s);\n", scene_id, STAGES[stage][0], args);
+        fprintf(g_scene_source, "void scene_%s_%s(%s) {\n", scene_id, STAGES[stage][0], args);
+        if (stage == 1) fputs("    (void)delta_time;\n", g_scene_source);
+        for (int k = 0; k < valid_count; k++) {
+            int v = stage == 3 ? valid_count - 1 - k : k;
+            if (stage == 1) fprintf(g_scene_source, "    %s_update(&%s, delta_time);\n", type_symbols[v], var_names[v]);
+            else fprintf(g_scene_source, "    %s_%s(&%s);\n", type_symbols[v], STAGES[stage][1], var_names[v]);
+        }
+        fputs("}\n", g_scene_source);
+    }
+    fputc('\n', g_scene_source);
+    fputc('\n', g_scene_header);
+    g_scene_total++;
     free(content);
+}
+
+int export_scenes_generate(const char *project_root, const char *src_dir) {
+    char source_path[1600], header_path[1600];
+    snprintf(source_path, sizeof(source_path), "%s/rebax_scenes.c", src_dir);
+    snprintf(header_path, sizeof(header_path), "%s/rebax_scenes.h", src_dir);
+    char body_path[1600];
+    snprintf(body_path, sizeof(body_path), "%s/.rebax_scenes_body", src_dir);
+
+    g_scene_source = fopen(body_path, "w");
+    g_scene_header = fopen(header_path, "w");
+    if (g_scene_source == NULL || g_scene_header == NULL) {
+        if (g_scene_source != NULL) fclose(g_scene_source);
+        if (g_scene_header != NULL) fclose(g_scene_header);
+        g_scene_source = NULL;
+        g_scene_header = NULL;
+        return 0;
+    }
+    g_scene_name_count = 0;
+    g_scene_total = 0;
+    g_header_type_count = 0;
+
+    char header_body_path[1600];
+    snprintf(header_body_path, sizeof(header_body_path), "%s/.rebax_scenes_hbody", src_dir);
+    FILE *real_header = g_scene_header;
+    g_scene_header = fopen(header_body_path, "w");
+    if (g_scene_header == NULL) { fclose(real_header); fclose(g_scene_source); g_scene_source = NULL; return 0; }
+
+    export_scene_walk_rscene_files(project_root, generate_scene);
+
+    fclose(g_scene_source);
+    fclose(g_scene_header);
+    g_scene_source = NULL;
+    g_scene_header = NULL;
+
+    fputs("#ifndef REBAX_SCENES_H\n#define REBAX_SCENES_H\n\n", real_header);
+    for (int i = 0; i < g_header_type_count; i++) {
+        char symbol[64];
+        lower_symbol(g_header_types[i], symbol, sizeof(symbol));
+        fprintf(real_header, "#include \"%s.h\"\n", symbol);
+    }
+    fputs("\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n", real_header);
+    long size = 0;
+    char *text = export_read_whole_file(header_body_path, &size);
+    if (text != NULL) { fputs(text, real_header); free(text); }
+    fputs("#ifdef __cplusplus\n}\n#endif\n\n#endif\n", real_header);
+    fclose(real_header);
+    remove(header_body_path);
+
+    FILE *out = fopen(source_path, "w");
+    if (out == NULL) { remove(body_path); return 0; }
+    fputs("#include \"rebax_scenes.h\"\n\n", out);
+    text = export_read_whole_file(body_path, &size);
+    if (text != NULL) { fputs(text, out); free(text); }
+    fclose(out);
+    remove(body_path);
+    log_pushf("[exporter] scenes converted to native code: %d", g_scene_total);
+    return 1;
 }
 
 void export_scene_reset(void) {
     g_parsed_node_count = 0;
-    g_declared_interfaces_count = 0;
 }

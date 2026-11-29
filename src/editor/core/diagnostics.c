@@ -21,6 +21,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include "editor/core/diagnostics.h"
+#include "exporters/common/native_discovery.h"
 #include "exporters/compiler/modern/modern_exporter.h"
 #include "filesystem/rebax_fs.h"
 #include "filesystem/storage_paths.h"
@@ -220,6 +221,18 @@ static void parse_output(void) {
             }
         }
         cursor = end != NULL ? end + 1 : NULL;
+    }
+    {
+        const char *root = current_project_get_path();
+        char source_dir[1100];
+        if (root != NULL && root[0] != '\0') {
+            snprintf(source_dir, sizeof(source_dir), "%s/source", root);
+            if (rebax_fs_is_dir(source_dir)) {
+                int mains = export_native_main_count(source_dir);
+                if (mains == 0) add_item("source", 0, 0, DIAGNOSTIC_WARNING, "The project has no main function.");
+                else if (mains > 1) add_item("source", 0, 0, DIAGNOSTIC_WARNING, "The project has more than one main function.");
+            }
+        }
     }
     snprintf(g_result_title, sizeof(g_result_title), "%s", g_job_title);
 }

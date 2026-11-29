@@ -157,47 +157,18 @@ void ps2_export_update(void) {
             return;
 
         case EXPORT_STATE_PREPARE_BUILD: {
-            log_push("[exporter] scanning project scenes and generating typed node data...");
+            log_push("[exporter] converting project scenes to native code...");
             const char *project_root = current_project_get_path();
 
             char src_dir[1536];
             snprintf(src_dir, sizeof(src_dir), "%s/src", g_build_dir);
             if (!rebax_fs_mkdir_p(src_dir)) { g_state=EXPORT_STATE_FAILED; return; }
 
-            export_trace("trace: writing runtime files");
-            export_codegen_write_runtime_files(src_dir);
-            export_trace("trace: walking scenes");
-
-            char main_path[1600], table_path[1600];
-            snprintf(main_path, sizeof(main_path), "%s/scene_data.c", src_dir);
-            snprintf(table_path, sizeof(table_path), "%s/.scene_table_tmp", src_dir);
-
-            g_codegen_main = fopen(main_path, "w");
-            g_codegen_table = fopen(table_path, "w");
-            if (g_codegen_main == NULL || g_codegen_table == NULL) {
-                log_push("[exporter] FAILED: could not create scene_data.c.");
-                g_state = EXPORT_STATE_FAILED;
-                return;
-            }
-
-            fputs("/* مولَّد تلقائياً وقت التصدير من مشاهد المشروع - لا تعدّله يدوياً */\n"
-                  "#include \"scene_runtime.h\"\n\n", g_codegen_main);
-
-            g_declared_interfaces_count = 0;
             g_used_types_count = 0;
-
             log_pushf("[exporter] project folder: %s", project_root);
-            export_scene_walk_rscene_files(project_root, export_scene_generate_from_file);
-
-            fclose(g_codegen_main);
-            fclose(g_codegen_table);
-            g_codegen_main = NULL;
-            g_codegen_table = NULL;
-
-            export_trace("trace: scenes parsed");
-            if (g_used_types_count == 0) {
-                log_push("[exporter] FAILED: no valid nodes found in any project scene.");
-                remove(table_path);
+            export_trace("trace: converting scenes");
+            if (!export_scenes_generate(project_root, src_dir)) {
+                log_push("[exporter] FAILED: could not write the scene code.");
                 g_state = EXPORT_STATE_FAILED;
                 return;
             }
@@ -205,29 +176,9 @@ void ps2_export_update(void) {
                 log_pushf("[exporter] scene usage found: %s", g_used_types[i]);
             }
 
-            FILE *append_target = fopen(main_path, "a");
-            FILE *table_src = fopen(table_path, "r");
-            if (append_target != NULL && table_src != NULL) {
-                fprintf(append_target, "const scene_table_entry_t g_scenes[] = {\n");
-                char line_buf[256];
-                while (fgets(line_buf, sizeof(line_buf), table_src) != NULL) {
-                    fputs(line_buf, append_target);
-                }
-                fprintf(append_target, "};\nconst int g_scene_count = sizeof(g_scenes) / sizeof(g_scenes[0]);\n");
-            }
-            if (append_target != NULL) fclose(append_target);
-            if (table_src != NULL) fclose(table_src);
-            remove(table_path);
-
             export_trace("trace: copying node sources");
             if (!export_nodes_copy_matched(src_dir)) {
                 log_push("[exporter] FAILED: one or more used node types have no matching source file.");
-                g_state = EXPORT_STATE_FAILED;
-                return;
-            }
-            export_trace("trace: writing sdk");
-            if (!export_codegen_write_sdk_files(src_dir)) {
-                log_push("[exporter] FAILED: could not generate the Native Rebax SDK.");
                 g_state = EXPORT_STATE_FAILED;
                 return;
             }
@@ -242,7 +193,7 @@ void ps2_export_update(void) {
                 export_native_discover(src_dir, sdk_root);
             }
             if (!export_native_finish(src_dir)) {
-                log_push("[exporter] FAILED: could not write the project hook file.");
+                log_push("[exporter] FAILED: the project needs exactly one main function.");
                 g_state = EXPORT_STATE_FAILED;
                 return;
             }

@@ -68,6 +68,7 @@ static void trim(char *text) {
 static void add_unresolved(const char *name) {
     int i;
     if (!name || !name[0] || is_system_header(name) || strchr(name, '.') == NULL) return;
+    if (strcmp(name, "rebax_scenes.h") == 0) return;
     for (i = 0; i < g_unresolved_count; i++) if (strcmp(g_unresolved[i], name) == 0) return;
     if (g_unresolved_count < DISCOVERY_MAX_HEADERS) snprintf(g_unresolved[g_unresolved_count++], 256, "%s", name);
 }
@@ -247,9 +248,27 @@ const char *export_native_unresolved_at(int index) {
     return g_unresolved[index];
 }
 
-static int hook_seen[3];
-static const char *const HOOK_NAMES[3] = { "rebax_game_start", "rebax_game_update", "rebax_game_stop" };
-static void scan_hooks(const char *root) {
+static int g_main_count;
+static int line_defines_main(const char *line) {
+    const char *p = strstr(line, "main");
+    while (p != NULL) {
+        const char *after = p + 4;
+        while (*after == ' ' || *after == '\t') after++;
+        int before_ok = (p == line) || p[-1] == ' ' || p[-1] == '\t' || p[-1] == '*';
+        if (before_ok && *after == '(') {
+            const char *q = line;
+            while (*q == ' ' || *q == '\t') q++;
+            if (strncmp(q, "int ", 4) == 0 || strncmp(q, "void ", 5) == 0 || strncmp(q, "extern", 6) == 0) {
+                if (strncmp(q, "extern", 6) == 0) return 0;
+                if (strchr(p, ';') != NULL && strchr(p, '{') == NULL) return 0;
+                return 1;
+            }
+        }
+        p = strstr(p + 4, "main");
+    }
+    return 0;
+}
+static void scan_main(const char *root) {
     DIR *dir = opendir(root); struct dirent *e;
     if (!dir) return;
     while ((e = readdir(dir)) != NULL) {
@@ -257,27 +276,28 @@ static void scan_hooks(const char *root) {
         if (e->d_name[0] == '.') continue;
         snprintf(path, sizeof(path), "%s/%s", root, e->d_name);
         if (stat(path, &st) != 0) continue;
-        if (S_ISDIR(st.st_mode)) { scan_hooks(path); continue; }
+        if (S_ISDIR(st.st_mode)) { scan_main(path); continue; }
         if (!S_ISREG(st.st_mode) || !(has_suffix(e->d_name, ".c") || has_suffix(e->d_name, ".cpp") || has_suffix(e->d_name, ".cc") || has_suffix(e->d_name, ".cxx"))) continue;
         { FILE *f = fopen(path, "r"); char line[2048];
           if (!f) continue;
-          while (fgets(line, sizeof(line), f)) { int i; for (i = 0; i < 3; i++) { const char *p = strstr(line, HOOK_NAMES[i]); size_t n = strlen(HOOK_NAMES[i]); if (p && (p[n] == '(' || p[n] == ' ') && (p == line || p[-1] == ' ' || p[-1] == '\t')) hook_seen[i] = 1; } }
+          while (fgets(line, sizeof(line), f)) if (line_defines_main(line)) g_main_count++;
           fclose(f); }
     }
     closedir(dir);
 }
+int export_native_main_count(const char *dir) {
+    g_main_count = 0;
+    if (dir) scan_main(dir);
+    return g_main_count;
+}
 int export_native_finish(const char *src_dir) {
-    char project_dir[DISCOVERY_MAX_PATH], out_path[DISCOVERY_MAX_PATH]; FILE *out;
-    memset(hook_seen, 0, sizeof(hook_seen));
+    char project_dir[DISCOVERY_MAX_PATH];
+    g_main_count = 0;
     if (!src_dir) return 0;
     snprintf(project_dir, sizeof(project_dir), "%s/project", src_dir);
-    scan_hooks(project_dir);
-    snprintf(out_path, sizeof(out_path), "%s/rebax_hooks.c", src_dir);
-    out = fopen(out_path, "w"); if (!out) return 0;
-    fputs("#include \"rebax.h\"\n", out);
-    if (!hook_seen[0]) fputs("void rebax_game_start(void) {}\n", out);
-    if (!hook_seen[1]) fputs("void rebax_game_update(float delta_time) { (void)delta_time; }\n", out);
-    if (!hook_seen[2]) fputs("void rebax_game_stop(void) {}\n", out);
-    return fclose(out) == 0;
+    scan_main(project_dir);
+    if (g_main_count == 0) { log_push("[native] the project has no main function - add one to a source file."); return 0; }
+    if (g_main_count > 1) { log_push("[native] the project has more than one main function - keep only one."); return 0; }
+    return 1;
 }
 int export_native_section_count(void) { return g_section_count; }

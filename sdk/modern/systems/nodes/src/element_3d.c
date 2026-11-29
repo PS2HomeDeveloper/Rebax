@@ -13,16 +13,13 @@
  */
 
 #include "node_interface.h"
+#include "element3d.h"
 
-typedef struct {
-    float position_x, position_y, position_z;
-    float rotation_x, rotation_y, rotation_z;
-    float scale_x, scale_y, scale_z;
-} element3d_instance_t;
-static void element3d_init(void *self) { (void)self; }
-static void element3d_update(void *self, float delta_time) { (void)self; (void)delta_time; }
-static void element3d_draw(void *self) { (void)self; }
-static void element3d_destroy(void *self) { (void)self; }
+
+void element3d_init(void *self) { (void)self; }
+void element3d_update(void *self, float delta_time) { (void)self; (void)delta_time; }
+void element3d_draw(void *self) { (void)self; }
+void element3d_destroy(void *self) { (void)self; }
 static const node_property_t element3d_properties[] = {
     { "Position X", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0 },
     { "Position Y", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0 },

@@ -44,7 +44,7 @@
 
 #define MODERN_MAX_SOURCES 192
 #define MODERN_MAX_ACTIVE 4
-#define MODERN_SDK_OBJECTS 7
+#define MODERN_SDK_OBJECTS 3
 
 typedef struct {
     char source[MODERN_PATH_CAP];
@@ -69,8 +69,7 @@ static const modern_target_t MODERN_TARGETS[] = {
     { "ios", "ios-arm64", "arm64-apple-ios13.0", "", PROJECT_PLATFORM_IOS, 2, IOS_ARCHES }
 };
 static const char *const SDK_LIBRARY_FILES[MODERN_SDK_OBJECTS] = {
-    "engine_context.c", "engine_input.c", "scene_runtime.c", "element.c",
-    "element_2d.c", "element_3d.c", "asset_image.c"
+    "engine_context.c", "engine_input.c", "asset_image.c"
 };
 
 static modern_compile_job_t g_jobs[MODERN_MAX_SOURCES];
@@ -315,7 +314,7 @@ static void reset_shared_export_data(void) {
 
 static int prepare_cache(void) {
     char key[1024];
-    snprintf(key, sizeof(key), "%s|%s|%s|%s|%s|%s", g_modern_target, g_modern_arch, MODERN_SDK_VERSION,
+    snprintf(key, sizeof(key), "native2|%s|%s|%s|%s|%s|%s", g_modern_target, g_modern_arch, MODERN_SDK_VERSION,
              g_modern_compiler, g_modern_compile_flags, g_modern_link_post);
     unsigned long long hash = hash_flags(key);
     snprintf(g_cache_root, sizeof(g_cache_root), "%s/Cache/modern_sdk/%s-%s-%s-%016llx",
@@ -335,47 +334,15 @@ static int prepare_cache(void) {
 }
 
 static int write_scene_data(const char *project_root) {
-    char main_path[MODERN_PATH_CAP], table_path[MODERN_PATH_CAP];
-    snprintf(main_path, sizeof(main_path), "%s/scene_data.c", g_modern_source_dir);
-    snprintf(table_path, sizeof(table_path), "%s/.scene_table_tmp", g_modern_source_dir);
-    g_codegen_main = fopen(main_path, "w");
-    g_codegen_table = fopen(table_path, "w");
-    if (g_codegen_main == NULL || g_codegen_table == NULL) {
-        if (g_codegen_main != NULL) fclose(g_codegen_main);
-        if (g_codegen_table != NULL) fclose(g_codegen_table);
-        g_codegen_main = NULL;
-        g_codegen_table = NULL;
-        log_push("[modern] FAILED: could not create scene_data.c.");
-        return 0;
-    }
-    fputs("#include \"scene_runtime.h\"\n\n", g_codegen_main);
-    g_declared_interfaces_count = 0;
     g_used_types_count = 0;
     log_pushf("[modern] project folder: %s", project_root);
-    export_scene_walk_rscene_files(project_root, export_scene_generate_from_file);
-    fclose(g_codegen_main);
-    fclose(g_codegen_table);
-    g_codegen_main = NULL;
-    g_codegen_table = NULL;
-    if (g_used_types_count == 0) {
-        log_push("[modern] FAILED: no valid nodes were found in any saved project scene.");
-        remove(table_path);
+    if (!export_scenes_generate(project_root, g_modern_source_dir)) {
+        log_push("[modern] FAILED: could not write the scene code.");
         return 0;
     }
     for (int i = 0; i < g_used_types_count; i++) {
         log_pushf("[modern] scene usage found: %s", g_used_types[i]);
     }
-    FILE *append_target = fopen(main_path, "a");
-    FILE *table_source = fopen(table_path, "r");
-    if (append_target != NULL && table_source != NULL) {
-        fprintf(append_target, "const scene_table_entry_t g_scenes[] = {\n");
-        char line[256];
-        while (fgets(line, sizeof(line), table_source) != NULL) fputs(line, append_target);
-        fprintf(append_target, "};\nconst int g_scene_count = sizeof(g_scenes) / sizeof(g_scenes[0]);\n");
-    }
-    if (append_target != NULL) fclose(append_target);
-    if (table_source != NULL) fclose(table_source);
-    remove(table_path);
     return 1;
 }
 
@@ -473,18 +440,13 @@ static void prepare_export(void) {
         g_modern_status = MODERN_EXPORT_FAILED;
         return;
     }
-    if (!export_codegen_write_sdk_files(g_modern_source_dir)) {
-        log_push("[modern] FAILED: could not generate the Native Rebax SDK source.");
-        g_modern_status = MODERN_EXPORT_FAILED;
-        return;
-    }
     if (!export_project_copy_sources(project_root, g_modern_source_dir)) {
         g_modern_status = MODERN_EXPORT_FAILED;
         return;
     }
     export_native_discover(g_modern_source_dir, g_modern_sdk_root);
     if (!export_native_finish(g_modern_source_dir)) {
-        log_push("[modern] FAILED: could not write the project hook file.");
+        log_push("[modern] FAILED: the project needs exactly one main function.");
         g_modern_status = MODERN_EXPORT_FAILED;
         return;
     }
@@ -783,7 +745,7 @@ int modern_diagnostics_prepare(const char *work_dir, const char *relative_source
         if (config == NULL) { snprintf(message, message_cap, "workspace"); return 0; }
         fprintf(config, "#ifndef REBAX_PROJECT_CONFIG_H\n#define REBAX_PROJECT_CONFIG_H\n#define REBAX_PROJECT_WIDTH %d\n#define REBAX_PROJECT_HEIGHT %d\n#endif\n", width, height);
         fclose(config);
-        static const char *const headers[] = { "rebax.h", "rebax.hpp", "node_interface.h", "rebax_sdk.h" };
+        static const char *const headers[] = { "rebax.h", "rebax.hpp", "node_interface.h" };
         for (size_t i = 0; i < sizeof(headers) / sizeof(headers[0]); i++) {
             snprintf(dst, sizeof(dst), "%s/%s", g_modern_source_dir, headers[i]);
             if (!node_source_copy(headers[i], dst) && i == 0) { snprintf(message, message_cap, "sdk"); return 0; }
@@ -791,6 +753,11 @@ int modern_diagnostics_prepare(const char *work_dir, const char *relative_source
     }
     g_extra_incs_count = 0;
     g_extra_libs_count = 0;
+    g_used_types_count = 0;
+    if (current_project_get_path() != NULL) {
+        export_scenes_generate(current_project_get_path(), g_modern_source_dir);
+        export_nodes_copy_headers(g_modern_source_dir);
+    }
     export_native_discover(g_modern_source_dir, g_modern_sdk_root);
     if (!configure_flags(target, g_modern_arch_index)) { snprintf(message, message_cap, "sdk"); return 0; }
     {

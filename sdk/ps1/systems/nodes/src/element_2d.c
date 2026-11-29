@@ -13,29 +13,24 @@
  */
 
 #include "node_interface.h"
+#include "element2d.h"
 
-typedef struct {
-    float position_x;
-    float position_y;
-    float rotation;
-    float scale_x;
-    float scale_y;
-} element2d_instance_t;
 
-static void element2d_init(void *self) {
+
+void element2d_init(void *self) {
     (void)self;
 }
 
-static void element2d_update(void *self, float delta_time) {
+void element2d_update(void *self, float delta_time) {
     (void)self;
     (void)delta_time;
 }
 
-static void element2d_draw(void *self) {
+void element2d_draw(void *self) {
     (void)self;
 }
 
-static void element2d_destroy(void *self) {
+void element2d_destroy(void *self) {
     (void)self;
 }
 

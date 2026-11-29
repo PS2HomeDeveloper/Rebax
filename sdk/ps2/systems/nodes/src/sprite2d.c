@@ -41,27 +41,15 @@
 #include <gsKit.h>
 
 #include "node_interface.h"
+#include "sprite2d.h"
 #include "engine_context.h"
 #include "embedded_images.h"
 
 extern int gsKit_texture_finish(GSGLOBAL *gsGlobal, GSTEXTURE *Texture);
 
-typedef struct {
-    float position_x;
-    float position_y;
-    float rotation;
-    float scale_x;
-    float scale_y;
-    const char *image_path;
-    int raw_width;
-    int raw_height;
-    int raw_format;
 
-    GSTEXTURE texture;
-    int texture_loaded;
-} sprite2d_instance_t;
 
-static void sprite2d_init(void *self) {
+void sprite2d_init(void *self) {
     sprite2d_instance_t *inst = (sprite2d_instance_t *)self;
     memset(&inst->texture, 0, sizeof(GSTEXTURE));
     inst->texture_loaded = 0;
@@ -90,12 +78,12 @@ static void sprite2d_load_texture(sprite2d_instance_t *inst) {
     inst->texture_loaded = (gsKit_texture_finish(gsGlobal, &inst->texture) == 0);
 }
 
-static void sprite2d_update(void *self, float delta_time) {
+void sprite2d_update(void *self, float delta_time) {
     (void)self;
     (void)delta_time;
 }
 
-static void sprite2d_draw(void *self) {
+void sprite2d_draw(void *self) {
     sprite2d_instance_t *inst = (sprite2d_instance_t *)self;
 
     sprite2d_load_texture(inst);
@@ -123,7 +111,7 @@ static void sprite2d_draw(void *self) {
         1, GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x00));
 }
 
-static void sprite2d_destroy(void *self) {
+void sprite2d_destroy(void *self) {
     sprite2d_instance_t *inst = (sprite2d_instance_t *)self;
     if (inst->texture.Mem != NULL) {
         free(inst->texture.Mem);

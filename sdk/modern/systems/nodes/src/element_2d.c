@@ -13,18 +13,13 @@
  */
 
 #include "node_interface.h"
+#include "element2d.h"
 
-typedef struct {
-    float position_x;
-    float position_y;
-    float rotation;
-    float scale_x;
-    float scale_y;
-} element2d_instance_t;
-static void element2d_init(void *self) { (void)self; }
-static void element2d_update(void *self, float delta_time) { (void)self; (void)delta_time; }
-static void element2d_draw(void *self) { (void)self; }
-static void element2d_destroy(void *self) { (void)self; }
+
+void element2d_init(void *self) { (void)self; }
+void element2d_update(void *self, float delta_time) { (void)self; (void)delta_time; }
+void element2d_draw(void *self) { (void)self; }
+void element2d_destroy(void *self) { (void)self; }
 static const node_property_t element2d_properties[] = {
     { "Position X", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0 },
     { "Position Y", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0 },
