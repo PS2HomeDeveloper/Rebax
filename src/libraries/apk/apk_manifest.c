@@ -53,7 +53,7 @@ int apk_manifest_build(const apk_pack_config_t *cfg, byte_buf_t *out) {
     apk_axml_attr_string(a, "label", cfg->app_label);
     apk_axml_attr_bool(a, "allowBackup", 1);
     apk_axml_attr_bool(a, "requestLegacyExternalStorage", 1);
-    apk_axml_attr_bool(a, "extractNativeLibs", 1);
+    apk_axml_attr_bool(a, "extractNativeLibs", 0);
     apk_axml_attr_bool(a, "hasCode", 1);
 
     apk_axml_start(a, "activity");

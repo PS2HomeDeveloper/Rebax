@@ -271,7 +271,12 @@ static void bind_frame_target(void) {
         g_frame_w = w;
         g_frame_h = h;
     }
-    if (g_frame_tex != NULL) SDL_SetRenderTarget(g_renderer, g_frame_tex);
+    if (g_frame_tex != NULL) {
+        SDL_SetRenderTarget(g_renderer, g_frame_tex);
+        SDL_RenderSetViewport(g_renderer, NULL);
+        SDL_RenderSetClipRect(g_renderer, NULL);
+        SDL_RenderSetScale(g_renderer, g_scale, g_scale);
+    }
 #endif
 }
 
@@ -546,6 +551,10 @@ void window_end_render_target(void) {
     if (g_renderer == NULL) return;
     SDL_SetRenderTarget(g_renderer, g_frame_tex);
     SDL_RenderSetScale(g_renderer, g_scale, g_scale);
+    if (g_frame_tex != NULL && (g_inset_left != 0 || g_inset_top != 0 || g_inset_right != 0 || g_inset_bottom != 0)) {
+        SDL_Rect safe_area = { g_inset_left, g_inset_top, g_width, g_height };
+        SDL_RenderSetViewport(g_renderer, &safe_area);
+    }
 }
 
 void window_draw_render_target(window_render_target_t *target,
