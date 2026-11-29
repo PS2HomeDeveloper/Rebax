@@ -13,6 +13,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,7 +42,7 @@ static SDL_Texture *g_frame_tex = NULL;
 static SDL_Texture *g_old_tex = NULL;
 static int g_frame_w = 0, g_frame_h = 0;
 static unsigned g_flip_start = 0;
-#define WINDOW_FLIP_MS 520
+#define WINDOW_FLIP_MS 650
 static int g_background = 0;
 
 static int g_user_scale_percent = 0;
@@ -683,18 +684,44 @@ static void compose_frame(void) {
     SDL_RenderSetViewport(g_renderer, NULL);
     SDL_RenderSetClipRect(g_renderer, NULL);
     SDL_RenderSetScale(g_renderer, 1.0f, 1.0f);
-    SDL_RenderCopy(g_renderer, g_frame_tex, NULL, NULL);
+    int animating = 0;
     if (g_flip_start != 0 && g_old_tex != NULL) {
         unsigned elapsed = SDL_GetTicks() - g_flip_start;
-        if (elapsed >= WINDOW_FLIP_MS) {
-            g_flip_start = 0;
-        } else {
-            float t = (float)elapsed / (float)WINDOW_FLIP_MS;
-            float inv = 1.0f - t;
-            float ease = 1.0f - inv * inv * inv;
-            SDL_SetTextureAlphaMod(g_old_tex, (Uint8)(255.0f * (1.0f - ease)));
-            SDL_RenderCopyEx(g_renderer, g_old_tex, NULL, NULL, (double)(180.0f * (1.0f - ease)), NULL, SDL_FLIP_NONE);
-        }
+        if (elapsed >= WINDOW_FLIP_MS) g_flip_start = 0;
+        else animating = 1;
+    }
+    if (!animating) {
+        SDL_SetTextureBlendMode(g_frame_tex, SDL_BLENDMODE_NONE);
+        SDL_SetTextureAlphaMod(g_frame_tex, 255);
+        SDL_RenderCopy(g_renderer, g_frame_tex, NULL, NULL);
+    } else {
+        float t = (float)(SDL_GetTicks() - g_flip_start) / (float)WINDOW_FLIP_MS;
+        float ease = t * t * (3.0f - 2.0f * t);
+        float angle = 180.0f * (1.0f - ease);
+        float rad = angle * 3.14159265f / 180.0f;
+        float c = rad < 0 ? -cosf(rad) : cosf(rad);
+        float sn = sinf(rad);
+        if (c < 0) c = -c;
+        if (sn < 0) sn = -sn;
+        float w = (float)g_frame_w, h = (float)g_frame_h;
+        float fit_a = w / (w * c + h * sn);
+        float fit_b = h / (w * sn + h * c);
+        float fit = fit_a < fit_b ? fit_a : fit_b;
+        if (fit > 1.0f) fit = 1.0f;
+        SDL_Rect dst;
+        dst.w = (int)(w * fit);
+        dst.h = (int)(h * fit);
+        dst.x = (g_frame_w - dst.w) / 2;
+        dst.y = (g_frame_h - dst.h) / 2;
+        float mix = t < 0.15f ? 0.0f : (t > 0.85f ? 1.0f : (t - 0.15f) / 0.70f);
+        SDL_SetRenderDrawColor(g_renderer, 17, 22, 29, 255);
+        SDL_RenderClear(g_renderer);
+        SDL_SetTextureBlendMode(g_old_tex, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureAlphaMod(g_old_tex, 255);
+        SDL_RenderCopyEx(g_renderer, g_old_tex, NULL, &dst, (double)angle, NULL, SDL_FLIP_NONE);
+        SDL_SetTextureBlendMode(g_frame_tex, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureAlphaMod(g_frame_tex, (Uint8)(255.0f * mix));
+        SDL_RenderCopyEx(g_renderer, g_frame_tex, NULL, &dst, (double)angle, NULL, SDL_FLIP_NONE);
     }
     SDL_RenderSetScale(g_renderer, g_scale, g_scale);
 }
