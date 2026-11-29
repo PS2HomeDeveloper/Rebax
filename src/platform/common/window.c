@@ -37,6 +37,11 @@ static float g_scale = 1.0f;
 static unsigned g_fade_start = 0;
 static int g_last_w = 0, g_last_h = 0;
 static int g_last_orientation = -1;
+static SDL_Texture *g_frame_tex = NULL;
+static SDL_Texture *g_old_tex = NULL;
+static int g_frame_w = 0, g_frame_h = 0;
+static unsigned g_flip_start = 0;
+#define WINDOW_FLIP_MS 520
 static int g_background = 0;
 
 static int g_user_scale_percent = 0;
@@ -240,6 +245,64 @@ int window_should_close(void) {
     return g_should_close;
 }
 
+
+static void release_frame_textures(void) {
+    if (g_renderer != NULL) SDL_SetRenderTarget(g_renderer, NULL);
+    if (g_frame_tex != NULL) { SDL_DestroyTexture(g_frame_tex); g_frame_tex = NULL; }
+    if (g_old_tex != NULL) { SDL_DestroyTexture(g_old_tex); g_old_tex = NULL; }
+    g_flip_start = 0;
+}
+
+static SDL_Texture *make_frame_texture(int w, int h) {
+    SDL_Texture *tex = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, w, h);
+    if (tex != NULL) SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_NONE);
+    return tex;
+}
+
+static void bind_frame_target(void) {
+#if defined(__ANDROID__)
+    if (g_renderer == NULL) return;
+    SDL_SetRenderTarget(g_renderer, NULL);
+    int w = 0, h = 0;
+    SDL_GetRendererOutputSize(g_renderer, &w, &h);
+    if (g_frame_tex != NULL && (w != g_frame_w || h != g_frame_h)) release_frame_textures();
+    if (g_frame_tex == NULL && w > 0 && h > 0) {
+        g_frame_tex = make_frame_texture(w, h);
+        g_frame_w = w;
+        g_frame_h = h;
+    }
+    if (g_frame_tex != NULL) SDL_SetRenderTarget(g_renderer, g_frame_tex);
+#endif
+}
+
+static void start_flip_animation(void) {
+    if (g_frame_tex == NULL) return;
+    if (g_old_tex == NULL) g_old_tex = make_frame_texture(g_frame_w, g_frame_h);
+    if (g_old_tex == NULL) return;
+    SDL_SetTextureBlendMode(g_old_tex, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderTarget(g_renderer, g_old_tex);
+    SDL_RenderSetViewport(g_renderer, NULL);
+    SDL_RenderSetClipRect(g_renderer, NULL);
+    SDL_RenderSetScale(g_renderer, 1.0f, 1.0f);
+    SDL_RenderCopy(g_renderer, g_frame_tex, NULL, NULL);
+    SDL_SetRenderTarget(g_renderer, NULL);
+    SDL_RenderSetScale(g_renderer, g_scale, g_scale);
+    g_flip_start = SDL_GetTicks();
+}
+
+static int is_flip(int from, int to) {
+    return (from == 1 && to == 2) || (from == 2 && to == 1) || (from == 3 && to == 4) || (from == 4 && to == 3);
+}
+
+static void note_orientation(int orientation) {
+    if (orientation == g_last_orientation) return;
+    int previous = g_last_orientation;
+    g_last_orientation = orientation;
+    if (previous < 0) return;
+    if (is_flip(previous, orientation) && g_frame_tex != NULL) start_flip_animation();
+    else g_fade_start = SDL_GetTicks();
+}
+
 static void begin_frame_area(void) {
     if (g_renderer == NULL) return;
     if (g_inset_left == 0 && g_inset_top == 0 && g_inset_right == 0 && g_inset_bottom == 0) return;
@@ -293,14 +356,12 @@ void window_poll_events(void) {
     if (g_background) SDL_Delay(50);
 
     {
-        int orientation = (int)SDL_GetDisplayOrientation(0);
-        if (g_last_orientation >= 0 && orientation != g_last_orientation) g_fade_start = SDL_GetTicks();
-        g_last_orientation = orientation;
+        note_orientation((int)SDL_GetDisplayOrientation(0));
     }
 
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
-        if (event.type == SDL_DISPLAYEVENT && event.display.event == SDL_DISPLAYEVENT_ORIENTATION) g_fade_start = SDL_GetTicks();
+        if (event.type == SDL_DISPLAYEVENT && event.display.event == SDL_DISPLAYEVENT_ORIENTATION) note_orientation((int)SDL_GetDisplayOrientation(0));
         if (event.type == SDL_WINDOWEVENT) {
             if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED || event.window.event == SDL_WINDOWEVENT_RESTORED) reapply_immersive();
             if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) g_hold_until = 0;
@@ -320,6 +381,7 @@ void window_poll_events(void) {
         } else if (event.type == SDL_APP_WILLENTERBACKGROUND) {
             g_background = 1;
         } else if (event.type == SDL_RENDER_DEVICE_RESET || event.type == SDL_RENDER_TARGETS_RESET) {
+            release_frame_textures();
             g_refresh_frames = 30;
         } else if (event.type == SDL_APP_DIDENTERFOREGROUND) {
             g_refresh_frames = 30;
@@ -398,6 +460,7 @@ void window_poll_events(void) {
             }
         }
     }
+    bind_frame_target();
     begin_frame_area();
 }
 
@@ -481,7 +544,7 @@ int window_begin_render_target(window_render_target_t *target) {
 
 void window_end_render_target(void) {
     if (g_renderer == NULL) return;
-    SDL_SetRenderTarget(g_renderer, NULL);
+    SDL_SetRenderTarget(g_renderer, g_frame_tex);
     SDL_RenderSetScale(g_renderer, g_scale, g_scale);
 }
 
@@ -605,12 +668,35 @@ static void draw_resize_fade(void) {
     SDL_RenderSetScale(g_renderer, g_scale, g_scale);
 }
 
+static void compose_frame(void) {
+    if (g_frame_tex == NULL) return;
+    SDL_SetRenderTarget(g_renderer, NULL);
+    SDL_RenderSetViewport(g_renderer, NULL);
+    SDL_RenderSetClipRect(g_renderer, NULL);
+    SDL_RenderSetScale(g_renderer, 1.0f, 1.0f);
+    SDL_RenderCopy(g_renderer, g_frame_tex, NULL, NULL);
+    if (g_flip_start != 0 && g_old_tex != NULL) {
+        unsigned elapsed = SDL_GetTicks() - g_flip_start;
+        if (elapsed >= WINDOW_FLIP_MS) {
+            g_flip_start = 0;
+        } else {
+            float t = (float)elapsed / (float)WINDOW_FLIP_MS;
+            float inv = 1.0f - t;
+            float ease = 1.0f - inv * inv * inv;
+            SDL_SetTextureAlphaMod(g_old_tex, (Uint8)(255.0f * (1.0f - ease)));
+            SDL_RenderCopyEx(g_renderer, g_old_tex, NULL, NULL, (double)(180.0f * (1.0f - ease)), NULL, SDL_FLIP_NONE);
+        }
+    }
+    SDL_RenderSetScale(g_renderer, g_scale, g_scale);
+}
+
 void window_present(void) {
     if (g_background) return;
     if (g_hold_until != 0) {
         if (SDL_GetTicks() < g_hold_until) return;
         g_hold_until = 0;
     }
+    compose_frame();
     draw_resize_fade();
     SDL_RenderPresent(g_renderer);
     if (g_refresh_frames > 0) g_refresh_frames--;
@@ -746,6 +832,7 @@ void window_shutdown(void) {
         g_controller = NULL;
     }
     if (g_renderer != NULL) {
+        release_frame_textures();
         SDL_DestroyRenderer(g_renderer);
         g_renderer = NULL;
     }
