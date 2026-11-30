@@ -106,8 +106,8 @@ void ui_dialog_place(ui_dialog_drag_t *d, int interactive, int window_w, int win
             d->x = nx; d->y = ny; d->w = nw; d->h = nh;
         }
     }
-    if (d->w > max_w && max_w >= min_w) d->w = max_w;
-    if (d->h > max_h && max_h >= min_h) d->h = max_h;
+    if (d->w > max_w && max_w >= 320) d->w = max_w;
+    if (d->h > max_h && max_h >= 240) d->h = max_h;
     if (d->w <= window_w) { if (d->x < 0) d->x = 0; if (d->x + d->w > window_w) d->x = window_w - d->w; }
     else d->x = (window_w - d->w) / 2;
     if (d->h <= window_h) { if (d->y < 0) d->y = 0; if (d->y + d->h > window_h) d->y = window_h - d->h; }

@@ -600,6 +600,7 @@ static int plan_ee(const ps2_build_config_t *cfg) {
             }
         } else {
             sb_arg(&cmd, has_cpp ? t.cxx : t.cc);
+            sb_arg(&cmd, "-mno-crt0");
             {
                 char crt[PS2_PATH * 2];
                 snprintf(crt, sizeof(crt), "%s/ee/startup/crt0.o", g_sdk_standard);

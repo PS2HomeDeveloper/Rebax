@@ -188,7 +188,7 @@ void export_dialog_open(void) {
     android_storage_request_if_needed(); ensure_ready();
     const project_settings_t *s = current_project_get_settings();
     if (!s) return;
-    g_release = 0; g_details = 0; g_started = 0; g_error_text[0] = '\0'; clear_logs();
+    g_release = 1; g_details = 0; g_started = 0; g_error_text[0] = '\0'; clear_logs();
     int first = s->type == PROJECT_TYPE_PS2 ? 5 : (s->type == PROJECT_TYPE_PS1 ? 6 : 0);
     if (first == 0) { for (int i = 0; i < MODERN_COUNT; i++) if (project_allows(i)) { first = i; break; } }
     select_platform(first);

@@ -160,7 +160,7 @@ static const char *target_triple(const modern_target_t *target, int arch_index) 
     static const char *const android[] = { "aarch64-linux-android21", "armv7a-linux-androideabi21", "i686-linux-android21", "x86_64-linux-android21" };
     static const char *const linux[] = { "aarch64-linux-musl", "armv7-linux-musleabihf", "i686-linux-musl", "x86_64-linux-musl" };
     static const char *const windows[] = { "aarch64-w64-mingw32", "armv7-w64-mingw32", "i686-w64-mingw32", "x86_64-w64-mingw32" };
-    static const char *const macos[] = { "arm64-apple-macos11", "x86_64-apple-macos10.13" };
+    static const char *const macos[] = { "arm64-apple-macos11", "x86_64-apple-macos11" };
     static const char *const ios[] = { "arm64-apple-ios13.0", "x86_64-apple-ios13.0-simulator" };
     if (strcmp(target->name, "android") == 0) return android[arch_index];
     if (strcmp(target->name, "linux") == 0) return linux[arch_index];
