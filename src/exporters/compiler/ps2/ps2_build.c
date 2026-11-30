@@ -475,6 +475,29 @@ static void ee_extra_ldflags(sb_t *sb, const ps2_build_config_t *cfg) {
     sb_arg(sb, "-Wl,--end-group");
 }
 
+static int compiler_adds_crt0(const char *compiler, const char *ldflags, const char *crt) {
+    sb_t cmd;
+    sb_init(&cmd);
+    sb_arg(&cmd, compiler);
+    sb_puts(&cmd, " -### ");
+    sb_puts(&cmd, ldflags ? ldflags : "");
+    sb_arg(&cmd, crt);
+    sb_arg(&cmd, "-o");
+    sb_arg(&cmd, "rebax_probe.out");
+    sb_puts(&cmd, " 2>&1");
+    FILE *pipe = popen(cmd.data ? cmd.data : "", "r");
+    free(cmd.data);
+    if (pipe == NULL) return 0;
+    int hits = 0;
+    char line[4096];
+    while (fgets(line, sizeof(line), pipe) != NULL) {
+        const char *at = line;
+        while ((at = strstr(at, "crt0.o")) != NULL) { hits++; at += 6; }
+    }
+    pclose(pipe);
+    return hits >= 2;
+}
+
 static int plan_ee(const ps2_build_config_t *cfg) {
     if (!require_directory(g_sdk_standard, "the PlayStation 2 standard SDK")) return 0;
     char probe[PS2_PATH];
@@ -600,11 +623,10 @@ static int plan_ee(const ps2_build_config_t *cfg) {
             }
         } else {
             sb_arg(&cmd, has_cpp ? t.cxx : t.cc);
-            sb_arg(&cmd, "-mno-crt0");
             {
                 char crt[PS2_PATH * 2];
                 snprintf(crt, sizeof(crt), "%s/ee/startup/crt0.o", g_sdk_standard);
-                sb_arg(&cmd, crt);
+                if (!compiler_adds_crt0(has_cpp ? t.cxx : t.cc, t.ldflags.data, crt)) sb_arg(&cmd, crt);
             }
             char tf[PS2_PATH + 4];
             snprintf(tf, sizeof(tf), "-T%s", t.linkfile);
