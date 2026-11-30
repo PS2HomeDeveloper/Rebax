@@ -181,6 +181,7 @@ void ps1_export_update(void) {
                 char sdk_root[1536];
                 snprintf(sdk_root, sizeof(sdk_root), "%s/..", g_sdk_standard_root);
                 export_native_discover(src_dir, sdk_root);
+                export_native_resolve_sdk_flags(sdk_root);
             }
             if (!export_native_finish(src_dir)) {
                 log_push("[exporter] FAILED: the project has more than one main function.");

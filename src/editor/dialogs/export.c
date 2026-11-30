@@ -67,6 +67,7 @@ static const export_platform_t g_platforms[PLATFORM_COUNT] = {
 };
 static const char *const g_android_arches[] = {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"};
 static const char *const g_desktop_arches[] = {"arm64", "arm", "x86", "x86_64"};
+static const char *const g_apple_arches[] = {"arm64", "x86_64"};
 
 typedef struct { labeled_button_t b; window_texture_t *bg; window_texture_t *tx; } btn_t;
 enum { B_EXPORT, B_CANCEL, B_CLOSE, B_DETAILS, B_HIDE, B_BROWSE, B_DEBUG_ON, B_DEBUG_OFF, B_RELEASE_ON, B_RELEASE_OFF, B_COUNT };
@@ -157,11 +158,11 @@ static int project_allows(int index) {
     return s->type == PROJECT_TYPE_MODERN && (s->platforms & g_platforms[index].project_flag) != 0;
 }
 static int platform_installed(int index) { return package_platform_state(g_platforms[index].package_id) == PKG_STATE_INSTALLED; }
-static int arch_count(void) { return g_platforms[g_selected].modern ? 4 : 0; }
-static const char *arch_name(int i) { return g_selected == 0 ? g_android_arches[i] : g_desktop_arches[i]; }
+static int arch_count(void) { if (!g_platforms[g_selected].modern) return 0; return g_selected >= 3 ? 2 : 4; }
+static const char *arch_name(int i) { if (g_selected == 0) return g_android_arches[i]; if (g_selected >= 3) return g_apple_arches[i]; return g_desktop_arches[i]; }
 static void select_default_arches(void) {
     g_arch_mask = 0;
-    if (g_platforms[g_selected].modern) { for (int i = 0; i < 4; i++) if (package_arch_state(g_platforms[g_selected].package_id, i) == PKG_STATE_INSTALLED) g_arch_mask |= 1u << i; }
+    if (g_platforms[g_selected].modern) { for (int i = 0; i < arch_count(); i++) if (package_arch_state(g_platforms[g_selected].package_id, i) == PKG_STATE_INSTALLED) g_arch_mask |= 1u << i; }
 }
 static void select_platform(int index) { g_selected = index; select_default_arches(); snprintf(g_status_text, sizeof(g_status_text), "Ready"); g_error_text[0] = '\0'; }
 static int detail_x(void) { return project_modern() ? 345 : PAD + 14; }

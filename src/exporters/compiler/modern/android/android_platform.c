@@ -50,7 +50,7 @@ static int configure(const modern_config_t *config) {
     }
     g_android_static = 1;
     modern_appendf(g_modern_compile_flags, sizeof(g_modern_compile_flags), " --sysroot=\"%s\" -fPIC -DSDL_MAIN_HANDLED=1", config->standard);
-    modern_appendf(g_modern_link_pre, sizeof(g_modern_link_pre), "--target=%s --sysroot=\"%s\" -fuse-ld=lld -nodefaultlibs -shared -Wl,-soname,libmain.so -Wl,--gc-sections%s", config->triple, config->standard, g_modern_release ? " -s" : "");
+    modern_appendf(g_modern_link_pre, sizeof(g_modern_link_pre), "--target=%s --sysroot=\"%s\" -fuse-ld=lld -nodefaultlibs -shared -Wl,-soname,libmain.so -Wl,--gc-sections -Wl,-z,defs -Wl,-u,__emutls_get_address%s", config->triple, config->standard, g_modern_release ? " -s" : "");
     snprintf(map_path, sizeof(map_path), "%s/Temp/modern-android.map", rebax_root_dir());
     FILE *map = fopen(map_path, "w");
     if (map == NULL) {

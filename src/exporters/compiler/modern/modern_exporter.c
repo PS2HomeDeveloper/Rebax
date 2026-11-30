@@ -222,7 +222,7 @@ static int configure_flags(const modern_target_t *target, int arch_index) {
     g_modern_compile_flags[0] = g_modern_link_pre[0] = g_modern_link_post[0] = '\0';
     rebax_fs_mkdir_p(config.empty_sysroot);
 
-    modern_appendf(g_modern_compile_flags, sizeof(g_modern_compile_flags), "--target=%s -std=c11 -Wall -Wextra", config.triple);
+    modern_appendf(g_modern_compile_flags, sizeof(g_modern_compile_flags), "--target=%s -std=c11 -Wall -Wextra -DSDL_MAIN_HANDLED=1", config.triple);
     if (g_modern_release) modern_appendf(g_modern_compile_flags, sizeof(g_modern_compile_flags), " -Os -DNDEBUG -ffunction-sections -fdata-sections");
     else modern_appendf(g_modern_compile_flags, sizeof(g_modern_compile_flags), " -O0 -g -ffunction-sections -fdata-sections");
     if (!platform->configure(&config)) return 0;

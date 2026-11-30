@@ -68,9 +68,9 @@ int g_sdk_types_count;
 char g_image_paths[EXPORT_MAX_IMAGE_PATHS][1024];
 int g_image_paths_count;
 export_image_spec_t g_image_specs[EXPORT_MAX_IMAGE_PATHS];
-char g_extra_libs[EXPORT_MAX_EXTRA_FLAGS][160];
+char g_extra_libs[EXPORT_MAX_EXTRA_FLAGS][512];
 int g_extra_libs_count;
-char g_extra_incs[EXPORT_MAX_EXTRA_FLAGS][160];
+char g_extra_incs[EXPORT_MAX_EXTRA_FLAGS][512];
 int g_extra_incs_count;
 int g_needs_image_loader;
 int g_needs_engine_context_stub;
@@ -191,6 +191,7 @@ void ps2_export_update(void) {
                 char sdk_root[1536];
                 snprintf(sdk_root, sizeof(sdk_root), "%s/..", g_sdk_standard_root);
                 export_native_discover(src_dir, sdk_root);
+                export_native_resolve_sdk_flags(sdk_root);
             }
             if (!export_native_finish(src_dir)) {
                 log_push("[exporter] FAILED: the project has more than one main function.");

@@ -45,17 +45,18 @@ static int is_system_header(const char *name) {
         "locale.h", "math.h", "setjmp.h", "signal.h", "stdarg.h", "stdbool.h", "stddef.h",
         "stdint.h", "stdio.h", "stdlib.h", "string.h", "time.h", "wchar.h", "iostream",
         "string", "vector", "array", "algorithm", "utility", "memory", "cmath", "cstdint",
-        "cstdio", "cstdlib", "cstring", "stdint.h"};
+        "cstdio", "cstdlib", "cstring", "malloc.h", "emmintrin.h", "intrin.h", "arm_neon.h",
+        "embedded_images.h"};
     size_t i;
     for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) if (strcmp(name, names[i]) == 0) return 1;
     return 0;
 }
-static void add_unique(char values[][160], int *count, const char *value) {
+static void add_unique(char values[][512], int *count, const char *value) {
     int i;
     if (!value || !value[0]) return;
     for (i = 0; i < *count; i++) if (strcmp(values[i], value) == 0) return;
     if (*count < EXPORT_MAX_EXTRA_FLAGS) {
-        snprintf(values[*count], 160, "%s", value);
+        snprintf(values[*count], 512, "%s", value);
         (*count)++;
     }
 }
@@ -163,7 +164,7 @@ static void use_header(const char *source, const char *name, int quoted) {
     if (!find_in_sections(name, &section_index)) { add_unresolved(name); return; }
     if (strcmp(g_sections[section_index].section, "standard") != 0) {
         char flag[160];
-        snprintf(flag, sizeof(flag), "${REBAX_SDK_ROOT}/%s/include", g_sections[section_index].section);
+        snprintf(flag, sizeof(flag), "-I${REBAX_SDK_ROOT}/%s/include", g_sections[section_index].section);
         add_unique(g_extra_incs, &g_extra_incs_count, flag);
     }
     for (j = 0; j < g_header_count; j++) {
@@ -318,3 +319,17 @@ int export_native_finish(const char *src_dir) {
     return 1;
 }
 int export_native_section_count(void) { return g_section_count; }
+
+void export_native_resolve_sdk_flags(const char *sdk_root) {
+    static const char marker[] = "${REBAX_SDK_ROOT}";
+    int i;
+    for (i = 0; i < g_extra_incs_count; i++) {
+        char *at = strstr(g_extra_incs[i], marker);
+        char tail[512];
+        if (!at) continue;
+        snprintf(tail, sizeof(tail), "%s", at + sizeof(marker) - 1);
+        *at = '\0';
+        strncat(g_extra_incs[i], sdk_root, 511 - strlen(g_extra_incs[i]));
+        strncat(g_extra_incs[i], tail, 511 - strlen(g_extra_incs[i]));
+    }
+}

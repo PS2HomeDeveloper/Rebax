@@ -17,6 +17,7 @@
 #include <SDL2/SDL.h>
 #include "asset_image.h"
 
+#define STBI_NO_THREAD_LOCALS
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
 #define STBI_ONLY_JPEG
