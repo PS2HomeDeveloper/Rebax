@@ -24,7 +24,7 @@ The following software is not stored in this repository. It is downloaded as par
 | --- | --- |
 | SDL2 | zlib License |
 | LLVM / Clang / LLD | Apache License 2.0 with LLVM Exceptions |
-| musl libc | MIT License |
+| GNU C Library (link stubs of the Linux packages) | GNU LGPL 2.1 or later |
 | mingw-w64 | Zope Public License 2.1 and public domain |
 | GCC and GNU Binutils (PlayStation 2 and PlayStation 1) | GNU GPL 3.0 or later, with the GCC Runtime Library Exception |
 | ps2sdk, gsKit, ps2link | Academic Free License 2.0 |

@@ -63,7 +63,7 @@ static const char *const MACOS_ARCHES[] = { "arm64", "x86_64" };
 static const char *const IOS_ARCHES[] = { "arm64", "x86_64" };
 static const modern_target_t MODERN_TARGETS[] = {
     { "android", "android-arm64-v8a", "aarch64-linux-android21", "aarch64-linux-android", PROJECT_PLATFORM_ANDROID, 4, ANDROID_ARCHES },
-    { "linux", "linux-arm64", "aarch64-linux-musl", "", PROJECT_PLATFORM_LINUX, 4, LINUX_ARCHES },
+    { "linux", "linux-arm64", "aarch64-linux-gnu", "", PROJECT_PLATFORM_LINUX, 4, LINUX_ARCHES },
     { "windows", "windows-arm64", "aarch64-w64-mingw32", "", PROJECT_PLATFORM_WINDOWS, 4, WINDOWS_ARCHES },
     { "macos", "macos-arm64", "arm64-apple-macos11", "", PROJECT_PLATFORM_MACOS, 2, MACOS_ARCHES },
     { "ios", "ios-arm64", "arm64-apple-ios13.0", "", PROJECT_PLATFORM_IOS, 2, IOS_ARCHES }
@@ -158,7 +158,7 @@ static const char *platform_sdk_name(const modern_target_t *target, int arch_ind
 
 static const char *target_triple(const modern_target_t *target, int arch_index) {
     static const char *const android[] = { "aarch64-linux-android21", "armv7a-linux-androideabi21", "i686-linux-android21", "x86_64-linux-android21" };
-    static const char *const linux[] = { "aarch64-linux-musl", "armv7-linux-musleabihf", "i686-linux-musl", "x86_64-linux-musl" };
+    static const char *const linux[] = { "aarch64-linux-gnu", "armv7-linux-gnueabihf", "i686-linux-gnu", "x86_64-linux-gnu" };
     static const char *const windows[] = { "aarch64-w64-mingw32", "armv7-w64-mingw32", "i686-w64-mingw32", "x86_64-w64-mingw32" };
     static const char *const macos[] = { "arm64-apple-macos11", "x86_64-apple-macos11" };
     static const char *const ios[] = { "arm64-apple-ios13.0", "x86_64-apple-ios13.0-simulator" };

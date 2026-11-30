@@ -30,21 +30,34 @@
 #include "filesystem/rebax_fs.h"
 #include "project/current_project.h"
 
-static int configure(const modern_config_t *config) {
+static const char *dynamic_linker(const char *triple) {
+    if (strstr(triple, "aarch64")) return "/lib/ld-linux-aarch64.so.1";
+    if (strstr(triple, "armv7")) return "/lib/ld-linux-armhf.so.3";
+    if (strstr(triple, "i686")) return "/lib/ld-linux.so.2";
+    return "/lib64/ld-linux-x86-64.so.2";
+}
+
+static int require_sdk_file(const char *dir, const char *name, const char *label) {
     char path[MODERN_PATH_CAP];
-    modern_appendf(g_modern_link_pre, sizeof(g_modern_link_pre), "--target=%s -nostdlib -static -fuse-ld=lld -Wl,--eh-frame-hdr", config->triple);
+    snprintf(path, sizeof(path), "%s/%s", dir, name);
+    return modern_require_file(path, label);
+}
+
+static int configure(const modern_config_t *config) {
+    modern_appendf(g_modern_link_pre, sizeof(g_modern_link_pre), "--target=%s -nostdlib -pie -fuse-ld=lld -Wl,--eh-frame-hdr -Wl,--dynamic-linker=%s", config->triple, dynamic_linker(config->triple));
     modern_appendf(g_modern_link_pre, sizeof(g_modern_link_pre), " -Wl,--gc-sections%s", g_modern_release ? " -s" : "");
-    modern_appendf(g_modern_compile_flags, sizeof(g_modern_compile_flags), " -nostdlibinc -isystem \"%s/include\" -isystem \"%s/include\"", config->runtime, config->standard);
-    modern_appendf(g_modern_link_pre, sizeof(g_modern_link_pre), " \"%s/lib/crt1.o\" \"%s/lib/crti.o\"", config->standard, config->standard);
-    modern_appendf(g_modern_link_post, sizeof(g_modern_link_post), "-L\"%s/lib\" -L\"%s/lib\" -L\"%s/lib\" -lSDL2 -lm -lc -lgcc \"%s/lib/crtn.o\"", config->graphics, config->runtime, config->standard, config->standard);
-    snprintf(path, sizeof(path), "%s/lib/crt1.o", config->standard);
-    if (!modern_require_file(path, "Linux startup object crt1.o")) return 0;
-    snprintf(path, sizeof(path), "%s/lib/crti.o", config->standard);
-    if (!modern_require_file(path, "Linux startup object crti.o")) return 0;
-    snprintf(path, sizeof(path), "%s/lib/crtn.o", config->standard);
-    if (!modern_require_file(path, "Linux startup object crtn.o")) return 0;
-    snprintf(path, sizeof(path), "%s/lib/libSDL2.a", config->graphics);
-    if (!modern_require_file(path, "Linux SDL2 static library")) return 0;
+    modern_appendf(g_modern_compile_flags, sizeof(g_modern_compile_flags), " -fPIE -nostdlibinc -isystem \"%s/include\"", config->standard);
+    modern_appendf(g_modern_link_pre, sizeof(g_modern_link_pre), " \"%s/lib/Scrt1.o\" \"%s/lib/crti.o\" \"%s/lib/crtbeginS.o\"", config->standard, config->standard, config->runtime);
+    modern_appendf(g_modern_link_post, sizeof(g_modern_link_post), "-L\"%s/lib\" -L\"%s/lib\" -L\"%s/lib\" -lSDL2 -l:libm.so.6 -l:libdl.so.2 -l:libpthread.so.0 -l:librt.so.1 -l:libc.so.6 -l:libc_nonshared.a -lgcc \"%s/lib/crtendS.o\" \"%s/lib/crtn.o\"", config->graphics, config->runtime, config->standard, config->runtime, config->standard);
+    if (!require_sdk_file(config->standard, "lib/Scrt1.o", "Linux startup object Scrt1.o")) return 0;
+    if (!require_sdk_file(config->standard, "lib/crti.o", "Linux startup object crti.o")) return 0;
+    if (!require_sdk_file(config->standard, "lib/crtn.o", "Linux startup object crtn.o")) return 0;
+    if (!require_sdk_file(config->standard, "lib/libc.so.6", "Linux C library")) return 0;
+    if (!require_sdk_file(config->standard, "lib/libc_nonshared.a", "Linux C library support archive")) return 0;
+    if (!require_sdk_file(config->runtime, "lib/crtbeginS.o", "Linux startup object crtbeginS.o")) return 0;
+    if (!require_sdk_file(config->runtime, "lib/crtendS.o", "Linux startup object crtendS.o")) return 0;
+    if (!require_sdk_file(config->runtime, "lib/libgcc.a", "Linux compiler runtime")) return 0;
+    if (!require_sdk_file(config->graphics, "lib/libSDL2.a", "Linux SDL2 static library")) return 0;
     modern_appendf(g_modern_link_post, sizeof(g_modern_link_post), " -Wl,-rpath,'$ORIGIN'");
     return 1;
 }
