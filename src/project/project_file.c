@@ -36,6 +36,12 @@ static void set_error(char *error, int cap, const char *text) {
     if (error != NULL && cap > 0) snprintf(error, (size_t)cap, "%s", text);
 }
 
+static void default_display(project_type_t type, int *w, int *h) {
+    if (type == PROJECT_TYPE_PS1) { *w = 320; *h = 240; }
+    else if (type == PROJECT_TYPE_PS2) { *w = 640; *h = 448; }
+    else { *w = 1280; *h = 720; }
+}
+
 void project_settings_defaults(project_settings_t *settings, const char *name, project_type_t type, dev_system_t dev_system) {
     memset(settings, 0, sizeof(*settings));
     settings->format = PROJECT_FORMAT_VERSION;
@@ -45,8 +51,7 @@ void project_settings_defaults(project_settings_t *settings, const char *name, p
     settings->dev_system = dev_system;
     settings->export_method = EXPORT_METHOD_COMPILER;
     settings->platforms = project_type_default_platforms(type);
-    settings->display_width = 640;
-    settings->display_height = 448;
+    default_display(type, &settings->display_width, &settings->display_height);
 }
 
 const char *project_name_error(const char *name) {
@@ -129,8 +134,10 @@ int project_file_load(const char *root, project_settings_t *s, char *error, int 
     if (s->format != PROJECT_FORMAT_VERSION || !saw_type) { set_error(error, error_cap, "This is not a valid Rebax project."); return 0; }
     if (project_name_error(s->name) != NULL) folder_name(root, s->name, sizeof(s->name));
     if (project_name_error(s->name) != NULL) snprintf(s->name, sizeof(s->name), "Project");
-    if (s->display_width <= 0 || s->display_width > 16384) s->display_width = 640;
-    if (s->display_height <= 0 || s->display_height > 16384) s->display_height = 448;
+    int dw, dh;
+    default_display(s->type, &dw, &dh);
+    if (s->display_width <= 0 || s->display_width > 16384) s->display_width = dw;
+    if (s->display_height <= 0 || s->display_height > 16384) s->display_height = dh;
     if (!dev_system_is_available(s->dev_system)) { set_error(error, error_cap, "This project uses a development system that is not available yet."); return 0; }
 
     return 1;

@@ -30,7 +30,7 @@ void sim_profile_defaults(sim_profile_t *profile, project_type_t type) {
     } else if (type == PROJECT_TYPE_PS1) {
         set_defaults(profile, "ps1", "PlayStation 1", 320, 240, 60, 1);
     } else {
-        set_defaults(profile, "modern", "Modern", 640, 360, 60, 0);
+        set_defaults(profile, "modern", "Modern", 1280, 720, 60, 0);
     }
 }
 
