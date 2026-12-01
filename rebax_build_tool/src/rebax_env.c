@@ -50,10 +50,10 @@ typedef struct {
 } target_t;
 
 static const target_t TARGETS[] = {
-    { "linux", "x86_64", "linux-x86_64", "x86_64-linux-musl", "", { "x86_64-linux-gnu-gcc", "x86_64-linux-musl-gcc", NULL } },
-    { "linux", "arm64", "linux-arm64", "aarch64-linux-musl", "", { "aarch64-linux-gnu-gcc", "aarch64-linux-musl-gcc", NULL } },
-    { "linux", "x86", "linux-x86", "i686-linux-musl", "", { "i686-linux-gnu-gcc", "i686-linux-musl-gcc", NULL } },
-    { "linux", "arm", "linux-arm", "armv7-linux-musleabihf", "", { "arm-linux-gnueabihf-gcc", "arm-linux-musleabihf-gcc", NULL } },
+    { "linux", "x86_64", "linux-x86_64", "x86_64-linux-gnu", "", { "x86_64-linux-gnu-gcc", NULL } },
+    { "linux", "arm64", "linux-arm64", "aarch64-linux-gnu", "", { "aarch64-linux-gnu-gcc", NULL } },
+    { "linux", "x86", "linux-x86", "i686-linux-gnu", "", { "i686-linux-gnu-gcc", NULL } },
+    { "linux", "arm", "linux-arm", "armv7-linux-gnueabihf", "", { "arm-linux-gnueabihf-gcc", NULL } },
     { "windows", "x86_64", "windows-x86_64", "x86_64-w64-mingw32", "", { "x86_64-w64-mingw32-gcc", NULL, NULL } },
     { "windows", "x86", "windows-x86", "i686-w64-mingw32", "", { "i686-w64-mingw32-gcc", NULL, NULL } },
     { "windows", "arm64", "windows-arm64", "aarch64-w64-mingw32", "", { "aarch64-w64-mingw32-gcc", NULL, NULL } },
@@ -291,10 +291,11 @@ static int clang_flags(flags_t *f, const target_t *t, const char *sdk, const cha
     memset(f, 0, sizeof(*f));
     const char *p = t->platform;
     if (strcmp(p, "linux") == 0) {
-        append(f->cflags, FLAGS_CAP, "--target=%s -nostdlibinc -isystem %s/runtime/include -isystem %s/standard/include -I%s/graphics/include/SDL2", t->triple, sdk, sdk, sdk);
-        append(f->ldpre, FLAGS_CAP, "--target=%s -nostdlib -static -fuse-ld=lld -Wl,--eh-frame-hdr %s/standard/lib/crt1.o %s/standard/lib/crti.o", t->triple, sdk, sdk);
+        const char *ldso = strstr(t->triple, "aarch64") ? "/lib/ld-linux-aarch64.so.1" : strstr(t->triple, "armv7") ? "/lib/ld-linux-armhf.so.3" : strstr(t->triple, "i686") ? "/lib/ld-linux.so.2" : "/lib64/ld-linux-x86-64.so.2";
+        append(f->cflags, FLAGS_CAP, "--target=%s -fPIE -nostdlibinc -isystem %s/standard/include -I%s/graphics/include/SDL2", t->triple, sdk, sdk);
+        append(f->ldpre, FLAGS_CAP, "--target=%s -nostdlib -pie -fuse-ld=lld -Wl,--eh-frame-hdr -Wl,--dynamic-linker=%s %s/standard/lib/Scrt1.o %s/standard/lib/crti.o %s/runtime/lib/crtbeginS.o", t->triple, ldso, sdk, sdk, sdk);
         append(f->ldpost, FLAGS_CAP, "-L%s/graphics/lib -L%s/runtime/lib -L%s/standard/lib", sdk, sdk, sdk);
-        append(f->ldsdl, FLAGS_CAP, "-lSDL2 -lm -lc -lgcc %s/standard/lib/crtn.o", sdk);
+        append(f->ldsdl, FLAGS_CAP, "-lSDL2 -l:libm.so.6 -l:libdl.so.2 -l:libpthread.so.0 -l:librt.so.1 -l:libc.so.6 -l:libc_nonshared.a -lgcc %s/runtime/lib/crtendS.o %s/standard/lib/crtn.o", sdk, sdk);
         return 1;
     }
     if (strcmp(p, "windows") == 0) {

@@ -142,10 +142,14 @@ ifeq ($(RBX_BOOT),1)
   HOSTCC := $(BOOT_CLANG_ROOT)/clang/bin/clang$(RTOOL_EXE)
   BOOT_CLANG_OK := $(BOOT_CLANG_ROOT)/.clang-ok
   BOOT_SDK_OK := $(BOOT_SDK)/.sdk-ok
-  BOOT_TRIPLE_linux-x86_64 := x86_64-linux-musl
-  BOOT_TRIPLE_linux-arm64 := aarch64-linux-musl
-  BOOT_TRIPLE_linux-x86 := i686-linux-musl
-  BOOT_TRIPLE_linux-arm := armv7-linux-musleabihf
+  BOOT_TRIPLE_linux-x86_64 := x86_64-linux-gnu
+  BOOT_DYNLD_linux-x86_64 := /lib64/ld-linux-x86-64.so.2
+  BOOT_TRIPLE_linux-arm64 := aarch64-linux-gnu
+  BOOT_DYNLD_linux-arm64 := /lib/ld-linux-aarch64.so.1
+  BOOT_TRIPLE_linux-x86 := i686-linux-gnu
+  BOOT_DYNLD_linux-x86 := /lib/ld-linux.so.2
+  BOOT_TRIPLE_linux-arm := armv7-linux-gnueabihf
+  BOOT_DYNLD_linux-arm := /lib/ld-linux-armhf.so.3
   BOOT_TRIPLE_windows-x86_64 := x86_64-w64-mingw32
   BOOT_TRIPLE_windows-x86 := i686-w64-mingw32
   BOOT_TRIPLE_windows-arm64 := aarch64-w64-mingw32
@@ -160,10 +164,11 @@ ifeq ($(RBX_BOOT),1)
   BOOT_LIBDIR_android-x86_64 := x86_64-linux-android
   BOOT_TRIPLE := $(BOOT_TRIPLE_$(BOOT_ID))
   BOOT_LIBDIR := $(BOOT_LIBDIR_$(BOOT_ID))
+  BOOT_DYNLD := $(BOOT_DYNLD_$(BOOT_ID))
   ifeq ($(HOST_PLATFORM),linux)
-    BOOT_CFLAGS := --target=$(BOOT_TRIPLE) -nostdlibinc -isystem $(BOOT_SDK)/runtime/include -isystem $(BOOT_SDK)/standard/include
-    BOOT_LDPRE := --target=$(BOOT_TRIPLE) -nostdlib -static -fuse-ld=lld -Wl,--eh-frame-hdr $(BOOT_SDK)/standard/lib/crt1.o $(BOOT_SDK)/standard/lib/crti.o
-    BOOT_LDPOST := -L$(BOOT_SDK)/runtime/lib -L$(BOOT_SDK)/standard/lib -lc -lgcc $(BOOT_SDK)/standard/lib/crtn.o
+    BOOT_CFLAGS := --target=$(BOOT_TRIPLE) -fPIE -nostdlibinc -isystem $(BOOT_SDK)/standard/include
+    BOOT_LDPRE := --target=$(BOOT_TRIPLE) -nostdlib -pie -fuse-ld=lld -Wl,--eh-frame-hdr -Wl,--dynamic-linker=$(BOOT_DYNLD) $(BOOT_SDK)/standard/lib/Scrt1.o $(BOOT_SDK)/standard/lib/crti.o $(BOOT_SDK)/runtime/lib/crtbeginS.o
+    BOOT_LDPOST := -L$(BOOT_SDK)/runtime/lib -L$(BOOT_SDK)/standard/lib -l:libm.so.6 -l:libdl.so.2 -l:libpthread.so.0 -l:librt.so.1 -l:libc.so.6 -l:libc_nonshared.a -lgcc $(BOOT_SDK)/runtime/lib/crtendS.o $(BOOT_SDK)/standard/lib/crtn.o
   else ifeq ($(HOST_PLATFORM),windows)
     BOOT_CFLAGS := --target=$(BOOT_TRIPLE) --sysroot=$(BOOT_SDK)/standard
     BOOT_LDPRE := --target=$(BOOT_TRIPLE) --sysroot=$(BOOT_SDK)/standard -fuse-ld=lld -static -nodefaultlibs
