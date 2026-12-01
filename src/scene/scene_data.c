@@ -169,7 +169,7 @@ int scene_data_has_transform(int index) {
     const node_registry_entry_t *entry = node_registry_get(g_nodes[index].type);
     return entry != NULL && entry->property_count >= 5 && g_nodes[index].values != NULL &&
            entry->properties[0].type == NODE_PROPERTY_TYPE_FLOAT && entry->properties[1].type == NODE_PROPERTY_TYPE_FLOAT &&
-           strcmp(entry->properties[0].name, "Position X") == 0;
+           strcmp(entry->properties[0].name, "Position X") == 0 && strcmp(entry->properties[2].name, "Rotation") == 0;
 }
 
 void scene_data_world_transform(int index, float *x, float *y, float *rotation, float *scale_x, float *scale_y) {

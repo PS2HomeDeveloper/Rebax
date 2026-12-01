@@ -35,14 +35,25 @@ typedef enum {
 
 typedef struct {
     int busy;
-    int percent;
-    int extracting;
-    int paused;
-    char title[160];
     pkg_msg_kind_t message_kind;
     char message[400];
     unsigned long long revision;
 } pkg_status_t;
+
+typedef enum {
+    PKG_ROW_IDLE,
+    PKG_ROW_QUEUED,
+    PKG_ROW_ACTIVE,
+    PKG_ROW_PAUSED
+} pkg_row_kind_t;
+
+typedef struct {
+    pkg_row_kind_t kind;
+    int percent;
+    int extracting;
+    int remove;
+    int owned;
+} pkg_row_t;
 
 void package_manager_init(void);
 void package_manager_shutdown(void);
@@ -69,8 +80,9 @@ void package_refresh_states(void);
 unsigned long long package_states_revision(void);
 void package_get_status(pkg_status_t *out);
 int package_is_busy(void);
-int package_pause(void);
-int package_resume(void);
-int package_cancel(void);
+void package_row_status(int platform, int arch, pkg_row_t *out);
+int package_row_pause(int platform, int arch);
+int package_row_resume(int platform, int arch);
+int package_row_cancel(int platform, int arch);
 
 #endif

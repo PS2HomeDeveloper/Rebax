@@ -210,9 +210,13 @@ static int has_transform(const rscene_node_t *node) {
         if (e != NULL && strcmp(e->name, node->type) == 0) { entry = e; break; }
     }
     if (entry == NULL) return 0;
-    for (int p = 0; p < entry->property_count; p++)
-        if (strcmp(entry->properties[p].name, "Position X") == 0) return 1;
-    return 0;
+    int pos_x = 0, rotation = 0, pos_z = 0;
+    for (int p = 0; p < entry->property_count; p++) {
+        if (strcmp(entry->properties[p].name, "Position X") == 0) pos_x = 1;
+        else if (strcmp(entry->properties[p].name, "Rotation") == 0) rotation = 1;
+        else if (strcmp(entry->properties[p].name, "Position Z") == 0) pos_z = 1;
+    }
+    return pos_x && rotation && !pos_z;
 }
 
 static void world_transform(int index, float *x, float *y, float *rot, float *sx, float *sy) {
