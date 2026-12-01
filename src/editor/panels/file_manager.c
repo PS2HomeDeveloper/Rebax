@@ -526,19 +526,24 @@ static void begin_new_folder(void) {
     }
 }
 
+static int g_last_act = -1;
+static unsigned g_last_act_tick;
+
 static void activate_entry(int i) {
     ab_entry_t *e = &g_entries[i];
-    if (g_manage) {
-        g_selected_index = i;
-    } else if (e->is_dir) {
+    unsigned now = window_ticks();
+    int dbl = (g_last_act == i && now - g_last_act_tick < 450);
+    g_last_act = dbl ? -1 : i;
+    g_last_act_tick = now;
+    g_selected_index = i;
+    if (dbl && e->is_dir) {
         char next_path[AB_MAX_PATH];
         snprintf(next_path, sizeof(next_path), "%s", e->full_path);
         g_search_field.text[0] = '\0';
         g_search_field.cursor_pos = 0;
         g_search_field.scroll_offset = 0;
+        g_last_act = -1;
         load_directory(next_path);
-    } else if (g_pick_mode == FILE_MANAGER_MODE_PICK_FILE) {
-        g_selected_index = i;
     }
 }
 
@@ -1029,7 +1034,7 @@ void file_manager_draw(int window_w, int window_h) {
         int is_dim = (!e->is_dir && g_pick_mode == FILE_MANAGER_MODE_PICK_FOLDER);
         int is_hover = !touch && (mx >= cell_x && mx < cell_x + CELL_W && my >= cell_y && my < cell_y + CELL_H
                          && my >= grid_y && my < grid_y + grid_h);
-        int is_selected = ((!e->is_dir || g_manage) && i == g_selected_index);
+        int is_selected = (i == g_selected_index);
 
         if (is_selected && g_selected_tex != NULL) {
             window_draw_texture(g_selected_tex, cell_x + 2, cell_y + 2, CELL_W - 4, CELL_H - 4);

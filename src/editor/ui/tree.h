@@ -62,6 +62,9 @@ typedef struct {
     int selected_index;
     int hovered_index;
     int clicked_index;
+    int double_index;
+    int last_click_row;
+    unsigned last_click_tick;
     int toggled_index;
     int scroll_offset;
     int scroll_dragging;
@@ -85,6 +88,7 @@ void ui_tree_set_items(ui_tree_t *tree, const ui_tree_item_t *items, int item_co
 void ui_tree_set_selected(ui_tree_t *tree, int index);
 int ui_tree_get_selected(const ui_tree_t *tree);
 int ui_tree_clicked_index(const ui_tree_t *tree);
+int ui_tree_double_index(const ui_tree_t *tree);
 int ui_tree_toggled_index(const ui_tree_t *tree);
 int ui_tree_menu_index(const ui_tree_t *tree, int *out_x, int *out_y);
 void ui_tree_update(ui_tree_t *tree, int x, int y, int w, int h);

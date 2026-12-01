@@ -51,6 +51,7 @@ static ui_window_t g_win = UI_WINDOW_INIT(add_node_dialog_is_open, add_node_dial
 
 static int g_is_open = 0;
 static int g_hovered_index = -1;
+static unsigned g_last_act_tick;
 static int g_selected_index = 0;
 static int g_scroll = 0;
 static int g_scroll_dragging = 0;
@@ -186,7 +187,19 @@ void add_node_dialog_update(int window_w, int window_h) {
             g_press_index = -1;
         }
     }
-    if (activate >= 0) g_selected_index = activate;
+    if (activate >= 0) {
+        unsigned now = window_ticks();
+        int dbl = (g_selected_index == activate && g_last_act_tick != 0 && now - g_last_act_tick < 450);
+        g_selected_index = activate;
+        g_last_act_tick = dbl ? 0 : now;
+        if (dbl) {
+            const node_registry_entry_t *entry = node_registry_get_by_index(g_selected_index);
+            if (entry != NULL) scene_data_add_node(entry->type, entry->name);
+            g_is_open = 0;
+            window_stop_text_input();
+            return;
+        }
+    }
 
     int buttons_y = dy + DIALOG_HEIGHT - DIALOG_PADDING - g_cancel_btn.height;
     int add_x    = dx + DIALOG_WIDTH - DIALOG_PADDING - g_add_btn.width;

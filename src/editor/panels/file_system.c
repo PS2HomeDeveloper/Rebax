@@ -758,24 +758,14 @@ void file_system_panel_update(int x, int y, int w, int h) {
     if (clicked >= 0 && clicked < g_row_count) {
         strncpy(g_selected_path, g_rows[clicked].path, sizeof(g_selected_path) - 1);
         g_selected_path[sizeof(g_selected_path) - 1] = '\0';
-        if (!g_rows[clicked].is_dir && g_last_click_remaining > 0.0f &&
-            strcmp(g_last_click_path, g_rows[clicked].path) == 0) {
-            open_file_resource(&g_rows[clicked]);
-            g_last_click_remaining = 0.0f;
-            g_last_click_path[0] = '\0';
-        } else if (!g_rows[clicked].is_dir) {
-            strncpy(g_last_click_path, g_rows[clicked].path, sizeof(g_last_click_path) - 1);
-            g_last_click_path[sizeof(g_last_click_path) - 1] = '\0';
-            g_last_click_remaining = 0.45f;
-        } else if (g_last_click_remaining > 0.0f && strcmp(g_last_click_path, g_rows[clicked].path) == 0) {
-            toggle_expanded(g_rows[clicked].path);
+    }
+    int dbl = ui_tree_double_index(&g_tree);
+    if (dbl >= 0 && dbl < g_row_count) {
+        if (g_rows[dbl].is_dir) {
+            toggle_expanded(g_rows[dbl].path);
             g_needs_rebuild = 1;
-            g_last_click_remaining = 0.0f;
-            g_last_click_path[0] = '\0';
         } else {
-            strncpy(g_last_click_path, g_rows[clicked].path, sizeof(g_last_click_path) - 1);
-            g_last_click_path[sizeof(g_last_click_path) - 1] = '\0';
-            g_last_click_remaining = 0.45f;
+            open_file_resource(&g_rows[dbl]);
         }
     }
 }

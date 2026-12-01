@@ -58,6 +58,8 @@ void ui_tree_init(ui_tree_t *tree, int max_items, const ui_tree_style_t *style) 
     tree->selected_index = -1;
     tree->hovered_index = -1;
     tree->clicked_index = -1;
+    tree->double_index = -1;
+    tree->last_click_row = -1;
     tree->toggled_index = -1;
     tree->press_row = -1;
     tree->menu_index = -1;
@@ -152,6 +154,10 @@ int ui_tree_clicked_index(const ui_tree_t *tree) {
     return (tree != NULL) ? tree->clicked_index : -1;
 }
 
+int ui_tree_double_index(const ui_tree_t *tree) {
+    return (tree != NULL) ? tree->double_index : -1;
+}
+
 int ui_tree_toggled_index(const ui_tree_t *tree) {
     return (tree != NULL) ? tree->toggled_index : -1;
 }
@@ -168,6 +174,7 @@ static void ui_tree_update_highlights(ui_tree_t *tree, int width) {
 void ui_tree_update(ui_tree_t *tree, int x, int y, int w, int h) {
     if (tree == NULL || !tree->ready || tree->items == NULL) return;
     tree->clicked_index = -1;
+    tree->double_index = -1;
     tree->toggled_index = -1;
     tree->menu_index = -1;
     ui_tree_update_highlights(tree, w);
@@ -245,6 +252,14 @@ void ui_tree_update(ui_tree_t *tree, int x, int y, int w, int h) {
         } else {
             tree->selected_index = activate_row;
             tree->clicked_index = activate_row;
+            unsigned now = window_ticks();
+            if (tree->last_click_row == activate_row && now - tree->last_click_tick < 450) {
+                tree->double_index = activate_row;
+                tree->last_click_row = -1;
+            } else {
+                tree->last_click_row = activate_row;
+                tree->last_click_tick = now;
+            }
         }
     }
 }
