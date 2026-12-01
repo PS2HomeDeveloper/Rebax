@@ -146,7 +146,10 @@ static prompt_t g_prompt = PROMPT_NONE;
 static text_field_t g_prompt_field;
 static int g_prompt_ready = 0;
 static char g_prompt_error[120];
-static int g_manage = 0;
+static int g_menu_open = 0;
+static char g_default_path[900];
+static long g_dir_stamp = 0;
+static unsigned g_poll_tick = 0;
 static int g_in_devices = 0;
 
 static int g_selected_index = -1;
@@ -390,6 +393,11 @@ static void load_directory(const char *path) {
 
     strncpy(g_current_path, path, sizeof(g_current_path) - 1);
     g_current_path[sizeof(g_current_path) - 1] = '\0';
+    {
+        struct stat ds;
+        g_dir_stamp = (stat(path, &ds) == 0) ? (long)ds.st_mtime : 0;
+        g_poll_tick = window_ticks();
+    }
     rebuild_breadcrumb();
 }
 
@@ -397,7 +405,6 @@ static void load_devices(void) {
     free_entries();
     g_selected_index = -1;
     g_scroll_offset = 0;
-    g_manage = 0;
     storage_volume_t vols[24];
     int n = storage_volumes_list(vols, 24);
     for (int i = 0; i < n; i++) add_entry(vols[i].path, vols[i].label, 1);
@@ -496,7 +503,7 @@ static void commit_rename(void) {
     reload_current();
     for (int i = 0; i < g_entry_count; i++) {
         if (strcmp(g_entries[i].display_name, name) == 0) {
-            g_selected_index = g_manage ? i : -1;
+            g_selected_index = i;
             g_scroll_to = i;
         }
     }
@@ -569,17 +576,107 @@ static fm_rect_t prompt_rect(int dx, int dy) {
     return r;
 }
 
-static void tool_rects(int dx, int toolbar_y, fm_rect_t out[5]) {
-    static const char *labels[5] = { "Devices", "New folder", "Manage", "Rename", "Delete" };
-    int right = dx + DIALOG_WIDTH - DIALOG_PADDING;
-    int count = g_manage ? 5 : 3;
-    int x = right;
-    for (int i = count - 1; i >= 0; i--) {
-        int w = ui_kit_text_width(labels[i], 13) + 22;
-        x -= w;
-        out[i].x = x; out[i].y = toolbar_y + 1; out[i].w = w; out[i].h = TOOLBAR_HEIGHT - 8;
-        x -= 6;
+enum { TB_DEVICES, TB_UP, TB_HOME, TB_NEWDIR, TB_MORE, TB_COUNT };
+#define TB_SIZE 30
+#define TB_GAP 4
+#define MENU_W 150
+#define MENU_ROW 30
+
+static fm_rect_t tool_rect(int dx, int toolbar_y, int id) {
+    int x = dx + DIALOG_WIDTH - DIALOG_PADDING - (TB_COUNT - id) * TB_SIZE - (TB_COUNT - 1 - id) * TB_GAP;
+    fm_rect_t r = { x, toolbar_y, TB_SIZE, TB_SIZE };
+    return r;
+}
+
+static int path_is_root(void) {
+    return strcmp(g_current_path, g_root_path) == 0 || g_current_path[0] == '\0';
+}
+
+static int tool_enabled(int id) {
+    int sel_ok = g_selected_index >= 0 && g_selected_index < g_entry_count;
+    (void)sel_ok;
+    switch (id) {
+        case TB_DEVICES: return g_root_mode == FILE_MANAGER_ROOT_DEVICE && !g_in_devices;
+        case TB_UP: return !g_in_devices && !path_is_root();
+        case TB_HOME: return !g_in_devices && strcmp(g_current_path, g_default_path) != 0;
+        case TB_NEWDIR: return !g_in_devices;
+        default: return !g_in_devices;
     }
+}
+
+static int tool_visible(int id) {
+    return id != TB_DEVICES || g_root_mode == FILE_MANAGER_ROOT_DEVICE;
+}
+
+static int tool_icon(int id) {
+    switch (id) {
+        case TB_DEVICES: return ICON_storage;
+        case TB_UP: return ICON_folder_up;
+        case TB_HOME: return ICON_home;
+        case TB_NEWDIR: return ICON_folder_add;
+        default: return ICON_more;
+    }
+}
+
+static fm_rect_t menu_rect(int dx, int toolbar_y) {
+    fm_rect_t m = tool_rect(dx, toolbar_y, TB_MORE);
+    fm_rect_t r = { m.x + m.w - MENU_W, m.y + m.h + 4, MENU_W, MENU_ROW * 3 + 8 };
+    return r;
+}
+
+static const char *menu_label(int i) {
+    static const char *l[3] = { "Rename", "Delete", "Refresh" };
+    return l[i];
+}
+
+static int menu_enabled(int i) {
+    int sel_ok = g_selected_index >= 0 && g_selected_index < g_entry_count;
+    if (g_in_devices) return 0;
+    return i == 2 ? 1 : sel_ok;
+}
+
+static void layout_crumbs(int dx) {
+    int crumb_x = dx + DIALOG_PADDING;
+    for (int i = 0; i < g_crumb_count; i++) {
+        g_crumb_x[i] = crumb_x;
+        g_crumb_w_click[i] = g_crumb_w[i];
+        crumb_x += g_crumb_w[i];
+        if (i < g_crumb_count - 1) crumb_x += g_crumb_sep_w + 10;
+    }
+}
+
+static void go_up(void) {
+    char parent[AB_MAX_PATH];
+    snprintf(parent, sizeof(parent), "%s", g_current_path);
+    char *slash = strrchr(parent, '/');
+    if (slash == NULL) return;
+    if (slash == parent) parent[1] = '\0'; else *slash = '\0';
+    if (strlen(parent) < strlen(g_root_path)) snprintf(parent, sizeof(parent), "%s", g_root_path);
+    load_directory(parent);
+}
+
+static void refresh_keep_selection(void) {
+    char keep[160] = "";
+    if (g_selected_index >= 0 && g_selected_index < g_entry_count)
+        snprintf(keep, sizeof(keep), "%s", g_entries[g_selected_index].display_name);
+    int scroll = g_scroll_offset;
+    reload_current();
+    g_scroll_offset = scroll;
+    if (keep[0]) {
+        for (int i = 0; i < g_entry_count; i++) {
+            if (strcmp(g_entries[i].display_name, keep) == 0) { g_selected_index = i; break; }
+        }
+    }
+}
+
+static void poll_directory(void) {
+    unsigned now = window_ticks();
+    if (g_in_devices || g_rename_index >= 0 || g_prompt != PROMPT_NONE) return;
+    if (now - g_poll_tick < 1000) return;
+    g_poll_tick = now;
+    struct stat ds;
+    long stamp = (stat(g_current_path, &ds) == 0) ? (long)ds.st_mtime : 0;
+    if (stamp != g_dir_stamp) refresh_keep_selection();
 }
 
 static void ensure_ready(void) {
@@ -601,6 +698,14 @@ static void ensure_ready(void) {
     g_hover_tex = ui_selection_make_hover(CELL_W - 4, CELL_H - 4, CELL_CORNER_RADIUS);
     g_selected_tex = ui_selection_make_selected(CELL_W - 4, CELL_H - 4, CELL_CORNER_RADIUS);
 
+}
+
+void file_manager_prewarm(void) {
+    ensure_ready();
+    int w, h;
+    window_texture_t *t = ui_make_text_texture("Abcdefghijklmnopqrstuvwxyz 0123456789 /._-", FONT_WEIGHT_REGULAR, LABEL_FONT_SIZE, &w, &h);
+    if (t != NULL) window_destroy_texture(t);
+    ui_kit_text_width("Rename", 13);
 }
 
 static int open_common(file_manager_root_t root, file_manager_callback_t callback, void *user_data) {
@@ -651,7 +756,8 @@ static int open_common(file_manager_root_t root, file_manager_callback_t callbac
         load_directory(g_root_path);
     }
 
-    g_manage = 0;
+    snprintf(g_default_path, sizeof(g_default_path), "%s", g_current_path);
+    g_menu_open = 0;
     g_prompt = PROMPT_NONE;
     g_skip_input_frames = 2;
     g_is_open = 1;
@@ -771,30 +877,42 @@ void file_manager_update(int window_w, int window_h) {
     }
 
     int toolbar_y0 = dy + TITLEBAR_HEIGHT + CRUMB_BAR_HEIGHT;
-    {
-        fm_rect_t tr[5];
-        tool_rects(dx, toolbar_y0, tr);
-        int sel_ok = g_selected_index >= 0 && g_selected_index < g_entry_count;
-        int can_edit = !g_in_devices;
-        if (g_root_mode == FILE_MANAGER_ROOT_DEVICE && ui_kit_clicked(tr[0].x, tr[0].y, tr[0].w, tr[0].h)) { load_devices(); return; }
-        if (can_edit && ui_kit_clicked(tr[1].x, tr[1].y, tr[1].w, tr[1].h)) { begin_new_folder(); return; }
-        if (can_edit && ui_kit_clicked(tr[2].x, tr[2].y, tr[2].w, tr[2].h)) { g_manage = !g_manage; g_selected_index = -1; return; }
-        if (g_manage && sel_ok && ui_kit_clicked(tr[3].x, tr[3].y, tr[3].w, tr[3].h)) { begin_rename(g_selected_index, 0); return; }
-        if (g_manage && sel_ok && ui_kit_clicked(tr[4].x, tr[4].y, tr[4].w, tr[4].h)) { open_prompt(PROMPT_DELETE); return; }
+    if (g_menu_open) {
+        fm_rect_t mr = menu_rect(dx, toolbar_y0);
+        if (window_mouse_left_just_pressed()) {
+            for (int i = 0; i < 3; i++) {
+                if (ui_kit_hover(mr.x, mr.y + 4 + i * MENU_ROW, mr.w, MENU_ROW) && menu_enabled(i)) {
+                    g_menu_open = 0;
+                    if (i == 0) begin_rename(g_selected_index, 0);
+                    else if (i == 1) open_prompt(PROMPT_DELETE);
+                    else refresh_keep_selection();
+                    return;
+                }
+            }
+            g_menu_open = 0;
+            return;
+        }
+    } else if (window_mouse_left_just_pressed()) {
+        for (int id = 0; id < TB_COUNT; id++) {
+            if (!tool_visible(id) || !tool_enabled(id)) continue;
+            fm_rect_t r = tool_rect(dx, toolbar_y0, id);
+            if (!ui_kit_hover(r.x, r.y, r.w, r.h)) continue;
+            if (id == TB_DEVICES) load_devices();
+            else if (id == TB_UP) go_up();
+            else if (id == TB_HOME) load_directory(g_default_path);
+            else if (id == TB_NEWDIR) begin_new_folder();
+            else g_menu_open = 1;
+            return;
+        }
     }
+    poll_directory();
 
     int crumb_y = dy + TITLEBAR_HEIGHT;
-    int crumb_x = dx + DIALOG_PADDING;
-    for (int i = 0; i < g_crumb_count; i++) {
-        g_crumb_x[i] = crumb_x;
-        g_crumb_w_click[i] = g_crumb_w[i];
-        crumb_x += g_crumb_w[i];
-        if (i < g_crumb_count - 1) crumb_x += g_crumb_sep_w + 10;
-    }
+    layout_crumbs(dx);
     if (window_mouse_left_just_pressed() && my >= crumb_y && my < crumb_y + CRUMB_BAR_HEIGHT) {
         for (int i = 0; i < g_crumb_count - 1; i++) {
             if (mx >= g_crumb_x[i] && mx < g_crumb_x[i] + g_crumb_w_click[i]) {
-                load_directory(g_crumb_path[i]);
+                if (g_crumb_path[i][0] != '\0') load_directory(g_crumb_path[i]);
                 break;
             }
         }
@@ -961,6 +1079,7 @@ void file_manager_draw(int window_w, int window_h) {
     window_fill_rect(dx + DIALOG_PADDING, dy + TITLEBAR_HEIGHT, DIALOG_WIDTH - DIALOG_PADDING * 2, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
 
     int crumb_y = dy + TITLEBAR_HEIGHT;
+    layout_crumbs(dx);
     for (int i = 0; i < g_crumb_count; i++) {
         int is_last = (i == g_crumb_count - 1);
         unsigned char cr = is_last ? 235 : 150, cg = is_last ? 235 : 150, cb = is_last ? 235 : 150;
@@ -985,20 +1104,14 @@ void file_manager_draw(int window_w, int window_h) {
         window_draw_texture_tinted(g_filter_label_tex, fx, crumb_y + (CRUMB_BAR_HEIGHT - g_filter_label_h) / 2,
                                     g_filter_label_w, g_filter_label_h, UI_RGB(UI_COLOR_TEXT_FAINT));
     }
-    {
-        static const char *labels[5] = { "Devices", "New folder", "Manage", "Rename", "Delete" };
-        fm_rect_t tr[5];
-        tool_rects(dx, toolbar_y, tr);
-        int count = g_manage ? 5 : 3;
-        int sel_ok = g_selected_index >= 0 && g_selected_index < g_entry_count;
-        for (int i = 0; i < count; i++) {
-            int enabled = 1;
-            if (i == 0 && g_root_mode != FILE_MANAGER_ROOT_DEVICE) enabled = 0;
-            if ((i == 1 || i == 2) && g_in_devices) enabled = 0;
-            if (i >= 3 && !sel_ok) enabled = 0;
-            if (i == 0 && g_root_mode != FILE_MANAGER_ROOT_DEVICE) continue;
-            ui_kit_button(labels[i], tr[i].x, tr[i].y, tr[i].w, tr[i].h, enabled, i == 2 && g_manage);
-        }
+    for (int id = 0; id < TB_COUNT; id++) {
+        if (!tool_visible(id)) continue;
+        fm_rect_t r = tool_rect(dx, toolbar_y, id);
+        int en = tool_enabled(id);
+        int hot = en && ui_kit_hover(r.x, r.y, r.w, r.h);
+        if (hot || (id == TB_MORE && g_menu_open)) ui_kit_rect(r.x, r.y, r.w, r.h, 7, 62, 64, 70);
+        int c = en ? 255 : 90;
+        icon_atlas_draw_tinted(tool_icon(id), r.x + (r.w - 18) / 2, r.y + (r.h - 18) / 2, 18, c, c, c);
     }
 
     int grid_x = dx + DIALOG_PADDING;
@@ -1140,6 +1253,33 @@ void file_manager_draw(int window_w, int window_h) {
                                     UI_RGB(UI_COLOR_TEXT_DISABLED));
         window_draw_texture_tinted(g_select_txt_tex, select_x + g_select_btn.text_offset_x, buttons_y + g_select_btn.text_offset_y,
                                     g_select_btn.text_img.width, g_select_btn.text_img.height, UI_RGB(UI_COLOR_TEXT_FAINT));
+    }
+
+    {
+        char info[200];
+        if (g_selected_index >= 0 && g_selected_index < g_entry_count) {
+            char fit[120];
+            ui_kit_fit_text(g_entries[g_selected_index].display_name, 13, cancel_x - grid_x - 16, fit, (int)sizeof(fit));
+            snprintf(info, sizeof(info), "%s", fit);
+        } else {
+            snprintf(info, sizeof(info), "%d items", g_entry_count);
+        }
+        int th = ui_kit_text_height(info, 13);
+        ui_kit_text(info, 13, grid_x, buttons_y + (g_cancel_btn.height - th) / 2, 140, 143, 150);
+    }
+
+    if (g_menu_open) {
+        fm_rect_t mr = menu_rect(dx, toolbar_y);
+        ui_kit_rect(mr.x - 1, mr.y - 1, mr.w + 2, mr.h + 2, 9, 90, 93, 100);
+        ui_kit_rect(mr.x, mr.y, mr.w, mr.h, 8, 38, 39, 44);
+        for (int i = 0; i < 3; i++) {
+            int ry = mr.y + 4 + i * MENU_ROW;
+            int en = menu_enabled(i);
+            if (en && ui_kit_hover(mr.x, ry, mr.w, MENU_ROW)) ui_kit_rect(mr.x + 4, ry, mr.w - 8, MENU_ROW, 6, 62, 64, 70);
+            int c = en ? 235 : 105;
+            int th = ui_kit_text_height(menu_label(i), 13);
+            ui_kit_text(menu_label(i), 13, mr.x + 14, ry + (MENU_ROW - th) / 2, c, c, c);
+        }
     }
 
     if (g_prompt != PROMPT_NONE) {

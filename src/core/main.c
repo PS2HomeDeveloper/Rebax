@@ -117,6 +117,7 @@ int main(int argc, char **argv) {
     i18n_init();
 
     android_storage_request_if_needed();
+    file_manager_prewarm();
 
     int rebax_setup_needed = rebax_paths_is_setup_needed();
     if (rebax_setup_needed) {

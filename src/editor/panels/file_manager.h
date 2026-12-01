@@ -38,6 +38,8 @@ void file_manager_open(file_manager_root_t root, file_manager_mode_t mode,
 void file_manager_open_save(file_manager_root_t root, const char *default_filename,
                               file_manager_callback_t callback, void *user_data);
 
+void file_manager_prewarm(void);
+
 int file_manager_is_open(void);
 
 void file_manager_update(int window_w, int window_h);
