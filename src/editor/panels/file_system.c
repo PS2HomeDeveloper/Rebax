@@ -47,6 +47,7 @@
 #include "editor/dialogs/context_menu.h"
 #include "editor/ui/base.h"
 #include "editor/dialogs/prompt.h"
+#include "editor/panels/file_manager.h"
 #include "editor/dialogs/image_viewer.h"
 #include "filesystem/rebax_fs.h"
 #include "filesystem/rebax_fs_tree.h"
@@ -204,10 +205,20 @@ static void open_file_resource(const fs_row_t *row) {
 enum {
     MENU_OPEN = 1, MENU_PREVIEW, MENU_TOGGLE, MENU_NEW_FOLDER, MENU_NEW_SCRIPT,
     MENU_RENAME, MENU_DUPLICATE, MENU_DELETE, MENU_COPY_PATH,
-    MENU_REFRESH, MENU_EXPAND_ALL, MENU_COLLAPSE_ALL, MENU_CLEAR_SEARCH
+    MENU_IMPORT, MENU_RENAME_SECTION, MENU_REMOVE_SECTION,
+    MENU_REFRESH, MENU_EXPAND_ALL, MENU_COLLAPSE_ALL, MENU_CLEAR_SEARCH, MENU_IMPORT_SECTION
 };
 
-static const char *const k_root_dirs_menu[3] = { "assets", "source", "scenes" };
+#define MAX_SECTIONS 16
+typedef struct {
+    char dir[64];
+    char label[72];
+    int builtin;
+} fs_section_t;
+
+static fs_section_t g_sections[MAX_SECTIONS];
+static int g_section_count = 0;
+static char g_import_target[600];
 static void expand_all(const char *dir_path, int depth);
 static char g_target_path[600];
 static int g_target_is_dir;
@@ -289,6 +300,11 @@ static void on_delete(const char *text, void *unused) {
     g_needs_rebuild = 1;
 }
 
+static void on_import_picked(const char *const *paths, int count, void *unused);
+static void on_section_folder_picked(const char *path, void *unused);
+static void on_rename_section(const char *text, void *unused);
+static void on_remove_section(const char *text, void *unused);
+
 static void on_menu_choice(int id, void *user_data) {
     const fs_row_t *row = (const fs_row_t *)user_data;
     char dir[600], target[640];
@@ -300,11 +316,14 @@ static void on_menu_choice(int id, void *user_data) {
         if (project == NULL) return;
         if (id == MENU_EXPAND_ALL || id == MENU_COLLAPSE_ALL) {
             g_expanded_count = 0;
-            for (int r = 0; r < 3; r++) {
-                snprintf(target, sizeof(target), "%s/%s", project, k_root_dirs_menu[r]);
+            for (int r = 0; r < g_section_count; r++) {
+                snprintf(target, sizeof(target), "%s/%s", project, g_sections[r].dir);
                 toggle_expanded(target);
                 if (id == MENU_EXPAND_ALL) expand_all(target, 0);
             }
+        } else if (id == MENU_IMPORT_SECTION) {
+            file_manager_open(FILE_MANAGER_ROOT_DEVICE, FILE_MANAGER_MODE_PICK_FOLDER, NULL, 0, on_section_folder_picked, NULL);
+            return;
         } else if (id == MENU_CLEAR_SEARCH) {
             g_search_field.text[0] = '\0';
             g_search_field.cursor_pos = 0;
@@ -313,6 +332,12 @@ static void on_menu_choice(int id, void *user_data) {
         return;
     }
     switch (id) {
+        case MENU_IMPORT:
+            snprintf(g_import_target, sizeof(g_import_target), "%s", g_target_path);
+            file_manager_open_multi(FILE_MANAGER_ROOT_DEVICE, on_import_picked, NULL);
+            break;
+        case MENU_RENAME_SECTION: prompt_input_open("Rename Section", name, "Rename", on_rename_section, NULL); break;
+        case MENU_REMOVE_SECTION: prompt_confirm_open("Remove Section", "The section and all its files will be deleted from the project.", "Remove", 1, on_remove_section, NULL); break;
         case MENU_OPEN:
         case MENU_PREVIEW: {
             fs_row_t temp;
@@ -347,6 +372,143 @@ static void on_menu_choice(int id, void *user_data) {
     }
 }
 
+static void sections_path(char *out, size_t size) {
+    const char *project = current_project_get_path();
+    snprintf(out, size, "%s/sections.cfg", project ? project : "");
+}
+
+static void add_section(const char *dir, int builtin) {
+    if (g_section_count >= MAX_SECTIONS) return;
+    for (int i = 0; i < g_section_count; i++) if (strcmp(g_sections[i].dir, dir) == 0) return;
+    fs_section_t *sec = &g_sections[g_section_count++];
+    snprintf(sec->dir, sizeof(sec->dir), "%s", dir);
+    snprintf(sec->label, sizeof(sec->label), "%s://", dir);
+    if (builtin && dir[0] >= 'a' && dir[0] <= 'z') sec->label[0] = (char)(dir[0] - 32);
+    sec->builtin = builtin;
+}
+
+static void load_sections(void) {
+    g_section_count = 0;
+    add_section("assets", 1);
+    add_section("source", 1);
+    add_section("scenes", 1);
+    if (current_project_get_path() == NULL) return;
+    char path[700];
+    sections_path(path, sizeof(path));
+    FILE *file = fopen(path, "r");
+    if (file == NULL) return;
+    char line[128];
+    while (fgets(line, sizeof(line), file) != NULL) {
+        line[strcspn(line, "\r\n")] = '\0';
+        if (valid_name(line)) add_section(line, 0);
+    }
+    fclose(file);
+}
+
+static void save_sections(void) {
+    char path[700];
+    sections_path(path, sizeof(path));
+    FILE *file = fopen(path, "w");
+    if (file == NULL) return;
+    for (int i = 0; i < g_section_count; i++) if (!g_sections[i].builtin) fprintf(file, "%s\n", g_sections[i].dir);
+    fclose(file);
+}
+
+static void remove_section_entry(const char *dir) {
+    for (int i = 0; i < g_section_count; i++) {
+        if (g_sections[i].builtin || strcmp(g_sections[i].dir, dir) != 0) continue;
+        for (int j = i; j < g_section_count - 1; j++) g_sections[j] = g_sections[j + 1];
+        g_section_count--;
+        break;
+    }
+    save_sections();
+}
+
+static int section_is_custom_root(const fs_row_t *row) {
+    const char *project = current_project_get_path();
+    if (project == NULL || !row->is_dir || row->depth != 0) return 0;
+    for (int i = 0; i < g_section_count; i++) {
+        char root[700];
+        snprintf(root, sizeof(root), "%s/%s", project, g_sections[i].dir);
+        if (!g_sections[i].builtin && strcmp(root, row->path) == 0) return 1;
+    }
+    return 0;
+}
+
+static void unique_child(const char *dir, const char *name, char *out, size_t size) {
+    snprintf(out, size, "%s/%s", dir, name);
+    for (int i = 2; rebax_fs_exists(out) && i < 1000; i++) snprintf(out, size, "%s/%s_%d", dir, name, i);
+}
+
+static void copy_into(const char *src, const char *dest_dir) {
+    char name[160], target[700];
+    struct stat st;
+    rebax_fs_basename(src, name, (int)sizeof(name));
+    if (name[0] == '\0' || stat(src, &st) != 0) return;
+    unique_child(dest_dir, name, target, sizeof(target));
+    if (S_ISDIR(st.st_mode)) rebax_fs_copy_tree(src, target);
+    else rebax_fs_copy_file(src, target);
+}
+
+static void on_import_picked(const char *const *paths, int count, void *unused) {
+    (void)unused;
+    for (int i = 0; i < count; i++) copy_into(paths[i], g_import_target);
+    if (count > 0 && !is_expanded(g_import_target)) toggle_expanded(g_import_target);
+    g_needs_rebuild = 1;
+}
+
+static void on_section_folder_picked(const char *path, void *unused) {
+    (void)unused;
+    const char *project = current_project_get_path();
+    char name[64], target[700];
+    if (path == NULL || project == NULL || g_section_count >= MAX_SECTIONS) return;
+    rebax_fs_basename(path, name, (int)sizeof(name));
+    for (char *p = name; *p; p++) if (strchr("/\\:*?\"<>|", *p) != NULL) *p = '_';
+    if (name[0] == '\0' || name[0] == '.') snprintf(name, sizeof(name), "imported");
+    snprintf(target, sizeof(target), "%s/%s", project, name);
+    for (int i = 2; (rebax_fs_exists(target) || strcmp(name, "sections.cfg") == 0) && i < 1000; i++) {
+        snprintf(target, sizeof(target), "%s/%.56s_%d", project, name, i);
+    }
+    if (!rebax_fs_copy_tree(path, target)) return;
+    char dir[160];
+    rebax_fs_basename(target, dir, (int)sizeof(dir));
+    add_section(dir, 0);
+    save_sections();
+    if (!is_expanded(target)) toggle_expanded(target);
+    g_needs_rebuild = 1;
+}
+
+static void on_rename_section(const char *text, void *unused) {
+    (void)unused;
+    const char *project = current_project_get_path();
+    char target[700];
+    if (project == NULL || !valid_name(text) || strlen(text) >= 60) return;
+    for (int i = 0; i < g_section_count; i++) if (strcmp(g_sections[i].dir, text) == 0) return;
+    snprintf(target, sizeof(target), "%s/%s", project, text);
+    if (rebax_fs_exists(target)) return;
+    if (!rebax_fs_move(g_target_path, target)) return;
+    char old[160];
+    rebax_fs_basename(g_target_path, old, (int)sizeof(old));
+    for (int i = 0; i < g_section_count; i++) {
+        if (!g_sections[i].builtin && strcmp(g_sections[i].dir, old) == 0) {
+            snprintf(g_sections[i].dir, sizeof(g_sections[i].dir), "%s", text);
+            snprintf(g_sections[i].label, sizeof(g_sections[i].label), "%s://", text);
+        }
+    }
+    save_sections();
+    g_expanded_count = 0;
+    g_needs_rebuild = 1;
+}
+
+static void on_remove_section(const char *text, void *unused) {
+    (void)text; (void)unused;
+    char dir[160];
+    rebax_fs_basename(g_target_path, dir, (int)sizeof(dir));
+    rebax_fs_remove_recursive(g_target_path);
+    remove_section_entry(dir);
+    g_needs_rebuild = 1;
+}
+
 static int path_is_inside(const char *path, const char *section) {
     const char *project = current_project_get_path();
     char root[700];
@@ -366,6 +528,7 @@ static void open_row_menu(const fs_row_t *row, int x, int y) {
         items[n++] = (context_menu_item_t){ is_expanded(row->path) ? "Collapse" : "Expand", MENU_TOGGLE, 1, 0 };
         items[n++] = (context_menu_item_t){ "New Folder", MENU_NEW_FOLDER, 1, 1 };
         items[n++] = (context_menu_item_t){ "New Script", MENU_NEW_SCRIPT, path_is_inside(row->path, "source"), 0 };
+        items[n++] = (context_menu_item_t){ "Import from Device", MENU_IMPORT, 1, 1 };
     } else if (has_rscene_extension(row->display_name)) {
         items[n++] = (context_menu_item_t){ "Open Scene", MENU_OPEN, 1, 0 };
     } else if (script_extension_supported(row->display_name)) {
@@ -374,9 +537,10 @@ static void open_row_menu(const fs_row_t *row, int x, int y) {
         items[n++] = (context_menu_item_t){ "Preview", MENU_PREVIEW, 1, 0 };
     }
     int has_primary = n > 0;
-    items[n++] = (context_menu_item_t){ "Rename", MENU_RENAME, !is_root, has_primary };
+    int custom_root = section_is_custom_root(row);
+    items[n++] = (context_menu_item_t){ custom_root ? "Rename Section" : "Rename", custom_root ? MENU_RENAME_SECTION : MENU_RENAME, !is_root || custom_root, has_primary };
     items[n++] = (context_menu_item_t){ "Duplicate", MENU_DUPLICATE, !is_root, 0 };
-    items[n++] = (context_menu_item_t){ "Delete", MENU_DELETE, !is_root, 0 };
+    items[n++] = (context_menu_item_t){ custom_root ? "Remove Section" : "Delete", custom_root ? MENU_REMOVE_SECTION : MENU_DELETE, !is_root || custom_root, 0 };
     items[n++] = (context_menu_item_t){ "Copy Path", MENU_COPY_PATH, 1, 1 };
     context_menu_open(x, y, items, n, on_menu_choice, NULL);
 }
@@ -594,16 +758,13 @@ static unsigned long long directory_signature(const char *dir_path, int depth, u
     return hash;
 }
 
-static const char *const k_root_dirs[3] = { "assets", "source", "scenes" };
-static const char *const k_root_labels[3] = { "Assets://", "Source://", "Scenes://" };
-
 static unsigned long long assets_signature(void) {
     const char *project_path = current_project_get_path();
     if (project_path == NULL) return 0;
     unsigned long long hash = 14695981039346656037ULL;
-    for (int r = 0; r < 3; r++) {
+    for (int r = 0; r < g_section_count; r++) {
         char root_path[600];
-        snprintf(root_path, sizeof(root_path), "%s/%s", project_path, k_root_dirs[r]);
+        snprintf(root_path, sizeof(root_path), "%s/%s", project_path, g_sections[r].dir);
         hash = directory_signature(root_path, 0, hash);
     }
     return hash;
@@ -656,14 +817,17 @@ static void rebuild_rows(void) {
     if (project_path == NULL) { g_needs_rebuild = 0; sync_tree_items(); return; }
     g_searching = g_search_field.text[0] != '\0';
     snprintf(g_last_search, sizeof(g_last_search), "%s", g_search_field.text);
-    for (int r = 0; r < 3; r++) {
+    for (int r = 0; r < g_section_count; r++) {
         char root_path[600];
-        snprintf(root_path, sizeof(root_path), "%s/%s", project_path, k_root_dirs[r]);
+        snprintf(root_path, sizeof(root_path), "%s/%s", project_path, g_sections[r].dir);
         struct stat status;
-        if (stat(root_path, &status) != 0) REBAX_MKDIR(root_path, 0755);
+        if (stat(root_path, &status) != 0) {
+            if (!g_sections[r].builtin) continue;
+            REBAX_MKDIR(root_path, 0755);
+        }
         if (g_searching) {
             char base[600];
-            snprintf(base, sizeof(base), "%s/%s", project_path, k_root_dirs[r]);
+            snprintf(base, sizeof(base), "%s/%s", project_path, g_sections[r].dir);
             add_search_results(root_path, base, g_search_field.text, 0);
             continue;
         }
@@ -671,7 +835,7 @@ static void rebuild_rows(void) {
         fs_row_t *root = &g_rows[g_row_count++];
         memset(root, 0, sizeof(*root));
         strncpy(root->path, root_path, sizeof(root->path) - 1);
-        strncpy(root->display_name, k_root_labels[r], sizeof(root->display_name) - 1);
+        strncpy(root->display_name, g_sections[r].label, sizeof(root->display_name) - 1);
         root->is_dir = 1;
         root->has_children = dir_has_children(root_path);
         if (is_expanded(root_path)) add_directory_contents(root_path, 1);
@@ -704,6 +868,7 @@ void file_system_panel_update(int x, int y, int w, int h) {
         g_last_project_path[sizeof(g_last_project_path) - 1] = '\0';
         g_needs_rebuild = 1;
         free_thumbnails();
+        load_sections();
     }
     g_refresh_timer += window_get_delta_time();
     if (!g_needs_rebuild && g_refresh_timer >= ASSETS_REFRESH_INTERVAL) {
@@ -727,13 +892,14 @@ void file_system_panel_update(int x, int y, int w, int h) {
     if (strcmp(g_last_search, g_search_field.text) != 0) g_needs_rebuild = 1;
     if (window_mouse_left_just_pressed() &&
         ui_point_in_rect(window_mouse_x(), window_mouse_y(), more_x - 6, y, UI_TREE_ICON_SIZE + 12, TOOLBAR_HEIGHT)) {
-        context_menu_item_t items[4] = {
-            { "Refresh", MENU_REFRESH, 1, 0 },
+        context_menu_item_t items[5] = {
+            { "Import Folder as Section", MENU_IMPORT_SECTION, current_project_get_path() != NULL, 0 },
+            { "Refresh", MENU_REFRESH, 1, 1 },
             { "Expand All", MENU_EXPAND_ALL, 1, 1 },
             { "Collapse All", MENU_COLLAPSE_ALL, 1, 0 },
             { "Clear Search", MENU_CLEAR_SEARCH, g_search_field.text[0] != '\0', 1 }
         };
-        context_menu_open(more_x - 150, y + TOOLBAR_HEIGHT, items, 4, on_menu_choice, NULL);
+        context_menu_open(more_x - 190, y + TOOLBAR_HEIGHT, items, 5, on_menu_choice, NULL);
     }
     (void)toolbar_icon_y;
 

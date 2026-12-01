@@ -147,6 +147,12 @@ static text_field_t g_prompt_field;
 static int g_prompt_ready = 0;
 static char g_prompt_error[120];
 static int g_menu_open = 0;
+static file_manager_multi_callback_t g_multi_cb = NULL;
+static void *g_multi_ud = NULL;
+static char (*g_multi_paths)[900] = NULL;
+static int g_multi_count = 0;
+#define MULTI_MAX 256
+#define BADGE_SIZE 22
 static char g_default_path[900];
 static long g_dir_stamp = 0;
 static unsigned g_poll_tick = 0;
@@ -771,6 +777,7 @@ void file_manager_open(file_manager_root_t root, file_manager_mode_t mode,
                          file_manager_callback_t callback, void *user_data) {
     android_storage_request_if_needed();
     g_pick_mode = mode;
+    g_multi_cb = NULL;
 
     g_extension_count = 0;
     if (mode == FILE_MANAGER_MODE_PICK_FILE) {
@@ -784,7 +791,7 @@ void file_manager_open(file_manager_root_t root, file_manager_mode_t mode,
     if (!open_common(root, callback, user_data)) return;
 
     if (g_title_tex != NULL) { window_destroy_texture(g_title_tex); g_title_tex = NULL; }
-    g_title_tex = ui_make_text_texture(mode == FILE_MANAGER_MODE_PICK_FOLDER ? "Select Folder" : "Select File",
+    g_title_tex = ui_make_text_texture(mode == FILE_MANAGER_MODE_PICK_FOLDER ? "Select Folder" : (mode == FILE_MANAGER_MODE_PICK_MULTI ? "Select Items" : "Select File"),
                                      FONT_WEIGHT_BOLD, 17, &g_title_w, &g_title_h);
 
     if (g_select_btn_tex != NULL) { window_destroy_texture(g_select_btn_tex); g_select_btn_tex = NULL; }
@@ -802,6 +809,15 @@ void file_manager_open(file_manager_root_t root, file_manager_mode_t mode,
         g_filter_label_tex = ui_make_text_texture(joined, FONT_WEIGHT_REGULAR, 12,
                                                 &g_filter_label_w, &g_filter_label_h);
     }
+}
+
+void file_manager_open_multi(file_manager_root_t root, file_manager_multi_callback_t callback, void *user_data) {
+    if (g_multi_paths == NULL) g_multi_paths = malloc(sizeof(*g_multi_paths) * MULTI_MAX);
+    g_multi_count = 0;
+    file_manager_open(root, FILE_MANAGER_MODE_PICK_MULTI, NULL, 0, NULL, user_data);
+    if (!g_is_open) return;
+    g_multi_cb = callback;
+    g_multi_ud = user_data;
 }
 
 void file_manager_open_save(file_manager_root_t root, const char *default_filename,
@@ -832,7 +848,57 @@ void file_manager_open_save(file_manager_root_t root, const char *default_filena
 
 int file_manager_is_open(void) { return g_is_open; }
 
+static int multi_find(const char *path) {
+    for (int i = 0; i < g_multi_count; i++) if (strcmp(g_multi_paths[i], path) == 0) return i;
+    return -1;
+}
+
+static void multi_toggle(const char *path) {
+    int at = multi_find(path);
+    if (at >= 0) {
+        for (int i = at; i < g_multi_count - 1; i++) memcpy(g_multi_paths[i], g_multi_paths[i + 1], 900);
+        g_multi_count--;
+        return;
+    }
+    if (g_multi_paths == NULL || g_multi_count >= MULTI_MAX) return;
+    snprintf(g_multi_paths[g_multi_count++], 900, "%s", path);
+}
+
+static int multi_covered(int index) {
+    const char *p = g_multi_paths[index];
+    for (int j = 0; j < g_multi_count; j++) {
+        if (j == index) continue;
+        size_t n = strlen(g_multi_paths[j]);
+        if (strncmp(p, g_multi_paths[j], n) == 0 && p[n] == '/') return 1;
+    }
+    return 0;
+}
+
+static void finish_multi(void) {
+    file_manager_multi_callback_t cb = g_multi_cb;
+    void *ud = g_multi_ud;
+    const char *list[MULTI_MAX];
+    int n = 0;
+    for (int i = 0; i < g_multi_count; i++) if (!multi_covered(i)) list[n++] = g_multi_paths[i];
+    g_is_open = 0;
+    g_callback = NULL;
+    g_multi_cb = NULL;
+    window_stop_text_input();
+    if (cb != NULL) cb(list, n, ud);
+    g_multi_count = 0;
+}
+
 static void finish(const char *picked_path) {
+    if (g_multi_cb != NULL) {
+        file_manager_multi_callback_t mcb = g_multi_cb;
+        void *mud = g_multi_ud;
+        g_is_open = 0;
+        g_multi_cb = NULL;
+        g_multi_count = 0;
+        window_stop_text_input();
+        mcb(NULL, 0, mud);
+        return;
+    }
     file_manager_callback_t cb = g_callback;
     void *ud = g_user_data;
     g_is_open = 0;
@@ -975,6 +1041,12 @@ void file_manager_update(int window_w, int window_h) {
 
         if (cell_y + CELL_H < grid_y || cell_y > grid_y + grid_h) continue;
 
+        if (g_pick_mode == FILE_MANAGER_MODE_PICK_MULTI && !g_in_devices && pressed
+            && my >= grid_y && my < grid_y + grid_h
+            && ui_point_in_rect(mx, my, cell_x + CELL_W - BADGE_SIZE - 4, cell_y + 4, BADGE_SIZE, BADGE_SIZE)) {
+            multi_toggle(e->full_path);
+            continue;
+        }
         int inside = (mx >= cell_x && mx < cell_x + CELL_W && my >= cell_y && my < cell_y + CELL_H
                       && my >= grid_y && my < grid_y + grid_h);
         if (inside && pressed) {
@@ -1035,6 +1107,8 @@ void file_manager_update(int window_w, int window_h) {
                 final_path[sizeof(final_path) - 1] = '\0';
             }
         }
+    } else if (g_pick_mode == FILE_MANAGER_MODE_PICK_MULTI) {
+        can_select = g_multi_count > 0;
     } else if (g_pick_mode == FILE_MANAGER_MODE_PICK_FOLDER) {
         can_select = 1;
         strncpy(final_path, g_current_path, sizeof(final_path) - 1);
@@ -1056,7 +1130,7 @@ void file_manager_update(int window_w, int window_h) {
         }
         if (can_select && mx >= select_x && mx < select_x + g_select_btn.width
             && my >= buttons_y && my < buttons_y + g_select_btn.height) {
-            finish(final_path);
+            if (g_pick_mode == FILE_MANAGER_MODE_PICK_MULTI) finish_multi(); else finish(final_path);
             return;
         }
     }
@@ -1147,12 +1221,20 @@ void file_manager_draw(int window_w, int window_h) {
         int is_dim = (!e->is_dir && g_pick_mode == FILE_MANAGER_MODE_PICK_FOLDER);
         int is_hover = !touch && (mx >= cell_x && mx < cell_x + CELL_W && my >= cell_y && my < cell_y + CELL_H
                          && my >= grid_y && my < grid_y + grid_h);
-        int is_selected = (i == g_selected_index);
+        int is_selected = (i == g_selected_index) || (g_pick_mode == FILE_MANAGER_MODE_PICK_MULTI && multi_find(e->full_path) >= 0);
 
         if (is_selected && g_selected_tex != NULL) {
             window_draw_texture(g_selected_tex, cell_x + 2, cell_y + 2, CELL_W - 4, CELL_H - 4);
         } else if (is_hover && !is_dim && g_hover_tex != NULL) {
             window_draw_texture(g_hover_tex, cell_x + 2, cell_y + 2, CELL_W - 4, CELL_H - 4);
+        }
+
+        if (g_pick_mode == FILE_MANAGER_MODE_PICK_MULTI && !g_in_devices) {
+            int chosen = multi_find(e->full_path) >= 0;
+            int bx = cell_x + CELL_W - BADGE_SIZE - 4, by = cell_y + 4;
+            ui_kit_rect(bx, by, BADGE_SIZE, BADGE_SIZE, BADGE_SIZE / 2, 30, 31, 35);
+            if (chosen) icon_atlas_draw_tinted(ICON_minus, bx + 3, by + 3, BADGE_SIZE - 6, 232, 84, 84);
+            else icon_atlas_draw_tinted(ICON_add, bx + 3, by + 3, BADGE_SIZE - 6, 90, 205, 120);
         }
 
         int icon_area_x = cell_x + (CELL_W - GRID_ICON_SIZE) / 2;
@@ -1214,6 +1296,8 @@ void file_manager_draw(int window_w, int window_h) {
         can_select = 0;
     } else if (g_pick_mode == FILE_MANAGER_MODE_SAVE_FILE) {
         can_select = (g_filename_field.text[0] != '\0');
+    } else if (g_pick_mode == FILE_MANAGER_MODE_PICK_MULTI) {
+        can_select = g_multi_count > 0;
     } else if (g_pick_mode == FILE_MANAGER_MODE_PICK_FOLDER) {
         can_select = 1;
     } else if (g_selected_index >= 0 && g_selected_index < g_entry_count
@@ -1264,6 +1348,7 @@ void file_manager_draw(int window_w, int window_h) {
         } else {
             snprintf(info, sizeof(info), "%d items", g_entry_count);
         }
+        if (g_pick_mode == FILE_MANAGER_MODE_PICK_MULTI) snprintf(info, sizeof(info), "%d selected", g_multi_count);
         int th = ui_kit_text_height(info, 13);
         ui_kit_text(info, 13, grid_x, buttons_y + (g_cancel_btn.height - th) / 2, 140, 143, 150);
     }
@@ -1307,6 +1392,9 @@ void file_manager_shutdown(void) {
     g_entries = NULL;
     g_entry_capacity = 0;
     free_crumb_textures();
+    free(g_multi_paths);
+    g_multi_paths = NULL;
+    g_multi_count = 0;
 
     if (g_rename_ready) text_field_free(&g_rename_field);
     g_rename_ready = 0;
