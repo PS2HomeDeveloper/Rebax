@@ -22,6 +22,7 @@
 #include "packages/package_manager.h"
 #include "editor/ui/icon_atlas.h"
 #include "editor/ui/base.h"
+#include "editor/ui/draw_kit.h"
 #include "editor/ui/dialog.h"
 #include "editor/ui/windows.h"
 #include "editor/ui/scrollbar.h"
@@ -37,7 +38,9 @@
 #define INDENT 34
 #define HEADER_H 118
 #define TEMPLATES_H 66
-#define PROGRESS_H 62
+#define PROGRESS_H 66
+#define FOOTER_H 46
+#define BTN_H 30
 
 typedef struct {
     int platform;
@@ -142,7 +145,7 @@ static void compute_layout(int window_w, int window_h, layout_t *l, int interact
     l->list_x = l->x + PAD;
     l->list_w = l->w - PAD * 2;
     l->list_y = l->y + TITLEBAR_H + HEADER_H;
-    l->progress_y = l->y + l->h - PAD - PROGRESS_H;
+    l->progress_y = l->y + l->h - PAD - FOOTER_H - PROGRESS_H;
     l->templates_y = l->progress_y - TEMPLATES_H - 8;
     l->list_h = l->templates_y - 8 - l->list_y;
     if (l->list_h < ROW_H) l->list_h = ROW_H;
@@ -233,6 +236,26 @@ void packages_dialog_update(int window_w, int window_h) {
     if (pressed && ui_dialog_close_button_hit(mx, my, l.x + l.w - PAD - CLOSE_SIZE, l.y + (TITLEBAR_H - CLOSE_SIZE) / 2, CLOSE_SIZE)) {
         g_open = 0;
         return;
+    }
+    {
+        int close_w = 96;
+        if (pressed && ui_kit_clicked(l.x + l.w - PAD - close_w, l.y + l.h - PAD - BTN_H, close_w, BTN_H)) {
+            g_open = 0;
+            return;
+        }
+        if (busy && pressed) {
+            pkg_status_t ps;
+            package_get_status(&ps);
+            int by = l.progress_y + 32;
+            int cancel_x = l.list_x + l.list_w - 84;
+            int toggle_x = cancel_x - 8 - 96;
+            if (ui_kit_clicked(cancel_x, by, 84, BTN_H - 4)) { package_cancel(); return; }
+            if (ui_kit_clicked(toggle_x, by, 96, BTN_H - 4)) {
+                if (ps.paused) package_resume();
+                else if (!ps.extracting) package_pause();
+                return;
+            }
+        }
     }
     if (!package_host_supported()) return;
 
@@ -380,14 +403,17 @@ void packages_dialog_draw(int window_w, int window_h) {
     if (st.busy) {
         snprintf(line, sizeof(line), "%s", st.title);
         cache_set(&g_title_line, line, 13);
-        snprintf(line, sizeof(line), "%s %d%%", st.extracting ? "Extracting" : "Downloading", st.percent);
+        snprintf(line, sizeof(line), "%s %d%%", st.paused ? "Paused" : (st.extracting ? "Extracting" : "Downloading"), st.percent);
         cache_set(&g_percent_line, line, 12);
         if (g_title_line.tex) window_draw_texture(g_title_line.tex, l.list_x, l.progress_y, g_title_line.w, g_title_line.h);
         if (g_percent_line.tex) window_draw_texture_tinted(g_percent_line.tex, l.list_x + l.list_w - g_percent_line.w, l.progress_y,
                                                            g_percent_line.w, g_percent_line.h, UI_RGB(UI_COLOR_TEXT_MUTED));
         int by = l.progress_y + 24;
         window_fill_rect(l.list_x, by, l.list_w, 8, UI_RGB(UI_COLOR_SURFACE_RAISED));
-        window_fill_rect(l.list_x, by, l.list_w * st.percent / 100, 8, UI_RGB(UI_COLOR_BUTTON_BLUE));
+        window_fill_rect(l.list_x, by, l.list_w * st.percent / 100, 8, st.paused ? UI_RGB(UI_COLOR_WARNING) : UI_RGB(UI_COLOR_BUTTON_BLUE));
+        int cancel_x = l.list_x + l.list_w - 84;
+        ui_kit_button("Cancel", cancel_x, l.progress_y + 32, 84, BTN_H - 4, 1, 0);
+        ui_kit_button(st.paused ? "Resume" : "Pause", cancel_x - 8 - 96, l.progress_y + 32, 96, BTN_H - 4, st.paused || !st.extracting, st.paused);
     } else {
         cache_set(&g_title_line, "", 13);
         cache_set(&g_percent_line, "", 12);
@@ -398,8 +424,12 @@ void packages_dialog_draw(int window_w, int window_h) {
         if (st.message_kind == PKG_MSG_ERROR) { r = 217; g = 92; b = 92; }
         else if (st.message_kind == PKG_MSG_WARNING) { r = 220; g = 195; b = 125; }
         else if (st.message_kind == PKG_MSG_INFO) { r = 92; g = 184; b = 92; }
-        window_draw_texture_tinted(g_message_line.tex, l.list_x, l.progress_y + (st.busy ? 40 : 6), g_message_line.w, g_message_line.h, r, g, b);
+        if (st.busy) window_set_clip_rect(l.list_x, l.progress_y + 32, l.list_w - 200, 30);
+        window_draw_texture_tinted(g_message_line.tex, l.list_x, l.progress_y + (st.busy ? 38 : 6), g_message_line.w, g_message_line.h, r, g, b);
+        if (st.busy) window_clear_clip_rect();
     }
+
+    ui_kit_button("Close", l.x + l.w - PAD - 96, l.y + l.h - PAD - BTN_H, 96, BTN_H, 1, 0);
 }
 
 void packages_dialog_shutdown(void) {

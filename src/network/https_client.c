@@ -264,7 +264,7 @@ static void absolute_location(const url_t *base, const char *loc, char *out, siz
     else out[0] = '\0';
 }
 
-int rebax_https_download(const char *url, const char *dest_path, rebax_progress_fn progress, void *user, const volatile int *cancel, char *error, unsigned long error_cap) {
+int rebax_https_download_ex(const char *url, const char *dest_path, rebax_progress_fn progress, void *user, const volatile int *cancel, char *error, unsigned long error_cap, int resume) {
     char current[URL_CAP];
     snprintf(current, sizeof(current), "%s", url);
     if (error && error_cap) error[0] = '\0';
@@ -280,8 +280,19 @@ int rebax_https_download(const char *url, const char *dest_path, rebax_progress_
             conn_free(&c);
             return 0;
         }
+        unsigned long long offset = 0;
+        char range[64];
+        range[0] = '\0';
+        if (resume) {
+            FILE *pf = fopen(dest_path, "rb");
+            if (pf) {
+                if (fseek(pf, 0, SEEK_END) == 0 && ftell(pf) > 0) offset = (unsigned long long)ftell(pf);
+                fclose(pf);
+            }
+            if (offset > 0) snprintf(range, sizeof(range), "Range: bytes=%llu-\r\n", offset);
+        }
         char req[URL_CAP * 2];
-        snprintf(req, sizeof(req), "GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: Rebax\r\nAccept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n", u.path, u.host);
+        snprintf(req, sizeof(req), "GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: Rebax\r\nAccept: */*\r\nAccept-Encoding: identity\r\n%sConnection: close\r\n\r\n", u.path, u.host, range);
         if (!conn_write(&c, req, strlen(req))) {
             set_err(error, error_cap, "cannot send the request to %s", u.host);
             conn_free(&c);
@@ -336,7 +347,15 @@ int rebax_https_download(const char *url, const char *dest_path, rebax_progress_
             snprintf(current, sizeof(current), "%s", next);
             continue;
         }
-        if (status != 200) {
+        if (status == 416 && offset > 0) {
+            remove(dest_path);
+            resume = 0;
+            free(r);
+            conn_free(&c);
+            hop--;
+            continue;
+        }
+        if (status != 200 && !(status == 206 && offset > 0)) {
             char msg[32];
             snprintf(msg, sizeof(msg), "%d", status);
             if (error && error_cap && error[0] == '\0') snprintf(error, error_cap, "the server answered %s for %s", msg, current);
@@ -344,7 +363,8 @@ int rebax_https_download(const char *url, const char *dest_path, rebax_progress_
             conn_free(&c);
             return 0;
         }
-        FILE *f = fopen(dest_path, "wb");
+        unsigned long long base = (status == 206) ? offset : 0;
+        FILE *f = fopen(dest_path, base > 0 ? "ab" : "wb");
         if (!f) {
             set_err(error, error_cap, "cannot write %s", dest_path);
             free(r);
@@ -352,7 +372,7 @@ int rebax_https_download(const char *url, const char *dest_path, rebax_progress_
             return 0;
         }
         unsigned char *buf = malloc(65536);
-        unsigned long long done = 0, total = length > 0 ? (unsigned long long)length : 0;
+        unsigned long long done = 0, total = length > 0 ? base + (unsigned long long)length : 0;
         int ok = buf != NULL;
         if (ok && chunked) {
             for (;;) {
@@ -365,7 +385,7 @@ int rebax_https_download(const char *url, const char *dest_path, rebax_progress_
                     if (fwrite(buf, 1, n, f) != n) { ok = 0; break; }
                     chunk -= n;
                     done += n;
-                    if (progress) progress(done, total, user);
+                    if (progress) progress(base + done, total, user);
                     if (cancel && *cancel) { ok = 0; set_err(error, error_cap, "cancelled%s", ""); break; }
                 }
                 if (!ok) break;
@@ -383,7 +403,7 @@ int rebax_https_download(const char *url, const char *dest_path, rebax_progress_
                 }
                 if (fwrite(buf, 1, n, f) != n) { ok = 0; break; }
                 done += n;
-                if (progress) progress(done, total, user);
+                if (progress) progress(base + done, total, user);
                 if (cancel && *cancel) { ok = 0; set_err(error, error_cap, "cancelled%s", ""); break; }
             }
         }
@@ -392,12 +412,16 @@ int rebax_https_download(const char *url, const char *dest_path, rebax_progress_
         free(r);
         conn_free(&c);
         if (!ok) {
-            set_err(error, error_cap, "the download was interrupted: %s", current);
-            remove(dest_path);
+            if (error && error_cap && error[0] == '\0') set_err(error, error_cap, "the download was interrupted: %s", current);
+            if (!resume) remove(dest_path);
             return 0;
         }
         return 1;
     }
     set_err(error, error_cap, "too many redirects for %s", url);
     return 0;
+}
+
+int rebax_https_download(const char *url, const char *dest_path, rebax_progress_fn progress, void *user, const volatile int *cancel, char *error, unsigned long error_cap) {
+    return rebax_https_download_ex(url, dest_path, progress, user, cancel, error, error_cap, 0);
 }

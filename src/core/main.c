@@ -27,6 +27,7 @@
 #include "core/app_state.h"
 #include "filesystem/storage_paths.h"
 #include "editor/panels/file_manager.h"
+#include "packages/package_manager.h"
 #include "editor/ui/dialog.h"
 #include "editor/ui/windows.h"
 #include "core/engine_settings.h"
@@ -125,6 +126,7 @@ int main(int argc, char **argv) {
         rebax_paths_setup_start();
     }
 
+    int packages_started = 0;
     while (!window_should_close()) {
         window_poll_events();
 
@@ -141,6 +143,11 @@ int main(int argc, char **argv) {
                 loading_screen_hide();
             }
             continue;
+        }
+
+        if (!packages_started) {
+            packages_started = 1;
+            package_manager_init();
         }
 
         loading_screen_update();

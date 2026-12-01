@@ -37,6 +37,7 @@ typedef struct {
     int busy;
     int percent;
     int extracting;
+    int paused;
     char title[160];
     pkg_msg_kind_t message_kind;
     char message[400];
@@ -68,5 +69,8 @@ void package_refresh_states(void);
 unsigned long long package_states_revision(void);
 void package_get_status(pkg_status_t *out);
 int package_is_busy(void);
+int package_pause(void);
+int package_resume(void);
+int package_cancel(void);
 
 #endif

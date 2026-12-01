@@ -89,6 +89,9 @@ static unsigned long long g_status_rev;
 static unsigned long long g_states_rev;
 static job_t g_jobs[MAX_JOBS];
 static int g_job_count;
+static int g_next_job;
+static volatile int g_paused;
+static volatile int g_shutdown;
 
 static char g_host_platform[16];
 static char g_host_arch[16];
@@ -238,6 +241,48 @@ static void on_warning(const char *text, void *user) {
     set_message(PKG_MSG_WARNING, text);
 }
 
+static void downloads_dir(char *out, size_t cap) {
+    snprintf(out, cap, "%s/Downloads", rebax_root_dir());
+}
+
+static void queue_file(char *out, size_t cap) {
+    char dir[PATH_CAP];
+    downloads_dir(dir, sizeof(dir));
+    snprintf(out, cap, "%s/queue.cfg", dir);
+}
+
+static void clear_queue(void) {
+    char path[PATH_CAP];
+    queue_file(path, sizeof(path));
+    remove(path);
+}
+
+static void save_queue(int paused) {
+    char dir[PATH_CAP], path[PATH_CAP];
+    downloads_dir(dir, sizeof(dir));
+    if (!rebax_fs_mkdir_p(dir)) return;
+    queue_file(path, sizeof(path));
+    FILE *f = fopen(path, "w");
+    if (!f) return;
+    fprintf(f, "paused=%d\n", paused);
+    for (int i = g_next_job; i < g_job_count; i++) {
+        const job_t *j = &g_jobs[i];
+        if (!j->install) continue;
+        fprintf(f, "%d\t%s\t%s\t%s\t%s\n", (int)j->kind, j->file, j->label, j->dest_parent, j->dest_name);
+    }
+    fclose(f);
+}
+
+static void discard_partials(void) {
+    char dir[PATH_CAP], part[PATH_CAP];
+    downloads_dir(dir, sizeof(dir));
+    for (int i = 0; i < g_job_count; i++) {
+        if (!g_jobs[i].install) continue;
+        snprintf(part, sizeof(part), "%s/%s.part", dir, g_jobs[i].file);
+        remove(part);
+    }
+}
+
 static int normalise_into(const char *tmp, const char *dest) {
     int entries = 0;
     DIR *d = opendir(tmp);
@@ -256,7 +301,7 @@ static int run_install(const job_t *j, char *err, size_t cap) {
     char dest[PATH_CAP], tmp[PATH_CAP], work[PATH_CAP];
     snprintf(dest, sizeof(dest), "%s/%s", j->dest_parent, j->dest_name);
     snprintf(tmp, sizeof(tmp), "%s/.rebax-tmp-%s", j->dest_parent, j->dest_name);
-    snprintf(work, sizeof(work), "%s/download", rebax_temp_export_dir());
+    downloads_dir(work, sizeof(work));
     rebax_fs_remove_recursive(dest);
     rebax_fs_remove_recursive(tmp);
     if (!rebax_fs_mkdir_p(tmp)) { snprintf(err, cap, "cannot create %s", tmp); return 0; }
@@ -289,13 +334,19 @@ static int worker(void *unused) {
     (void)unused;
     int failed = 0;
     char err[400];
-    for (int i = 0; i < g_job_count && !failed && !g_cancel; i++) {
+    for (int i = g_next_job; i < g_job_count && !failed && !g_cancel; i++) {
         job_t *j = &g_jobs[i];
         char title[200];
         if (j->install) {
+            char dest[PATH_CAP];
+            snprintf(dest, sizeof(dest), "%s/%s", j->dest_parent, j->dest_name);
+            if (component_ok(j->kind, dest)) { g_next_job = i + 1; continue; }
             snprintf(title, sizeof(title), tr("Installing %s (%d of %d)"), j->label, i + 1, g_job_count);
             set_status(title, 0, 0);
-            if (!run_install(j, err, sizeof(err))) {
+            if (run_install(j, err, sizeof(err))) {
+                g_next_job = i + 1;
+                save_queue(0);
+            } else if (!g_cancel) {
                 set_message(PKG_MSG_ERROR, err);
                 failed = 1;
             }
@@ -308,10 +359,30 @@ static int worker(void *unused) {
                 snprintf(err, sizeof(err), "cannot remove %s", j->label);
                 set_message(PKG_MSG_ERROR, err);
                 failed = 1;
+            } else {
+                g_next_job = i + 1;
             }
         }
     }
-    if (!failed) {
+    int stopped = g_cancel;
+    int all_done = g_next_job >= g_job_count;
+    if (stopped == 1 && !all_done && !failed) {
+        if (!g_shutdown) {
+            save_queue(1);
+            g_paused = 1;
+            SDL_LockMutex(g_lock);
+            snprintf(g_title, sizeof(g_title), "Paused");
+            g_extracting = 0;
+            g_status_rev++;
+            SDL_UnlockMutex(g_lock);
+        }
+        return 0;
+    }
+    clear_queue();
+    if (stopped == 2 && !all_done) {
+        discard_partials();
+        set_message(PKG_MSG_INFO, "Cancelled.");
+    } else if (!failed) {
         SDL_LockMutex(g_lock);
         if (g_msg_kind != PKG_MSG_WARNING) { g_msg_kind = PKG_MSG_INFO; snprintf(g_msg, sizeof(g_msg), "Done."); }
         g_status_rev++;
@@ -345,14 +416,17 @@ static int start_jobs(void) {
     if (g_thread) { SDL_WaitThread(g_thread, NULL); g_thread = NULL; }
     SDL_LockMutex(g_lock);
     g_busy = 1;
+    g_paused = 0;
     g_cancel = 0;
     g_msg_kind = PKG_MSG_NONE;
     g_msg[0] = '\0';
     g_status_rev++;
     SDL_UnlockMutex(g_lock);
+    save_queue(0);
     g_thread = SDL_CreateThread(worker, "rebax-packages", NULL);
     if (!g_thread) {
         g_busy = 0;
+        clear_queue();
         set_message(PKG_MSG_ERROR, "cannot start the download thread");
         return 0;
     }
@@ -363,6 +437,7 @@ static int begin(void) {
     if (!g_ready || g_busy || !g_host_supported) return 0;
     if (g_thread) { SDL_WaitThread(g_thread, NULL); g_thread = NULL; }
     g_job_count = 0;
+    g_next_job = 0;
     return 1;
 }
 
@@ -440,6 +515,70 @@ int package_uninstall_platform(int p) {
     return start_jobs();
 }
 
+int package_pause(void) {
+    if (!g_ready || !g_busy || g_paused) return 0;
+    g_cancel = 1;
+    return 1;
+}
+
+int package_resume(void) {
+    if (!g_ready || !g_busy || !g_paused) return 0;
+    if (g_thread) { SDL_WaitThread(g_thread, NULL); g_thread = NULL; }
+    return start_jobs();
+}
+
+int package_cancel(void) {
+    if (!g_ready || !g_busy) return 0;
+    if (g_paused) {
+        if (g_thread) { SDL_WaitThread(g_thread, NULL); g_thread = NULL; }
+        discard_partials();
+        clear_queue();
+        g_paused = 0;
+        g_job_count = 0;
+        g_next_job = 0;
+        set_status("", 0, 0);
+        set_message(PKG_MSG_INFO, "Cancelled.");
+        g_busy = 0;
+        return 1;
+    }
+    g_cancel = 2;
+    return 1;
+}
+
+static void restore_queue(void) {
+    char path[PATH_CAP], line[PATH_CAP * 3];
+    queue_file(path, sizeof(path));
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    int paused = 0;
+    g_job_count = 0;
+    g_next_job = 0;
+    while (fgets(line, sizeof(line), f)) {
+        line[strcspn(line, "\r\n")] = '\0';
+        if (strncmp(line, "paused=", 7) == 0) { paused = atoi(line + 7); continue; }
+        char *save = NULL;
+        char *kind = strtok_r(line, "\t", &save);
+        char *file = strtok_r(NULL, "\t", &save);
+        char *label = strtok_r(NULL, "\t", &save);
+        char *parent = strtok_r(NULL, "\t", &save);
+        char *name = strtok_r(NULL, "\t", &save);
+        if (!kind || !file || !label || !parent || !name) continue;
+        int k = atoi(kind);
+        if (k < KIND_CLANG || k > KIND_SDK) continue;
+        add_job(1, (kind_t)k, file, label, parent, name);
+    }
+    fclose(f);
+    if (g_job_count == 0 || !g_host_supported) { clear_queue(); g_job_count = 0; return; }
+    if (paused) {
+        g_busy = 1;
+        g_paused = 1;
+        set_status("Paused", 0, 0);
+    } else {
+        g_busy = 1;
+        start_jobs();
+    }
+}
+
 const char *package_platform_name(int p) { return PLATFORMS[p].name; }
 int package_platform_arch_count(int p) { return PLATFORMS[p].arch_count; }
 int package_platform_has_archs(int p) { return PLATFORMS[p].arch_count > 0; }
@@ -473,6 +612,7 @@ void package_get_status(pkg_status_t *out) {
     out->busy = g_busy;
     out->percent = g_percent;
     out->extracting = g_extracting;
+    out->paused = g_paused;
     snprintf(out->title, sizeof(out->title), "%s", g_title);
     out->message_kind = g_msg_kind;
     snprintf(out->message, sizeof(out->message), "%s", g_msg);
@@ -482,6 +622,7 @@ void package_get_status(pkg_status_t *out) {
 
 void package_manager_init(void) {
     if (g_ready) return;
+    g_shutdown = 0;
     g_lock = SDL_CreateMutex();
     detect_host();
     size_t size = 0;
@@ -492,10 +633,12 @@ void package_manager_init(void) {
     }
     g_ready = 1;
     package_refresh_states();
+    restore_queue();
 }
 
 void package_manager_shutdown(void) {
     if (!g_ready) return;
+    g_shutdown = 1;
     g_cancel = 1;
     if (g_thread) { SDL_WaitThread(g_thread, NULL); g_thread = NULL; }
     SDL_DestroyMutex(g_lock);

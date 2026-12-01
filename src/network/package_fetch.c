@@ -94,18 +94,28 @@ int rebax_package_download(const char *base_url, const char *file_name, const ch
     }
 
     snprintf(url, sizeof(url), "%s/%s", base_url, file_name);
-    if (!rebax_https_download(url, dest_path, hooks ? hooks->on_download : NULL, hooks ? hooks->user : NULL, hooks ? hooks->cancel : NULL, error, error_cap)) {
-        remove(dest_path);
-        return 0;
-    }
-
-    if (have_entry) {
+    int resumed = 0;
+    for (int attempt = 0; attempt < 2; attempt++) {
+        FILE *probe = fopen(dest_path, "rb");
+        resumed = 0;
+        if (probe) {
+            if (fseek(probe, 0, SEEK_END) == 0 && ftell(probe) > 0) resumed = 1;
+            fclose(probe);
+        }
+        if (!rebax_https_download_ex(url, dest_path, hooks ? hooks->on_download : NULL, hooks ? hooks->user : NULL, hooks ? hooks->cancel : NULL, error, error_cap, 1)) return 0;
+        if (!have_entry) break;
         char got_sha[65];
         unsigned long long got_size = 0;
-        if (rebax_file_sha256(dest_path, got_sha, &got_size)) {
-            if (got_size != want_size) warn(hooks, "the downloaded size differs from the package list");
-            if (strcmp(got_sha, want_sha) != 0) warn(hooks, "the sha256 of the downloaded file differs from the package list");
+        if (!rebax_file_sha256(dest_path, got_sha, &got_size)) break;
+        int same = got_size == want_size && strcmp(got_sha, want_sha) == 0;
+        if (same) break;
+        if (resumed && attempt == 0) {
+            remove(dest_path);
+            continue;
         }
+        if (got_size != want_size) warn(hooks, "the downloaded size differs from the package list");
+        if (strcmp(got_sha, want_sha) != 0) warn(hooks, "the sha256 of the downloaded file differs from the package list");
+        break;
     }
     return 1;
 }
@@ -117,7 +127,7 @@ int rebax_package_fetch(const char *base_url, const char *file_name, const char 
         if (error && error_cap) snprintf(error, error_cap, "cannot create the folder %s", extract_dir);
         return 0;
     }
-    snprintf(archive, sizeof(archive), "%s/.download.tar.xz", work_dir);
+    snprintf(archive, sizeof(archive), "%s/%s.part", work_dir, file_name);
     if (!rebax_package_download(base_url, file_name, work_dir, archive, hooks, error, error_cap)) return 0;
     int ok = rebax_archive_extract_tar_xz(archive, extract_dir, hooks ? hooks->on_extract : NULL, hooks ? hooks->user : NULL, error, error_cap);
     remove(archive);
