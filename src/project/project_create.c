@@ -32,7 +32,9 @@ project_create_result_t project_create(const project_create_options_t *o) {
         return PROJECT_CREATE_ERROR_INVALID_INPUT;
 
     char root[1100], path[1200];
-    snprintf(root, sizeof(root), "%s/%s", o->base_path, o->name);
+    char folder[PROJECT_NAME_MAX + 8];
+    project_folder_from_name(o->name, folder, (int)sizeof(folder));
+    snprintf(root, sizeof(root), "%s/%s", o->base_path, folder);
 
     snprintf(path, sizeof(path), "%s/%s", root, PROJECT_FILE_NAME);
     if (rebax_fs_exists(path)) return PROJECT_CREATE_ERROR_EXISTS;

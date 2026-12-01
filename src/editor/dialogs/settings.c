@@ -68,7 +68,7 @@ static int project_is_modern(void) {
     return s != NULL && s->type == PROJECT_TYPE_MODERN;
 }
 #define BTN_GAP 10
-static text_field_t g_name, g_width, g_height;
+static text_field_t g_name, g_game, g_width, g_height;
 static window_texture_t *g_title, *g_general, *g_display, *g_video, *g_input, *g_audio, *g_platforms;
 static int g_tw, g_th, g_gw, g_gh, g_dw, g_dh, g_vw, g_vh, g_iw, g_ih, g_aw, g_ah, g_pw, g_ph;
 static const char *g_sections[5];
@@ -102,12 +102,15 @@ static void refresh_fields(void) {
     if (s == NULL) return;
     snprintf(g_name.text, sizeof(g_name.text), "%s", s->name);
     g_name.cursor_pos = (int)strlen(g_name.text);
+    snprintf(g_game.text, sizeof(g_game.text), "%s", s->game_name[0] ? s->game_name : s->name);
+    g_game.cursor_pos = (int)strlen(g_game.text);
+    g_game.scroll_offset = 0;
     set_field(&g_width, s->display_width); set_field(&g_height, s->display_height);
 }
 static void ensure_ready(void) {
     if (g_ready) return;
     g_ready = 1;
-    text_field_init(&g_name); text_field_init(&g_width); text_field_init(&g_height);
+    text_field_init(&g_name); text_field_init(&g_game); text_field_init(&g_width); text_field_init(&g_height);
     g_title = make("Project Settings", 20, &g_tw, &g_th);
     g_general = make("General", 15, &g_gw, &g_gh); g_display = make("Display", 15, &g_dw, &g_dh); g_video = make("Video", 15, &g_vw, &g_vh);
     g_input = make("Input", 15, &g_iw, &g_ih); g_audio = make("Audio", 15, &g_aw, &g_ah);
@@ -117,14 +120,15 @@ static void ensure_ready(void) {
 void project_settings_dialog_open(void) { ui_dialog_drag_reset(&g_drag); ensure_ready(); refresh_sections(); refresh_fields(); g_section = 0; g_open = current_project_is_open(); if (g_open) ui_windows_show(&g_win); }
 int project_settings_dialog_is_open(void) { return g_open; }
 static void close_dialog(void) {
-    g_open = 0; g_name.focused = g_width.focused = g_height.focused = 0; window_stop_text_input();
+    g_open = 0; g_name.focused = g_game.focused = g_width.focused = g_height.focused = 0; window_stop_text_input();
 }
 static void save_settings(void) {
     const project_settings_t *old = current_project_get_settings();
     const char *root = current_project_get_path();
     if (old == NULL || root == NULL) return;
     project_settings_t s = *old;
-    snprintf(s.name, sizeof(s.name), "%s", g_name.text[0] ? g_name.text : old->name);
+    snprintf(s.name, sizeof(s.name), "%s", (g_name.text[0] && project_name_error(g_name.text) == NULL) ? g_name.text : old->name);
+    snprintf(s.game_name, sizeof(s.game_name), "%s", (g_game.text[0] && project_name_error(g_game.text) == NULL) ? g_game.text : old->game_name);
     if (project_is_modern()) {
         s.display_width = field_value(&g_width, old->display_width);
         s.display_height = field_value(&g_height, old->display_height);
@@ -153,12 +157,15 @@ void project_settings_dialog_update(int window_w, int window_h) {
         if (ui_point_in_rect(mx, my, save_x, by, g_save_btn.b.width, g_save_btn.b.height)) { save_settings(); return; }
         if (ui_point_in_rect(mx, my, cancel_x, by, g_cancel_btn.b.width, g_cancel_btn.b.height)) { close_dialog(); return; }
     }
-    if (g_section == 0) text_field_update(&g_name, content_x, dy + 142, content_w, FIELD_H, content_w);
+    if (g_section == 0) {
+        text_field_update(&g_name, content_x, dy + 142, content_w, FIELD_H, content_w);
+        text_field_update(&g_game, content_x, dy + 218, content_w, FIELD_H, content_w);
+    }
     if (g_section == 1 && project_is_modern()) {
         text_field_update(&g_width, content_x, dy + 142, 150, FIELD_H, 150);
         text_field_update(&g_height, content_x + 178, dy + 142, 150, FIELD_H, 150);
     }
-    if (g_name.focused || g_width.focused || g_height.focused) window_start_text_input(); else window_stop_text_input();
+    if (g_name.focused || g_game.focused || g_width.focused || g_height.focused) window_start_text_input(); else window_stop_text_input();
 }
 static void draw_text(window_texture_t *t, int x, int y, int w, int h, unsigned char c) { if (t) window_draw_texture_tinted(t, x, y, w, h, c, c, c); }
 static void draw_label(const char *s, int x, int y) { int w, h; window_texture_t *t = make(s, 13, &w, &h); draw_text(t, x, y, w, h, 190); if (t) window_destroy_texture(t); }
@@ -177,7 +184,8 @@ void project_settings_dialog_draw(int window_w, int window_h) {
     }
     int x = dx + SIDEBAR_W + PAD + 16, w = PAGE_W - SIDEBAR_W - PAD * 2 - 16;
     if (g_section == 0) {
-        draw_label("Game name", x, dy + 112); text_field_draw(&g_name, x, dy + 142, w, FIELD_H, 16);
+        draw_label("Project name", x, dy + 112); text_field_draw(&g_name, x, dy + 142, w, FIELD_H, 16);
+        draw_label("Game name (shown on the game window and used for the exported file)", x, dy + 188); text_field_draw(&g_game, x, dy + 218, w, FIELD_H, 16);
     } else if (g_section == 1 && !project_is_modern()) {
         const project_settings_t *ps = current_project_get_settings();
         draw_label(ps != NULL && ps->type == PROJECT_TYPE_PS2 ? "PlayStation 2 projects use the console video mode." : "PlayStation 1 projects use the console video modes.", x, dy + 112);
@@ -195,4 +203,4 @@ void project_settings_dialog_draw(int window_w, int window_h) {
     btn_draw(&g_cancel_btn, cancel_x, by);
     btn_draw(&g_save_btn, cancel_x - BTN_GAP - g_save_btn.b.width, by);
 }
-void project_settings_dialog_shutdown(void) { btn_free(&g_save_btn); btn_free(&g_cancel_btn); text_field_free(&g_name); text_field_free(&g_width); text_field_free(&g_height); if (g_title) window_destroy_texture(g_title); if (g_general) window_destroy_texture(g_general); if (g_display) window_destroy_texture(g_display); if (g_video) window_destroy_texture(g_video); if (g_input) window_destroy_texture(g_input); if (g_audio) window_destroy_texture(g_audio); if (g_platforms) window_destroy_texture(g_platforms); memset(&g_name, 0, sizeof(g_name)); g_title = g_general = g_display = g_video = g_input = g_audio = g_platforms = NULL; g_open = g_ready = 0; }
+void project_settings_dialog_shutdown(void) { btn_free(&g_save_btn); btn_free(&g_cancel_btn); text_field_free(&g_name); text_field_free(&g_game); text_field_free(&g_width); text_field_free(&g_height); if (g_title) window_destroy_texture(g_title); if (g_general) window_destroy_texture(g_general); if (g_display) window_destroy_texture(g_display); if (g_video) window_destroy_texture(g_video); if (g_input) window_destroy_texture(g_input); if (g_audio) window_destroy_texture(g_audio); if (g_platforms) window_destroy_texture(g_platforms); memset(&g_name, 0, sizeof(g_name)); memset(&g_game, 0, sizeof(g_game)); g_title = g_general = g_display = g_video = g_input = g_audio = g_platforms = NULL; g_open = g_ready = 0; }

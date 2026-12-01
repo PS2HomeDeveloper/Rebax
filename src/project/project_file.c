@@ -46,6 +46,7 @@ void project_settings_defaults(project_settings_t *settings, const char *name, p
     memset(settings, 0, sizeof(*settings));
     settings->format = PROJECT_FORMAT_VERSION;
     snprintf(settings->name, sizeof(settings->name), "%s", name != NULL ? name : "");
+    snprintf(settings->game_name, sizeof(settings->game_name), "%s", name != NULL ? name : "");
     snprintf(settings->engine_version, sizeof(settings->engine_version), "%s", ENGINE_VERSION);
     settings->type = type;
     settings->dev_system = dev_system;
@@ -54,15 +55,40 @@ void project_settings_defaults(project_settings_t *settings, const char *name, p
     default_display(type, &settings->display_width, &settings->display_height);
 }
 
+static void safe_text(const char *in, char *out, int cap, int spaces_to_underscore) {
+    int n = 0;
+    for (const unsigned char *p = (const unsigned char *)in; *p != '\0' && n < cap - 1; p++) {
+        unsigned char c = *p;
+        if (c < 32 || c == 127 || strchr("/\\:*?\"<>|", c) != NULL) c = '_';
+        else if (spaces_to_underscore && c == ' ') c = '_';
+        out[n++] = (char)c;
+    }
+    out[n] = '\0';
+    while (n > 0 && (out[n - 1] == ' ' || out[n - 1] == '.')) out[--n] = '\0';
+    int lead = 0;
+    while (out[lead] == ' ' || out[lead] == '.') lead++;
+    if (lead > 0) memmove(out, out + lead, strlen(out + lead) + 1);
+    if (out[0] == '\0') snprintf(out, (size_t)cap, "%s", spaces_to_underscore ? "Game" : "Project");
+}
+
+void project_folder_from_name(const char *name, char *out, int cap) {
+    safe_text(name != NULL ? name : "", out, cap, 0);
+}
+
+void project_output_name(const project_settings_t *settings, char *out, int cap) {
+    const char *source = settings != NULL && settings->game_name[0] != '\0' ? settings->game_name : (settings != NULL ? settings->name : "");
+    safe_text(source, out, cap, 1);
+}
+
 const char *project_name_error(const char *name) {
     if (name == NULL || name[0] == '\0') return "Enter a project name.";
     size_t len = strlen(name);
     if (len > PROJECT_NAME_MAX) return "The project name is too long.";
-    if (name[0] == ' ' || name[len - 1] == ' ' || name[len - 1] == '.' || name[0] == '.')
-        return "The name cannot start or end with a space or a dot.";
+    if (name[0] == ' ' || name[len - 1] == ' ')
+        return "The name cannot start or end with a space.";
     for (size_t i = 0; i < len; i++) {
         unsigned char c = (unsigned char)name[i];
-        if (c < 32 || strchr("/\\:*?\"<>|", c) != NULL) return "The name contains a character that is not allowed.";
+        if (c < 32 || c == 127) return "The name contains a character that is not allowed.";
     }
     return NULL;
 }
@@ -80,8 +106,8 @@ int project_file_save(const char *root, const project_settings_t *s) {
     snprintf(path, sizeof(path), "%s/%s", root, PROJECT_FILE_NAME);
     project_platforms_format(s->platforms, platforms, sizeof(platforms));
     int n = snprintf(text, sizeof(text),
-                     "project_format=%d\nname=%s\nengine_version=%s\nproject_type=%s\ndev_system=%s\nexport_method=%s\nplatforms=%s\ndisplay_width=%d\ndisplay_height=%d\n",
-                     s->format, s->name, s->engine_version, project_type_id(s->type), dev_system_id(s->dev_system),
+                     "project_format=%d\nname=%s\ngame_name=%s\nengine_version=%s\nproject_type=%s\ndev_system=%s\nexport_method=%s\nplatforms=%s\ndisplay_width=%d\ndisplay_height=%d\n",
+                     s->format, s->name, s->game_name[0] ? s->game_name : s->name, s->engine_version, project_type_id(s->type), dev_system_id(s->dev_system),
                      export_method_id(s->export_method), platforms, s->display_width, s->display_height);
     if (n < 0 || n >= (int)sizeof(text)) return 0;
     return rebax_fs_write_atomic(path, text, (size_t)n);
@@ -119,6 +145,7 @@ int project_file_load(const char *root, project_settings_t *s, char *error, int 
         const char *key = line, *value = eq + 1;
         if (strcmp(key, "project_format") == 0) s->format = atoi(value);
         else if (strcmp(key, "name") == 0) snprintf(s->name, sizeof(s->name), "%s", value);
+        else if (strcmp(key, "game_name") == 0) snprintf(s->game_name, sizeof(s->game_name), "%s", value);
         else if (strcmp(key, "engine_version") == 0) snprintf(s->engine_version, sizeof(s->engine_version), "%s", value);
         else if (strcmp(key, "project_type") == 0) { if (!project_type_parse(value, &s->type)) bad = 1; saw_type = 1; }
         else if (strcmp(key, "dev_system") == 0) { if (!dev_system_parse(value, &s->dev_system)) bad = 1; }
@@ -133,6 +160,7 @@ int project_file_load(const char *root, project_settings_t *s, char *error, int 
     if (s->format > PROJECT_FORMAT_VERSION) { set_error(error, error_cap, "This project was made by a newer version of Rebax Engine."); return 0; }
     if (s->format != PROJECT_FORMAT_VERSION || !saw_type) { set_error(error, error_cap, "This is not a valid Rebax project."); return 0; }
     if (project_name_error(s->name) != NULL) folder_name(root, s->name, sizeof(s->name));
+    if (s->game_name[0] == '\0' || project_name_error(s->game_name) != NULL) snprintf(s->game_name, sizeof(s->game_name), "%s", s->name);
     if (project_name_error(s->name) != NULL) snprintf(s->name, sizeof(s->name), "Project");
     int dw, dh;
     default_display(s->type, &dw, &dh);

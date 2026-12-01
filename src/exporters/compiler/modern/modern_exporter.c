@@ -346,6 +346,17 @@ static int write_scene_data(const char *project_root) {
     return 1;
 }
 
+static void write_project_config(FILE *config, int width, int height, const char *title) {
+    char escaped[160];
+    size_t n = 0;
+    for (const char *p = title; *p != '\0' && n + 2 < sizeof(escaped); p++) {
+        if (*p == '"' || *p == '\\') escaped[n++] = '\\';
+        if ((unsigned char)*p >= 32) escaped[n++] = *p;
+    }
+    escaped[n] = '\0';
+    fprintf(config, "#ifndef REBAX_PROJECT_CONFIG_H\n#define REBAX_PROJECT_CONFIG_H\n#define REBAX_PROJECT_WIDTH %d\n#define REBAX_PROJECT_HEIGHT %d\n#define REBAX_PROJECT_TITLE \"%s\"\n#endif\n", width, height, escaped);
+}
+
 static void prepare_export(void) {
     const project_settings_t *settings = current_project_get_settings();
     const modern_target_t *target = find_target(g_modern_target, &g_modern_target_index);
@@ -420,8 +431,7 @@ static void prepare_export(void) {
             g_modern_status = MODERN_EXPORT_FAILED;
             return;
         }
-        fprintf(config, "#ifndef REBAX_PROJECT_CONFIG_H\n#define REBAX_PROJECT_CONFIG_H\n#define REBAX_PROJECT_WIDTH %d\n#define REBAX_PROJECT_HEIGHT %d\n#endif\n",
-                project->display_width, project->display_height);
+        write_project_config(config, project->display_width, project->display_height, project->game_name[0] ? project->game_name : project->name);
         fclose(config);
     }
     if (!configure_flags(target, g_modern_arch_index)) return;
@@ -743,7 +753,10 @@ int modern_diagnostics_prepare(const char *work_dir, const char *relative_source
         snprintf(dst, sizeof(dst), "%s/rebax_project_config.h", g_modern_source_dir);
         config = fopen(dst, "w");
         if (config == NULL) { snprintf(message, message_cap, "workspace"); return 0; }
-        fprintf(config, "#ifndef REBAX_PROJECT_CONFIG_H\n#define REBAX_PROJECT_CONFIG_H\n#define REBAX_PROJECT_WIDTH %d\n#define REBAX_PROJECT_HEIGHT %d\n#endif\n", width, height);
+        {
+            const project_settings_t *ps = current_project_get_settings();
+            write_project_config(config, width, height, ps != NULL ? (ps->game_name[0] ? ps->game_name : ps->name) : "Rebax Game");
+        }
         fclose(config);
         static const char *const headers[] = { "rebax.h", "rebax.hpp", "node_interface.h" };
         for (size_t i = 0; i < sizeof(headers) / sizeof(headers[0]); i++) {

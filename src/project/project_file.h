@@ -28,6 +28,7 @@
 typedef struct {
     int format;
     char name[PROJECT_NAME_MAX + 1];
+    char game_name[PROJECT_NAME_MAX + 1];
     char engine_version[24];
     project_type_t type;
     dev_system_t dev_system;
@@ -40,6 +41,10 @@ typedef struct {
 void project_settings_defaults(project_settings_t *settings, const char *name, project_type_t type, dev_system_t dev_system);
 
 const char *project_name_error(const char *name);
+
+void project_folder_from_name(const char *name, char *out, int cap);
+
+void project_output_name(const project_settings_t *settings, char *out, int cap);
 
 int project_file_save(const char *root, const project_settings_t *settings);
 

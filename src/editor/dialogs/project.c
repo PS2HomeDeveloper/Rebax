@@ -212,8 +212,13 @@ static void update_path_validation(void) {
         g_path_valid = 0;
         g_path_message = "Cannot create project here (no permission)";
     } else {
+        static char ready_text[200];
+        char folder[PROJECT_NAME_MAX + 8];
+        project_folder_from_name(g_name_field.text, folder, (int)sizeof(folder));
+        if (g_name_field.text[0] != '\0') snprintf(ready_text, sizeof(ready_text), "Ready - the project folder will be: %s", folder);
+        else snprintf(ready_text, sizeof(ready_text), "Ready - missing folders will be created automatically");
         g_path_valid = 1;
-        g_path_message = "Ready - missing folders will be created automatically";
+        g_path_message = ready_text;
     }
 }
 
@@ -327,8 +332,9 @@ void project_dialog_update(int window_w, int window_h) {
         if (mx >= create_x && mx < create_x + g_create_btn.width
             && my >= buttons_y && my < buttons_y + g_create_btn.height) {
             if (g_name_field.text[0] != '\0' && g_path_valid) {
-                char full_path[1100];
-                snprintf(full_path, sizeof(full_path), "%s/%s", g_path_field.text, g_name_field.text);
+                char full_path[1200], folder[PROJECT_NAME_MAX + 8];
+                project_folder_from_name(g_name_field.text, folder, (int)sizeof(folder));
+                snprintf(full_path, sizeof(full_path), "%s/%s", g_path_field.text, folder);
                 const char *previous_project = current_project_get_path();
                 int switching_project = previous_project != NULL && strcmp(previous_project, full_path) != 0;
                 if (switching_project) {

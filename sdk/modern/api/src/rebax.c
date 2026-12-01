@@ -19,8 +19,12 @@ float rebax_delta_time(void) { return engine_context_delta_time(); }
 int rebax_key_down(int key) { return key >= 0 && key < SDL_NUM_SCANCODES && engine_input_key_down((SDL_Scancode)key); }
 int rebax_key_pressed(int key) { return key >= 0 && key < SDL_NUM_SCANCODES && engine_input_key_pressed((SDL_Scancode)key); }
 
+#ifndef REBAX_PROJECT_TITLE
+#define REBAX_PROJECT_TITLE "Rebax Game"
+#endif
+
 int rebax_init(void) {
-    engine_context_config_t config = { "Rebax Game", REBAX_PROJECT_WIDTH, REBAX_PROJECT_HEIGHT,
+    engine_context_config_t config = { REBAX_PROJECT_TITLE, REBAX_PROJECT_WIDTH, REBAX_PROJECT_HEIGHT,
         SDL_WINDOW_RESIZABLE, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC };
     SDL_SetMainReady();
     SDL_SetHint(SDL_HINT_ORIENTATIONS, REBAX_PROJECT_WIDTH >= REBAX_PROJECT_HEIGHT ? "LandscapeLeft LandscapeRight" : "Portrait PortraitUpsideDown");
