@@ -18,6 +18,7 @@
 
 void output_log_push(const char *line);
 void output_log_clear(void);
+void output_log_error(const char *line);
 int output_log_count(void);
 const char *output_log_get(int index);
 int output_log_serial(void);

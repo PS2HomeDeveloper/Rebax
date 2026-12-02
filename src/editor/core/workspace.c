@@ -476,8 +476,7 @@ static void build_scene_tabs(void) {
 static void on_scene_close_save_picked(const char *picked_path, void *user_data) {
     int tab_index = *(int *)user_data;
     if (picked_path != NULL) {
-        current_scene_save_as(picked_path);
-        scene_tabs_close(tab_index);
+        if (current_scene_save_as(picked_path)) scene_tabs_close(tab_index);
     }
     free(user_data);
 }

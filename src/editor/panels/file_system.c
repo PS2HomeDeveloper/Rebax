@@ -13,6 +13,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+#include "project/project_rules.h"
+#include "editor/core/output_log.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -265,6 +267,10 @@ static void on_rename(const char *text, void *unused) {
     split_path(g_target_path, dir, sizeof(dir), &name);
     snprintf(target, sizeof(target), "%s/%s", dir, text);
     if (rebax_fs_exists(target)) return;
+    if (has_rscene_extension(text) && project_scene_name_taken(text, g_target_path)) {
+        output_log_error("Scene name already used in this project.");
+        return;
+    }
     rebax_fs_move(g_target_path, target);
     g_needs_rebuild = 1;
 }
@@ -353,6 +359,12 @@ static void on_menu_choice(int id, void *user_data) {
         case MENU_RENAME: prompt_input_open("Rename", name, "Rename", on_rename, NULL); break;
         case MENU_DUPLICATE:
             unique_copy_path(g_target_path, target, sizeof(target));
+            if (!g_target_is_dir && has_rscene_extension(name)) {
+                char dir[600];
+                const char *base;
+                split_path(g_target_path, dir, sizeof(dir), &base);
+                project_scene_unique_path(dir, base, target, sizeof(target));
+            }
             if (g_target_is_dir) rebax_fs_copy_tree(g_target_path, target);
             else rebax_fs_copy_file(g_target_path, target);
             g_needs_rebuild = 1;
@@ -446,6 +458,7 @@ static void copy_into(const char *src, const char *dest_dir) {
     rebax_fs_basename(src, name, (int)sizeof(name));
     if (name[0] == '\0' || stat(src, &st) != 0) return;
     unique_child(dest_dir, name, target, sizeof(target));
+    if (!S_ISDIR(st.st_mode) && has_rscene_extension(name)) project_scene_unique_path(dest_dir, name, target, sizeof(target));
     if (S_ISDIR(st.st_mode)) rebax_fs_copy_tree(src, target);
     else rebax_fs_copy_file(src, target);
 }

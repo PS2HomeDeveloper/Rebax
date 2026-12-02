@@ -34,6 +34,11 @@ void output_log_push(const char *line) {
     g_serial++;
 }
 
+void output_log_error(const char *line) {
+    output_log_push(line);
+    g_activate = 1;
+}
+
 void output_log_clear(void) {
     g_head = 0;
     g_count = 0;

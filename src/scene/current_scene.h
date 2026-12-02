@@ -24,6 +24,8 @@ int current_scene_is_dirty(void);
 
 void current_scene_mark_dirty(void);
 
+void current_scene_set_dirty(int dirty);
+
 const char *current_scene_get_display_name(void);
 
 int current_scene_save_as(const char *path);

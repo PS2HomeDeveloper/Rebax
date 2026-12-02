@@ -13,6 +13,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+#include "project/project_rules.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -175,10 +176,10 @@ static void unique_scene_path(const char *display_name, char *out, size_t size) 
     clean[n] = '\0';
     if (clean[0] == '\0') snprintf(clean, sizeof(clean), "scene");
     const char *root = current_project_get_path();
-    snprintf(out, size, "%s/scenes/%s.rscene", root != NULL ? root : ".", clean);
-    for (int i = 2; rebax_fs_exists(out) && i < 1000; i++) {
-        snprintf(out, size, "%s/scenes/%s_%d.rscene", root != NULL ? root : ".", clean, i);
-    }
+    char dir[1100], file[160];
+    snprintf(dir, sizeof(dir), "%s/scenes", root != NULL ? root : ".");
+    snprintf(file, sizeof(file), "%s.rscene", clean);
+    project_scene_unique_path(dir, file, out, size);
 }
 
 static int save_tabs(int create_files) {

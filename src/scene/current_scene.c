@@ -13,6 +13,9 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+#include "scene/scene_history.h"
+#include "project/project_rules.h"
+#include "editor/core/output_log.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,6 +39,7 @@ void current_scene_new(void) {
     g_dirty = 0;
     strncpy(g_display_name_buf, "empty", sizeof(g_display_name_buf) - 1);
     g_display_name_buf[sizeof(g_display_name_buf) - 1] = '\0';
+    scene_history_reset();
 }
 
 const char *current_scene_get_path(void) {
@@ -48,6 +52,11 @@ int current_scene_is_dirty(void) {
 
 void current_scene_mark_dirty(void) {
     g_dirty = 1;
+    scene_history_record();
+}
+
+void current_scene_set_dirty(int dirty) {
+    g_dirty = dirty != 0;
 }
 
 static void extract_basename_no_ext(const char *path, char *out, size_t out_size) {
@@ -84,6 +93,13 @@ const char *current_scene_get_display_name(void) {
 int current_scene_save_as(const char *path) {
     static char buffer[SCENE_BUFFER_MAX];
 
+    if (project_scene_name_taken(path, path)) {
+        char line[300];
+        snprintf(line, sizeof(line), "Scene name already used in this project: %s", path);
+        output_log_error(line);
+        return 0;
+    }
+
     int written = scene_data_serialize(buffer, sizeof(buffer));
     if (written < 0) return 0;
 
@@ -92,6 +108,7 @@ int current_scene_save_as(const char *path) {
     strncpy(g_path, path, sizeof(g_path) - 1);
     g_path[sizeof(g_path) - 1] = '\0';
     g_dirty = 0;
+    scene_history_mark_saved();
     editor_state_note_scene(g_path);
     return 1;
 }
@@ -126,6 +143,7 @@ int current_scene_load(const char *path) {
     strncpy(g_path, path, sizeof(g_path) - 1);
     g_path[sizeof(g_path) - 1] = '\0';
     g_dirty = 0;
+    scene_history_reset();
     editor_state_note_scene(g_path);
     return 1;
 }
@@ -138,5 +156,6 @@ void current_scene_restore_state(const char *path, int dirty) {
         g_path[0] = '\0';
     }
     g_dirty = dirty;
+    scene_history_reset();
     if (g_path[0] != '\0') editor_state_note_scene(g_path);
 }

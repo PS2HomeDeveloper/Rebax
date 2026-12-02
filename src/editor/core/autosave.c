@@ -20,7 +20,9 @@
 #include "editor/panels/code_editor.h"
 #include "editor/panels/scene_tabs.h"
 #include "platform/common/window.h"
+#include "editor/ui/windows.h"
 #include "project/current_project.h"
+#include "scene/scene_history.h"
 
 static unsigned int g_last_tick = 0;
 
@@ -34,6 +36,10 @@ static void report(int scenes, int script, const char *prefix) {
 void autosave_update(void) {
     if (!current_project_is_open()) return;
     int focus = code_editor_has_focus();
+    if (!focus && !ui_windows_any_open()) {
+        if (window_key_just_pressed_undo()) scene_history_undo();
+        else if (window_key_just_pressed_redo()) scene_history_redo();
+    }
     if (window_key_just_pressed_save_all()) {
         int scenes = scene_tabs_save_all();
         int script = code_editor_save_current(1);
