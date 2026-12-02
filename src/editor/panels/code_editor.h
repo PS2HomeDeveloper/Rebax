@@ -22,6 +22,7 @@ void code_editor_set_active(int active);
 int code_editor_open_path(const char *path);
 void code_editor_goto(int line, int column);
 const char *code_editor_current_title(void);
+int code_editor_is_dirty(void);
 const char *code_editor_current_path(void);
 int code_editor_has_focus(void);
 int code_editor_save_current(int allow_dialog);

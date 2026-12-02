@@ -18,6 +18,8 @@
 
 int window_init(const char *title, int width, int height);
 int window_should_close(void);
+int window_close_requested(void);
+void window_confirm_close(void);
 void window_poll_events(void);
 void window_clear(unsigned char r, unsigned char g, unsigned char b);
 void window_fill_rect(int x, int y, int w, int h,

@@ -27,6 +27,7 @@ static SDL_Window   *g_window   = NULL;
 static SDL_Renderer *g_renderer = NULL;
 static SDL_GameController *g_controller = NULL;
 static int g_should_close = 0;
+static int g_close_requested = 0;
 static int g_width  = 0;
 static int g_height = 0;
 static int g_inset_left = 0;
@@ -243,6 +244,16 @@ int window_init(const char *title, int width, int height) {
     return 1;
 }
 
+int window_close_requested(void) {
+    int v = g_close_requested;
+    g_close_requested = 0;
+    return v;
+}
+
+void window_confirm_close(void) {
+    g_should_close = 1;
+}
+
 int window_should_close(void) {
     return g_should_close;
 }
@@ -374,7 +385,7 @@ void window_poll_events(void) {
             if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) g_hold_until = 0;
         }
         if (event.type == SDL_QUIT) {
-            g_should_close = 1;
+            g_close_requested = 1;
         } else if (event.type == SDL_WINDOWEVENT
                    && (event.window.event == SDL_WINDOWEVENT_RESIZED
                        || event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)) {

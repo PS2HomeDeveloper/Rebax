@@ -41,6 +41,7 @@
 #include "exporters/compiler/ps2/ps2_exporter.h"
 #include "exporters/common/native_discovery.h"
 #include "editor/core/diagnostics.h"
+#include "editor/core/exit_guard.h"
 
 static int headless_command(int argc, char **argv) {
     if (argc < 2 || (strcmp(argv[1], "export") != 0 && strcmp(argv[1], "check") != 0)) return -1;
@@ -129,6 +130,7 @@ int main(int argc, char **argv) {
     int packages_started = 0;
     while (!window_should_close()) {
         window_poll_events();
+        exit_guard_update();
 
         if (rebax_setup_needed && !rebax_paths_setup_done()) {
             loading_screen_update();

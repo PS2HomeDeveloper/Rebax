@@ -1141,6 +1141,8 @@ void code_editor_draw(int x, int y, int w, int h) {
     if (st) { window_draw_texture(st, x + 8, bottom + (CODE_EDITOR_STATUS_HEIGHT - sh) / 2, sw, sh); window_destroy_texture(st); }
 }
 
+int code_editor_is_dirty(void) { return g_dirty; }
+
 const char *code_editor_current_path(void) { return g_path; }
 
 int code_editor_has_focus(void) { return g_has_focus; }
