@@ -13,13 +13,13 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-#ifndef IMAGE_VIEWER_H
-#define IMAGE_VIEWER_H
+#ifndef IMAGE_EDITOR_H
+#define IMAGE_EDITOR_H
 
-int image_viewer_open(const char *path);
-int image_viewer_is_open(void);
-void image_viewer_update(int window_w, int window_h);
-void image_viewer_draw(int window_w, int window_h);
-void image_viewer_shutdown(void);
+int image_editor_open(const char *path);
+int image_editor_is_open(void);
+void image_editor_update(int window_w, int window_h);
+void image_editor_draw(int window_w, int window_h);
+void image_editor_shutdown(void);
 
 #endif

@@ -51,7 +51,7 @@
 #include "editor/ui/base.h"
 #include "editor/dialogs/prompt.h"
 #include "editor/panels/file_manager.h"
-#include "editor/dialogs/image_viewer.h"
+#include "editor/dialogs/image_editor.h"
 #include "filesystem/rebax_fs.h"
 #include "filesystem/rebax_fs_tree.h"
 
@@ -192,7 +192,7 @@ static void open_file_resource(const fs_row_t *row) {
         editor_workspace_activate_script();
         code_editor_open_path(row->path);
     } else if (image_extension_supported(row->display_name)) {
-        image_viewer_open(row->path);
+        image_editor_open(row->path);
     }
 }
 

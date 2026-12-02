@@ -35,7 +35,7 @@
 #include "editor/dialogs/close_scene.h"
 #include "editor/dialogs/context_menu.h"
 #include "editor/dialogs/prompt.h"
-#include "editor/dialogs/image_viewer.h"
+#include "editor/dialogs/image_editor.h"
 #include "editor/panels/file_manager.h"
 #include "editor/dialogs/add_node.h"
 #include "editor/panels/file_system.h"
@@ -744,7 +744,7 @@ void editor_workspace_shutdown(void) {
     close_scene_dialog_shutdown();
     context_menu_shutdown();
     prompt_shutdown();
-    image_viewer_shutdown();
+    image_editor_shutdown();
     export_dialog_shutdown();
     project_settings_dialog_shutdown();
     code_editor_shutdown();
