@@ -17,6 +17,8 @@
 #include <string.h>
 #include <ctype.h>
 
+#include <stdio.h>
+#include "formats/image_formats.h"
 #include "editor/ui/file_icons.h"
 #include "editor/ui/icon_atlas.h"
 
@@ -30,11 +32,9 @@ static int ext_equals(const char *a, const char *b) {
 }
 
 int file_icons_is_raster_image_ext(const char *ext) {
-    static const char *exts[] = { "png", "jpg", "jpeg", "bmp", "tga", "tif", "tiff", "raw", "tm2", "tim2", "tim" };
-    for (size_t i = 0; i < sizeof(exts) / sizeof(exts[0]); i++) {
-        if (ext_equals(ext, exts[i])) return 1;
-    }
-    return 0;
+    char name[40];
+    snprintf(name, sizeof(name), "x.%s", ext != NULL ? ext : "");
+    return image_formats_is_image(name);
 }
 
 int file_icons_for_name(const char *file_name) {

@@ -316,7 +316,7 @@ endif
 MBEDTLS_SRCS := $(sort $(wildcard third_party/mbedtls/library/*.c))
 RTOOL_THIRD_PARTY := third_party/xz_embedded.c $(MBEDTLS_SRCS) $(wildcard src/network/*.c) src/filesystem/rebax_archive.c src/filesystem/rebax_fs.c src/filesystem/rebax_fs_tree.c src/filesystem/path_utils.c $(wildcard src/libraries/apk/*.c) $(wildcard src/libraries/bytes/*.c) $(wildcard src/libraries/zip/*.c)
 RTOOL_HEADERS := $(wildcard src/network/*.h) $(wildcard src/filesystem/*.h) $(wildcard src/libraries/apk/*.h) $(wildcard src/libraries/bytes/*.h) $(wildcard src/libraries/zip/*.h)
-RTOOL_INCLUDES := -Ithird_party -Ithird_party/mbedtls/include -Isrc
+RTOOL_INCLUDES := -Isdk/modern/api/src -Ithird_party -Ithird_party/mbedtls/include -Isrc
 RTOOL_LIBS := -lm
 ifeq ($(HOST_PLATFORM),windows)
   RTOOL_LIBS += -lws2_32 -lbcrypt
@@ -422,8 +422,10 @@ SRC_OBJS := $(patsubst $(SRC_DIR)/%.c,$(OBJ_DIR)/%.o,$(SRCS))
 THIRD_PARTY_SRCS := third_party/xz_embedded.c $(MBEDTLS_SRCS)
 CACHE_OBJ := $(CACHE_DIR)/obj/$(TARGET_PLATFORM)_$(TARGET_ARCH)
 THIRD_PARTY_OBJS := $(patsubst third_party/%.c,$(CACHE_OBJ)/third_party/%.o,$(THIRD_PARTY_SRCS))
-OBJS := $(SRC_OBJS) $(THIRD_PARTY_OBJS)
-DEPS := $(SRC_OBJS:.o=.d) $(THIRD_PARTY_OBJS:.o=.d)
+SDK_IMAGE_SRCS := $(sort $(wildcard sdk/modern/api/src/image_*.c))
+SDK_IMAGE_OBJS := $(patsubst sdk/modern/api/src/%.c,$(OBJ_DIR)/sdk_image/%.o,$(SDK_IMAGE_SRCS))
+OBJS := $(SRC_OBJS) $(SDK_IMAGE_OBJS) $(THIRD_PARTY_OBJS)
+DEPS := $(SRC_OBJS:.o=.d) $(SDK_IMAGE_OBJS:.o=.d) $(THIRD_PARTY_OBJS:.o=.d)
 
 .PHONY: all clean clean-tool clean-cache clean-all objects libs engine-objs third-party-objs run generate bundle-runtime-libs bundle-resources bundle-packages gen-icons gen-node-registry gen-node-editor-registry gen-node-sim-registry \
   build-selected apk-selected apk-package ios-package \
@@ -439,7 +441,7 @@ ifneq ($(filter libs,$(MAKECMDGOALS)),)
   SUB_GOAL := third-party-objs
 endif
 
-engine-objs: $(SRC_OBJS)
+engine-objs: $(SRC_OBJS) $(SDK_IMAGE_OBJS)
 third-party-objs: $(THIRD_PARTY_OBJS)
 
 ifeq ($(OS),Windows_NT)
@@ -533,6 +535,9 @@ $(NODE_SIM_REGISTRY_GENERATED): $(NODE_SIM_SOURCE_FILES) | $(RTOOL) $(BUILD_DIR)
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c $(ICON_NAMES_HEADER) $(NODE_TYPES_HEADER) $(NODE_REGISTRY_GENERATED) $(NODE_EDITOR_REGISTRY_GENERATED) $(NODE_SIM_REGISTRY_GENERATED) | $(RTOOL)
 	@$(RTOOL) mkdir $(dir $@)
 	$(TARGET_CC) $(TARGET_CFLAGS) $(CFLAGS) -c $< -o $@
+$(OBJ_DIR)/sdk_image/%.o: sdk/modern/api/src/%.c | $(RTOOL)
+	@$(RTOOL) mkdir $(dir $@)
+	$(TARGET_CC) $(TARGET_CFLAGS) $(CFLAGS) -DREBAX_IMAGE_ALL=1 -c $< -o $@
 $(CACHE_OBJ)/third_party/%.o: third_party/%.c | $(RTOOL)
 	@$(RTOOL) mkdir $(dir $@)
 	$(TARGET_CC) $(TARGET_CFLAGS) $(CFLAGS) -c $< -o $@

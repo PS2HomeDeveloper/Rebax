@@ -13,6 +13,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+#include "formats/image_formats.h"
 #include "project/project_rules.h"
 #include "editor/core/output_log.h"
 #include <stdio.h>
@@ -128,16 +129,7 @@ static int script_extension_supported(const char *name) {
 }
 
 static int image_extension_supported(const char *name) {
-    static const char *extensions[] = { "png", "jpg", "jpeg", "bmp", "tga", "gif" };
-    const char *dot = strrchr(name ? name : "", '.');
-    if (dot == NULL || dot[1] == '\0') return 0;
-    for (size_t i = 0; i < sizeof(extensions) / sizeof(extensions[0]); i++) {
-        size_t n = strlen(extensions[i]), j = 0;
-        if (strlen(dot + 1) != n) continue;
-        while (j < n && tolower((unsigned char)dot[j + 1]) == extensions[i][j]) j++;
-        if (j == n) return 1;
-    }
-    return 0;
+    return image_formats_is_image(name);
 }
 
 static int scene_type_dimension(const char *type) {

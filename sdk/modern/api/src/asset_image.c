@@ -17,16 +17,7 @@
 #include <SDL2/SDL.h>
 #include "asset_image.h"
 
-#define STBI_NO_THREAD_LOCALS
-#define STB_IMAGE_IMPLEMENTATION
-#define STBI_ONLY_PNG
-#define STBI_ONLY_JPEG
-#define STBI_ONLY_BMP
-#define STBI_ONLY_TGA
-#define STBI_NO_STDIO
-#define STBI_NO_LINEAR
-#define STBI_NO_HDR
-#include "stb_image.h"
+#include "image_decode.h"
 
 static unsigned char *read_file(const char *path, size_t *out_size) {
     SDL_RWops *file = SDL_RWFromFile(path, "rb");
@@ -70,12 +61,11 @@ unsigned char *asset_image_load(const char *project_path, int *out_width, int *o
     }
     if (data == NULL) data = read_file(relative, &size);
     if (data == NULL) return NULL;
-    int channels = 0;
-    unsigned char *pixels = stbi_load_from_memory(data, (int)size, out_width, out_height, &channels, 4);
+    unsigned char *pixels = rebax_image_decode(data, (int)size, out_width, out_height);
     free(data);
     return pixels;
 }
 
 void asset_image_free(unsigned char *pixels) {
-    if (pixels != NULL) stbi_image_free(pixels);
+    if (pixels != NULL) rebax_image_free(pixels);
 }

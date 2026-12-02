@@ -20,6 +20,8 @@
 #include <ctype.h>
 #include <sys/stat.h>
 #include <dirent.h>
+#include "project/current_project.h"
+#include "formats/image_formats.h"
 #include "exporters/common/export_internal.h"
 #include "filesystem/rebax_fs.h"
 #include "exporters/common/node_source.h"
@@ -225,12 +227,38 @@ int export_nodes_copy_matched(const char *dest_src_dir) {
         static const char *MODERN_RUNTIME_FILES[] = {
             "engine_input.h", "engine_input.c", "engine_context.h",
             "engine_context.c", "embedded_images.h",
-            "asset_image.h", "asset_image.c", "stb_image.h"
+            "asset_image.h", "asset_image.c", "image_decode.h", "image_decode.c", "stb_image.h"
         };
         for (size_t i = 0; i < sizeof(MODERN_RUNTIME_FILES) / sizeof(MODERN_RUNTIME_FILES[0]); i++) {
             char dst[1600];
             snprintf(dst, sizeof(dst), "%s/%s", dest_src_dir, MODERN_RUNTIME_FILES[i]);
             if (!node_source_copy(MODERN_RUNTIME_FILES[i], dst)) return 0;
+        }
+        {
+            static const struct { unsigned bit; const char *macro; const char *file; } DECODERS[] = {
+                { IMAGE_DECODER_PNG, "PNG", "image_png.c" }, { IMAGE_DECODER_JPEG, "JPEG", "image_jpeg.c" },
+                { IMAGE_DECODER_BMP, "BMP", "image_bmp.c" }, { IMAGE_DECODER_TGA, "TGA", "image_tga.c" },
+                { IMAGE_DECODER_GIF, "GIF", "image_gif.c" }, { IMAGE_DECODER_PSD, "PSD", "image_psd.c" },
+                { IMAGE_DECODER_HDR, "HDR", "image_hdr.c" }
+            };
+            char assets[1600], config_path[1700];
+            const char *project = current_project_get_path();
+            snprintf(assets, sizeof(assets), "%s/assets", project != NULL ? project : ".");
+            unsigned used = image_formats_scan_decoders(assets);
+            snprintf(config_path, sizeof(config_path), "%s/image_formats_config.h", dest_src_dir);
+            FILE *config = fopen(config_path, "w");
+            if (config == NULL) return 0;
+            fputs("#ifndef REBAX_IMAGE_FORMATS_CONFIG_H\n#define REBAX_IMAGE_FORMATS_CONFIG_H\n", config);
+            for (size_t d = 0; d < sizeof(DECODERS) / sizeof(DECODERS[0]); d++)
+                fprintf(config, "#define REBAX_IMAGE_%s %d\n", DECODERS[d].macro, (used & DECODERS[d].bit) != 0);
+            fputs("#endif\n", config);
+            fclose(config);
+            for (size_t d = 0; d < sizeof(DECODERS) / sizeof(DECODERS[0]); d++) {
+                if ((used & DECODERS[d].bit) == 0) continue;
+                char dst[1600];
+                snprintf(dst, sizeof(dst), "%s/%s", dest_src_dir, DECODERS[d].file);
+                if (!node_source_copy(DECODERS[d].file, dst)) return 0;
+            }
         }
     }
 

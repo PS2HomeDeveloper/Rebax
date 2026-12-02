@@ -13,6 +13,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+#include "formats/image_formats.h"
+#include "project/current_project.h"
 #include "core/i18n.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,8 +40,6 @@
 #define FIELD_WIDTH     90
 #define FIELD_VPAD       3
 
-static const char *g_image_extensions[] = { "png", "jpg", "jpeg", "bmp", "tga", "tif", "tiff", "raw", "tm2", "tim2", "tim" };
-#define IMAGE_EXTENSION_COUNT 11
 
 typedef struct {
     window_texture_t *name_tex;
@@ -226,7 +226,7 @@ void properties_panel_update(int x, int y, int w, int h) {
                 ctx->node_index = g_selected_node_index;
                 ctx->property_index = i;
                 file_manager_open(FILE_MANAGER_ROOT_ASSETS, FILE_MANAGER_MODE_PICK_FILE,
-                                    g_image_extensions, IMAGE_EXTENSION_COUNT,
+                                    image_formats_extensions(current_project_get_settings()->type), image_formats_count(current_project_get_settings()->type),
                                     on_asset_picked, ctx);
             }
             continue;

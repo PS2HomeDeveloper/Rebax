@@ -44,7 +44,7 @@
 
 #define MODERN_MAX_SOURCES 192
 #define MODERN_MAX_ACTIVE 4
-#define MODERN_SDK_OBJECTS 3
+#define MODERN_SDK_OBJECTS 2
 
 typedef struct {
     char source[MODERN_PATH_CAP];
@@ -69,7 +69,7 @@ static const modern_target_t MODERN_TARGETS[] = {
     { "ios", "ios-arm64", "arm64-apple-ios13.0", "", PROJECT_PLATFORM_IOS, 2, IOS_ARCHES }
 };
 static const char *const SDK_LIBRARY_FILES[MODERN_SDK_OBJECTS] = {
-    "engine_context.c", "engine_input.c", "asset_image.c"
+    "engine_context.c", "engine_input.c"
 };
 
 static modern_compile_job_t g_jobs[MODERN_MAX_SOURCES];

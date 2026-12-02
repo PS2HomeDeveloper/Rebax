@@ -22,7 +22,7 @@
 #include "filesystem/path_utils.h"
 #include "formats/image_decoder.h"
 #include "formats/tim/tim_codec.h"
-#include "stb_image.h"
+#include "image_decode.h"
 
 #define PSM_32   0x00
 #define PSM_24   0x01
@@ -78,8 +78,19 @@ static void unswizzle_clut8(const unsigned char *in_rgba256, unsigned char *out_
 }
 
 static unsigned char *load_generic(const char *path, int *out_width, int *out_height) {
-    int w, h, channels_in_file;
-    unsigned char *pixels = stbi_load(path, &w, &h, &channels_in_file, 4);
+    int w = 0, h = 0;
+    FILE *file = fopen(path, "rb");
+    if (file == NULL) return NULL;
+    fseek(file, 0, SEEK_END);
+    long size = ftell(file);
+    fseek(file, 0, SEEK_SET);
+    if (size <= 0 || size > 0x7fffffff) { fclose(file); return NULL; }
+    unsigned char *bytes = (unsigned char *)malloc((size_t)size);
+    if (bytes == NULL) { fclose(file); return NULL; }
+    size_t got = fread(bytes, 1, (size_t)size, file);
+    fclose(file);
+    unsigned char *pixels = got == (size_t)size ? rebax_image_decode(bytes, (int)size, &w, &h) : NULL;
+    free(bytes);
     if (pixels == NULL) return NULL;
     *out_width = w;
     *out_height = h;
@@ -344,7 +355,7 @@ unsigned char *image_loader_editor_load(const char *path, int *out_width, int *o
                                          int raw_width, int raw_height, int raw_psm) {
     if (path_utils_has_suffix_ci(path, ".png") || path_utils_has_suffix_ci(path, ".jpg") || path_utils_has_suffix_ci(path, ".jpeg") ||
         path_utils_has_suffix_ci(path, ".bmp") || path_utils_has_suffix_ci(path, ".tga") ||
-        path_utils_has_suffix_ci(path, ".tif") || path_utils_has_suffix_ci(path, ".tiff")) {
+        path_utils_has_suffix_ci(path, ".gif") || path_utils_has_suffix_ci(path, ".psd") || path_utils_has_suffix_ci(path, ".hdr")) {
         return load_generic(path, out_width, out_height);
     } else if (path_utils_has_suffix_ci(path, ".raw")) {
         unsigned char *result = load_raw(path, raw_width, raw_height, raw_psm);
