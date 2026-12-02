@@ -23,6 +23,8 @@ typedef enum {
 
 void editor_workspace_set_camera_mode(editor_camera_mode_t mode);
 void editor_workspace_activate_script(void);
+void editor_workspace_layout_save(void);
+void editor_workspace_layout_restore(void);
 
 void editor_workspace_update(int window_w, int window_h);
 

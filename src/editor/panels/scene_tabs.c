@@ -181,13 +181,13 @@ static void unique_scene_path(const char *display_name, char *out, size_t size) 
     }
 }
 
-int scene_tabs_save_all(void) {
+static int save_tabs(int create_files) {
     int saved = 0;
     for (int i = 0; i < g_tab_count; i++) {
         if (i == g_active_index) {
             if (current_scene_get_path() != NULL) {
                 if (current_scene_is_dirty() && current_scene_save()) saved++;
-            } else if (scene_data_get_node_count() > 0) {
+            } else if (create_files && scene_data_get_node_count() > 0) {
                 char path[1600];
                 unique_scene_path(current_scene_get_display_name(), path, sizeof(path));
                 if (current_scene_save_as(path)) saved++;
@@ -197,6 +197,7 @@ int scene_tabs_save_all(void) {
         scene_tab_t *t = &g_tabs[i];
         if (t->buffer == NULL || t->buffer[0] == '\0') continue;
         if (t->path == NULL) {
+            if (!create_files) continue;
             if (strstr(t->buffer, "[node ") == NULL) continue;
             char path[1600];
             unique_scene_path(t->display_name, path, sizeof(path));
@@ -211,3 +212,7 @@ int scene_tabs_save_all(void) {
     }
     return saved;
 }
+
+int scene_tabs_save_all(void) { return save_tabs(1); }
+
+int scene_tabs_save_existing(void) { return save_tabs(0); }

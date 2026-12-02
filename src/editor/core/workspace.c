@@ -51,6 +51,11 @@
 #include "editor/panels/code_editor.h"
 #include "editor/panels/problems.h"
 #include "core/app_state.h"
+#include "editor/core/autosave.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include "filesystem/rebax_fs.h"
+#include "project/project_file.h"
 #include "project/current_project.h"
 #include "editor/core/project_session.h"
 
@@ -178,6 +183,96 @@ void editor_workspace_set_camera_mode(editor_camera_mode_t mode) {
 void editor_workspace_activate_script(void) {
     g_camera_tab = CAMERA_TAB_SCRIPT;
     code_editor_set_active(1);
+}
+
+static void layout_file(char *out, size_t cap) {
+    const char *root = current_project_get_path();
+    char meta[1100];
+    out[0] = '\0';
+    if (root == NULL || !project_path_meta(root, meta, sizeof(meta))) return;
+    snprintf(out, cap, "%s/layout.cfg", meta);
+}
+
+static unsigned layout_signature(void) {
+    unsigned v = (unsigned)g_left_width * 31u + (unsigned)g_right_width;
+    v = v * 31u + (unsigned)g_left_split_y;
+    v = v * 31u + (unsigned)g_right_split_y;
+    v = v * 31u + (unsigned)g_bottom_center_height;
+    v = v * 31u + (unsigned)g_camera_tab;
+    const char *script = code_editor_current_path();
+    for (; script != NULL && *script; script++) v = v * 131u + (unsigned char)*script;
+    return v;
+}
+
+static unsigned g_layout_saved_sig;
+static unsigned g_layout_changed_tick;
+static int g_layout_pending;
+
+void editor_workspace_layout_save(void) {
+    char path[1200], text[1800], meta[1100];
+    layout_file(path, sizeof(path));
+    const char *root = current_project_get_path();
+    if (path[0] == '\0' || root == NULL) return;
+    const char *script = code_editor_current_path();
+    size_t root_len = strlen(root);
+    if (script == NULL || strncmp(script, root, root_len) != 0 || script[root_len] != '/') script = NULL;
+    else script += root_len + 1;
+    int n = snprintf(text, sizeof(text), "format=1\nleft=%d\nright=%d\nleft_split=%d\nright_split=%d\nbottom=%d\ntab=%d\nscript=%s\n",
+                     g_left_width, g_right_width, g_left_split_y, g_right_split_y, g_bottom_center_height, (int)g_camera_tab, script != NULL ? script : "");
+    if (n < 0 || n >= (int)sizeof(text)) return;
+    project_path_meta(root, meta, sizeof(meta));
+    rebax_fs_mkdir_p(meta);
+    rebax_fs_write_atomic(path, text, (size_t)n);
+    g_layout_saved_sig = layout_signature();
+    g_layout_pending = 0;
+}
+
+void editor_workspace_layout_restore(void) {
+    char path[1200], text[1800];
+    layout_file(path, sizeof(path));
+    if (path[0] == '\0') return;
+    FILE *f = fopen(path, "rb");
+    if (f == NULL) { g_layout_saved_sig = layout_signature(); return; }
+    size_t got = fread(text, 1, sizeof(text) - 1, f);
+    fclose(f);
+    text[got] = '\0';
+    int tab = g_camera_tab;
+    char script[1024] = "";
+    char *save = NULL;
+    for (char *line = strtok_r(text, "\r\n", &save); line != NULL; line = strtok_r(NULL, "\r\n", &save)) {
+        char *eq = strchr(line, '=');
+        if (eq == NULL) continue;
+        *eq = '\0';
+        const char *v = eq + 1;
+        int n = atoi(v);
+        if (strcmp(line, "left") == 0 && n >= 0 && n < 4000) g_left_width = n;
+        else if (strcmp(line, "right") == 0 && n >= 0 && n < 4000) g_right_width = n;
+        else if (strcmp(line, "left_split") == 0 && n >= 0 && n < 4000) g_left_split_y = n;
+        else if (strcmp(line, "right_split") == 0 && n >= 0 && n < 4000) g_right_split_y = n;
+        else if (strcmp(line, "bottom") == 0 && n >= 0 && n < 4000) g_bottom_center_height = n;
+        else if (strcmp(line, "tab") == 0 && n >= 0 && n < CAMERA_TAB_COUNT) tab = n;
+        else if (strcmp(line, "script") == 0) snprintf(script, sizeof(script), "%s", v);
+    }
+    const char *root = current_project_get_path();
+    if (script[0] != '\0' && root != NULL && strstr(script, "..") == NULL && script[0] != '/' && strchr(script, '\\') == NULL) {
+        char full[1200];
+        snprintf(full, sizeof(full), "%s/%s", root, script);
+        if (rebax_fs_exists(full)) code_editor_open_path(full);
+        else if (tab == CAMERA_TAB_SCRIPT) tab = CAMERA_TAB_3D;
+    } else if (tab == CAMERA_TAB_SCRIPT) tab = CAMERA_TAB_3D;
+    g_camera_tab = (camera_tab_t)tab;
+    if (tab == CAMERA_TAB_3D) g_camera_mode = EDITOR_CAMERA_MODE_3D;
+    else if (tab == CAMERA_TAB_2D) g_camera_mode = EDITOR_CAMERA_MODE_2D;
+    else code_editor_set_active(1);
+    g_layout_saved_sig = layout_signature();
+}
+
+static void layout_tick(void) {
+    if (!current_project_is_open()) return;
+    unsigned sig = layout_signature();
+    if (sig == g_layout_saved_sig) { g_layout_pending = 0; return; }
+    if (!g_layout_pending || g_dragging != SPLITTER_NONE) { g_layout_pending = 1; g_layout_changed_tick = window_ticks(); return; }
+    if (window_ticks() - g_layout_changed_tick > 800u) editor_workspace_layout_save();
 }
 
 static void toolbar_layout(int window_w, int out_x[TOOLBAR_MENU_ITEM_COUNT]) {
@@ -483,6 +578,8 @@ void editor_workspace_update(int window_w, int window_h) {
     ensure_ui_ready();
     fit_layout(window_w, window_h);
     if (!scene_system_initialized) { scene_system_initialized = 1; scene_tabs_init(); }
+    autosave_update();
+    layout_tick();
 
     int run_menu_was_open = run_controls_menu_is_open();
     run_controls_update(window_w);

@@ -38,4 +38,6 @@ void scene_tabs_shutdown(void);
 
 int scene_tabs_save_all(void);
 
+int scene_tabs_save_existing(void);
+
 #endif

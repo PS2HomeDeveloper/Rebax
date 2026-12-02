@@ -22,7 +22,7 @@
 #include "filesystem/rebax_fs.h"
 #include "filesystem/storage_paths.h"
 
-static engine_settings_t g_settings = {0, "en"};
+static engine_settings_t g_settings = {0, "en", 60};
 static int g_loaded;
 
 static void settings_path(char *out, size_t size) {
@@ -33,6 +33,7 @@ void engine_settings_load(void) {
     char path[1024];
     g_settings.ui_scale_percent = 0;
     snprintf(g_settings.language, sizeof(g_settings.language), "en");
+    g_settings.autosave_seconds = 60;
     g_loaded = 1;
     settings_path(path, sizeof(path));
     FILE *f = fopen(path, "rb");
@@ -47,6 +48,9 @@ void engine_settings_load(void) {
         if (strcmp(line, "ui_scale") == 0) {
             int v = atoi(value);
             g_settings.ui_scale_percent = (v >= 50 && v <= 300) ? v : 0;
+        } else if (strcmp(line, "autosave") == 0) {
+            int v = atoi(value);
+            g_settings.autosave_seconds = (v >= 10 && v <= 3600) ? v : 0;
         } else if (strcmp(line, "language") == 0 && value[0] != '\0') {
             snprintf(g_settings.language, sizeof(g_settings.language), "%s", value);
         }
@@ -57,7 +61,7 @@ void engine_settings_load(void) {
 void engine_settings_save(void) {
     char path[1024], data[256];
     settings_path(path, sizeof(path));
-    int n = snprintf(data, sizeof(data), "ui_scale=%d\nlanguage=%s\n", g_settings.ui_scale_percent, g_settings.language);
+    int n = snprintf(data, sizeof(data), "ui_scale=%d\nlanguage=%s\nautosave=%d\n", g_settings.ui_scale_percent, g_settings.language, g_settings.autosave_seconds);
     rebax_fs_mkdir_p(rebax_root_dir());
     rebax_fs_write_atomic(path, data, (size_t)n);
 }
@@ -76,5 +80,11 @@ void engine_settings_set_ui_scale(int percent) {
 void engine_settings_set_language(const char *code) {
     engine_settings_get();
     snprintf(g_settings.language, sizeof(g_settings.language), "%s", code);
+    engine_settings_save();
+}
+
+void engine_settings_set_autosave(int seconds) {
+    engine_settings_get();
+    g_settings.autosave_seconds = seconds;
     engine_settings_save();
 }

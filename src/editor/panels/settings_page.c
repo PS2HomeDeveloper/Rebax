@@ -28,11 +28,11 @@
 #define SIDEBAR_W 190
 #define TOP_H 56
 #define ROW_H 44
-#define CATEGORY_COUNT 4
+#define CATEGORY_COUNT 5
 
-typedef enum { CAT_GENERAL, CAT_INTERFACE, CAT_PACKAGES, CAT_ABOUT } category_t;
+typedef enum { CAT_GENERAL, CAT_INTERFACE, CAT_EDITOR, CAT_PACKAGES, CAT_ABOUT } category_t;
 
-static const char *g_categories[CATEGORY_COUNT] = {"General", "Interface", "Packages", "About"};
+static const char *g_categories[CATEGORY_COUNT] = {"General", "Interface", "Editor", "Packages", "About"};
 static const int g_scale_options[] = {75, 100, 125, 150, 175, 200};
 #define SCALE_OPTION_COUNT 6
 
@@ -126,6 +126,26 @@ static int draw_interface(int x, int y, int w) {
     return y + 52;
 }
 
+static int draw_editor(int x, int y, int w) {
+    static const int options[] = {0, 30, 60, 120, 300};
+    static const char *labels[] = {"Off", "30 s", "1 min", "2 min", "5 min"};
+    ui_color_t muted = UI_COLOR_TEXT_MUTED;
+    y = draw_section_title("Autosave", x, y);
+    text_c("Saves open scenes and scripts automatically at this interval.", 14, x, y, &muted);
+    y += 30;
+    int current = engine_settings_get()->autosave_seconds;
+    int cx = x;
+    for (int i = 0; i < 5; i++) {
+        int bw = 84;
+        if (cx + bw > x + w && cx > x) { cx = x; y += 42; }
+        if (choice_button(tr(labels[i]), cx, y, bw, current == options[i])) engine_settings_set_autosave(options[i]);
+        cx += bw + 10;
+    }
+    y += 52;
+    text_c("Ctrl+S saves the current scene or script. Ctrl+Shift+S saves everything.", 13, x, y, &muted);
+    return y + 40;
+}
+
 static int draw_packages(int x, int y, int w) {
     ui_color_t muted = UI_COLOR_TEXT_MUTED;
     ui_color_t bright = UI_COLOR_TEXT_PRIMARY;
@@ -180,6 +200,7 @@ void settings_page_update_and_draw(int window_w, int window_h) {
     switch (g_category) {
         case CAT_GENERAL: end = draw_general(cx, y, cw); break;
         case CAT_INTERFACE: end = draw_interface(cx, y, cw); break;
+        case CAT_EDITOR: end = draw_editor(cx, y, cw); break;
         case CAT_PACKAGES: end = draw_packages(cx, y, cw); break;
         default: end = draw_about(cx, y, cw); break;
     }

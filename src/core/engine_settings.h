@@ -19,6 +19,7 @@
 typedef struct {
     int ui_scale_percent;
     char language[16];
+    int autosave_seconds;
 } engine_settings_t;
 
 void engine_settings_load(void);
@@ -26,5 +27,6 @@ void engine_settings_save(void);
 const engine_settings_t *engine_settings_get(void);
 void engine_settings_set_ui_scale(int percent);
 void engine_settings_set_language(const char *code);
+void engine_settings_set_autosave(int seconds);
 
 #endif

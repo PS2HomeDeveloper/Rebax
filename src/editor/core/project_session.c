@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "editor/core/workspace.h"
 #include "editor/panels/file_system.h"
 #include "editor/panels/scene_tabs.h"
 #include "project/current_project.h"
@@ -49,15 +50,18 @@ int project_session_open(const char *root, char *error, int error_cap) {
     char last_scene[1200];
     int has_last = editor_state_load_last_scene(root, last_scene, sizeof(last_scene));
 
+    editor_workspace_layout_save();
     current_project_set(root, &settings);
     scene_tabs_shutdown();
     scene_tabs_init();
     if (has_last) file_system_panel_open_scene(last_scene);
+    editor_workspace_layout_restore();
     project_catalog_add(root);
     return 1;
 }
 
 void project_session_close(void) {
+    editor_workspace_layout_save();
     scene_tabs_shutdown();
     scene_tabs_init();
     current_project_clear();

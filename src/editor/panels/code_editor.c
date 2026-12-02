@@ -1141,6 +1141,17 @@ void code_editor_draw(int x, int y, int w, int h) {
     if (st) { window_draw_texture(st, x + 8, bottom + (CODE_EDITOR_STATUS_HEIGHT - sh) / 2, sw, sh); window_destroy_texture(st); }
 }
 
+const char *code_editor_current_path(void) { return g_path; }
+
+int code_editor_has_focus(void) { return g_has_focus; }
+
+int code_editor_save_current(int allow_dialog) {
+    if (!g_dirty) return 0;
+    if (g_path[0] == '\0' && !allow_dialog) return 0;
+    save_file();
+    return g_path[0] != '\0' && !g_dirty;
+}
+
 void code_editor_shutdown(void) {
     diagnostics_shutdown();
     free_line_cache();
