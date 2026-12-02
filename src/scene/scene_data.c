@@ -21,6 +21,7 @@
 #include "scene/scene_data.h"
 #include "dev_systems/nodes/runtime/node_registry.h"
 #include "scene/current_scene.h"
+#include "scene/transform_math.h"
 
 #define SCENE_NAME_MAX 32
 
@@ -170,6 +171,32 @@ int scene_data_has_transform(int index) {
     return entry != NULL && entry->property_count >= 5 && g_nodes[index].values != NULL &&
            entry->properties[0].type == NODE_PROPERTY_TYPE_FLOAT && entry->properties[1].type == NODE_PROPERTY_TYPE_FLOAT &&
            strcmp(entry->properties[0].name, "Position X") == 0 && strcmp(entry->properties[2].name, "Rotation") == 0;
+}
+
+int scene_data_has_transform_3d(int index) {
+    if (index < 0 || index >= g_node_count) return 0;
+    const node_registry_entry_t *entry = node_registry_get(g_nodes[index].type);
+    if (entry == NULL || entry->property_count < 9 || g_nodes[index].values == NULL) return 0;
+    if (strcmp(entry->properties[0].name, "Position X") != 0 || strcmp(entry->properties[2].name, "Position Z") != 0) return 0;
+    if (strcmp(entry->properties[3].name, "Rotation X") != 0 || strcmp(entry->properties[8].name, "Scale Z") != 0) return 0;
+    for (int i = 0; i < 9; i++) if (entry->properties[i].type != NODE_PROPERTY_TYPE_FLOAT) return 0;
+    return 1;
+}
+
+void scene_data_world_transform_3d(int index, float out[9]) {
+    static const float identity[9] = {0, 0, 0, 0, 0, 0, 1, 1, 1};
+    for (int i = 0; i < 9; i++) out[i] = identity[i];
+    if (!scene_data_has_transform_3d(index)) return;
+    for (int i = 0; i < 9; i++) out[i] = g_nodes[index].values[i].f;
+    int parent = g_nodes[index].parent_index, guard = 0;
+    while (parent >= 0 && parent < g_node_count && guard++ < SCENE_DATA_MAX_NODES) {
+        if (scene_data_has_transform_3d(parent)) {
+            float up[9];
+            for (int i = 0; i < 9; i++) up[i] = g_nodes[parent].values[i].f;
+            transform3d_to_world(up, out);
+        }
+        parent = g_nodes[parent].parent_index;
+    }
 }
 
 void scene_data_world_transform(int index, float *x, float *y, float *rotation, float *scale_x, float *scale_y) {

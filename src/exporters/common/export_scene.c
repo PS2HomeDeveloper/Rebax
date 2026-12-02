@@ -21,6 +21,7 @@
 #include <sys/stat.h>
 #include <dirent.h>
 #include <unistd.h>
+#include "scene/transform_math.h"
 #include "project/current_project.h"
 #include "exporters/common/export_internal.h"
 #include "project/current_project.h"
@@ -219,6 +220,37 @@ static int has_transform(const rscene_node_t *node) {
     return pos_x && rotation && !pos_z;
 }
 
+static int has_transform_3d(const rscene_node_t *node) {
+    const node_registry_entry_t *entry = NULL;
+    for (int i = 0; i < node_registry_count(); i++) {
+        const node_registry_entry_t *e = node_registry_get_by_index(i);
+        if (e != NULL && strcmp(e->name, node->type) == 0) { entry = e; break; }
+    }
+    if (entry == NULL || entry->property_count < 9) return 0;
+    return strcmp(entry->properties[0].name, "Position X") == 0 && strcmp(entry->properties[2].name, "Position Z") == 0 &&
+           strcmp(entry->properties[3].name, "Rotation X") == 0 && strcmp(entry->properties[8].name, "Scale Z") == 0;
+}
+
+static void load_transform_3d(const rscene_node_t *node, float t[9]) {
+    static const char *names[9] = {"Position X", "Position Y", "Position Z", "Rotation X", "Rotation Y", "Rotation Z", "Scale X", "Scale Y", "Scale Z"};
+    for (int i = 0; i < 9; i++) t[i] = local_value(node, names[i], i >= 6 ? 1.0f : 0.0f);
+}
+
+static void world_transform_3d(int index, float out[9]) {
+    const rscene_node_t *node = &g_parsed_nodes[index];
+    load_transform_3d(node, out);
+    int guard = 0, parent = node->parent;
+    while (parent >= 0 && parent < g_parsed_node_count && guard++ < 64) {
+        const rscene_node_t *up = &g_parsed_nodes[parent];
+        if (has_transform_3d(up)) {
+            float u[9];
+            load_transform_3d(up, u);
+            transform3d_to_world(u, out);
+        }
+        parent = up->parent;
+    }
+}
+
 static void world_transform(int index, float *x, float *y, float *rot, float *sx, float *sy) {
     const rscene_node_t *node = &g_parsed_nodes[index];
     *x = local_value(node, "Position X", 0.0f);
@@ -406,6 +438,14 @@ static void generate_scene(const char *path) {
             const rscene_kv_t *kv = find_prop(node, prop->name);
             char baked[64];
             const char *value = kv != NULL ? kv->value : NULL;
+            if (prop->type == NODE_PROPERTY_TYPE_FLOAT && node->parent >= 0 && has_transform_3d(node)) {
+                static const char *names3[9] = {"Position X", "Position Y", "Position Z", "Rotation X", "Rotation Y", "Rotation Z", "Scale X", "Scale Y", "Scale Z"};
+                float w3[9];
+                world_transform_3d(i, w3);
+                for (int k = 0; k < 9; k++) {
+                    if (strcmp(prop->name, names3[k]) == 0) { snprintf(baked, sizeof(baked), "%.6f", (double)w3[k]); value = baked; break; }
+                }
+            }
             if (prop->type == NODE_PROPERTY_TYPE_FLOAT && node->parent >= 0 && has_transform(node)) {
                 float wx, wy, wr, wsx, wsy, wv = 0.0f;
                 int is_transform = 1;

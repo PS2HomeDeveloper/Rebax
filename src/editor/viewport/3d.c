@@ -365,6 +365,16 @@ void viewport_3d_draw(int x, int y, int w, int h) {
             node_property_value_t *values = scene_data_get_values(i);
             if (schema == NULL || values == NULL) continue;
 
+            if (scene_data_has_transform_3d(i) && scene_data_get_parent(i) >= 0) {
+                node_property_value_t world[16];
+                float t[9];
+                int n = schema->property_count < 16 ? schema->property_count : 16;
+                for (int p = 0; p < n; p++) world[p] = values[p];
+                scene_data_world_transform_3d(i, t);
+                for (int p = 0; p < 9; p++) world[p].f = t[p];
+                ed->draw_3d(world, n, x, y, w, h, (i == selected));
+                continue;
+            }
             ed->draw_3d(values, schema->property_count, x, y, w, h, (i == selected));
         }
     }

@@ -41,6 +41,8 @@ void scene_data_set_float_property(int index, int property_index, float value);
 int scene_data_has_transform(int index);
 void scene_data_world_transform(int index, float *x, float *y, float *rotation, float *scale_x, float *scale_y);
 void scene_data_set_world_position(int index, float x, float y);
+int scene_data_has_transform_3d(int index);
+void scene_data_world_transform_3d(int index, float out[9]);
 void scene_data_rename(int index, const char *name);
 void scene_data_delete(int index);
 int scene_data_copy(int index);
