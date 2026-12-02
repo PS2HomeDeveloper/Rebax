@@ -160,6 +160,17 @@ static int project_allows(int index) {
     return s->type == PROJECT_TYPE_MODERN && (s->platforms & g_platforms[index].project_flag) != 0;
 }
 static int platform_installed(int index) { return package_platform_state(g_platforms[index].package_id) == PKG_STATE_INSTALLED; }
+static int arch_count(void);
+static const char *missing_notice(void) {
+    int pkg = g_platforms[g_selected].package_id;
+    pkg_state_t state = package_platform_state(pkg);
+    if (state == PKG_STATE_UNAVAILABLE) return "This platform cannot be exported from this computer.";
+    if (g_platforms[g_selected].modern) {
+        for (int i = 0; i < arch_count(); i++) if (package_arch_state(pkg, i) == PKG_STATE_INSTALLED) return NULL;
+        return "Not installed yet. Press Export to open the package manager.";
+    }
+    return state == PKG_STATE_INSTALLED ? NULL : "Not installed yet. Press Export to open the package manager.";
+}
 static int arch_count(void) { if (!g_platforms[g_selected].modern) return 0; return g_selected >= 3 ? 2 : 4; }
 static const char *arch_name(int i) { if (g_selected == 0) return g_android_arches[i]; if (g_selected >= 3) return g_apple_arches[i]; return g_desktop_arches[i]; }
 static void select_default_arches(void) {
@@ -208,7 +219,12 @@ int export_dialog_is_open(void) { return g_open; }
 static void start_export(void) {
     if (!g_name.text[0] || !g_path.text[0] || !project_allows(g_selected)) return;
     int status = current_status(); if (status == 1) return;
+    if (package_platform_state(g_platforms[g_selected].package_id) == PKG_STATE_UNAVAILABLE) {
+        snprintf(g_error_text, sizeof(g_error_text), "%s", tr("This platform cannot be exported from this computer."));
+        return;
+    }
     if (!g_platforms[g_selected].modern && !platform_installed(g_selected)) {
+        { char line[200]; snprintf(line, sizeof(line), "Export stopped: the %s package is not installed.", g_platforms[g_selected].label); output_log_error(line); }
         snprintf(g_error_text, sizeof(g_error_text), "%s", tr(g_selected == 5 ? "PlayStation 2 tools are not installed yet. Opening the package manager." : "PlayStation 1 tools are not installed yet. Opening the package manager."));
         close_export();
         packages_dialog_open();
@@ -221,7 +237,7 @@ static void start_export(void) {
         if (count == 0) {
             int any = 0;
             for (int i = 0; i < arch_count(); i++) if (package_arch_state(g_platforms[g_selected].package_id, i) == PKG_STATE_INSTALLED) any = 1;
-            if (!any) { close_export(); packages_dialog_open(); return; }
+            if (!any) { char line[200]; snprintf(line, sizeof(line), "Export stopped: the %s package is not installed.", g_platforms[g_selected].label); output_log_error(line); close_export(); packages_dialog_open(); return; }
             snprintf(g_error_text, sizeof(g_error_text), "Select at least one installed architecture."); return;
         }
         g_started = modern_export_start_multi(g_name.text, g_release, g_path.text, g_platforms[g_selected].id, architectures, count);
@@ -317,6 +333,7 @@ void export_dialog_draw(int window_w, int window_h) {
         btn_draw(g_release ? B_DEBUG_OFF : B_DEBUG_ON, dxx, my0 + 30);
         btn_draw(g_release ? B_RELEASE_ON : B_RELEASE_OFF, dxx + btn_w(B_DEBUG_ON) + BTN_GAP, my0 + 30);
         if (g_error_text[0]) draw_text(g_error_text, dxx, my0 + 82, 11, UI_RGB(UI_COLOR_DANGER));
+        else if (missing_notice() != NULL) draw_text(missing_notice(), dxx, my0 + 82, 11, UI_RGB(UI_COLOR_WARNING_SOFT));
     } else {
         int total = 12, done = status == 2 ? total : (g_log_count > 0 ? g_log_count % total : 1); if (done > total) done = total;
         draw_text(g_status_text, dxx, dy + 124, 14, status == 3 ? 240 : 220, status == 3 ? 120 : 220, status == 3 ? 110 : 220);

@@ -194,6 +194,7 @@ static int g_key_down      = 0;
 static int g_key_tab       = 0;
 static int g_key_save      = 0;
 static int g_key_save_all  = 0;
+static int g_key_comment   = 0;
 static int g_key_undo = 0, g_key_redo = 0, g_key_select_all = 0;
 static int g_key_f         = 0;
 static int g_key_escape    = 0;
@@ -345,7 +346,7 @@ void window_poll_events(void) {
     g_text_input_buffer[0] = '\0';
     g_key_backspace = g_key_delete = g_key_left = g_key_right = 0;
     g_key_home = g_key_end = g_key_copy = g_key_paste = g_key_cut = 0;
-    g_key_enter = g_key_up = g_key_down = g_key_tab = g_key_save = g_key_save_all = 0;
+    g_key_enter = g_key_up = g_key_down = g_key_tab = g_key_save = g_key_save_all = g_key_comment = 0;
     g_key_undo = g_key_redo = g_key_select_all = 0;
     g_key_f = 0;
     g_key_escape = 0;
@@ -460,6 +461,8 @@ void window_poll_events(void) {
                 case SDLK_UP:      g_key_up = 1; break;
                 case SDLK_DOWN:    g_key_down = 1; break;
                 case SDLK_TAB:     g_key_tab = 1; break;
+                case SDLK_SLASH:   if (ctrl) g_key_comment = 1; break;
+                case SDLK_KP_DIVIDE: if (ctrl) g_key_comment = 1; break;
                 case SDLK_DELETE:    g_key_delete    = 1; break;
                 case SDLK_LEFT:      g_key_left      = 1; break;
                 case SDLK_RIGHT:     g_key_right     = 1; break;
@@ -818,6 +821,9 @@ int window_key_just_pressed_enter(void)     { return g_key_enter; }
 int window_key_just_pressed_up(void)         { return g_key_up; }
 int window_key_just_pressed_down(void)       { return g_key_down; }
 int window_key_just_pressed_tab(void)        { return g_key_tab; }
+int window_key_just_pressed_comment(void)    { return g_key_comment; }
+int window_shift_held(void)                  { return (SDL_GetModState() & KMOD_SHIFT) != 0; }
+int window_ctrl_held(void)                   { return (SDL_GetModState() & KMOD_CTRL) != 0; }
 int window_key_just_pressed_save(void)       { return g_key_save; }
 int window_key_just_pressed_save_all(void)   { return g_key_save_all; }
 int window_key_just_pressed_undo(void)       { return g_key_undo; }

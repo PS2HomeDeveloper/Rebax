@@ -67,5 +67,5 @@ unsigned char *asset_image_load(const char *project_path, int *out_width, int *o
 }
 
 void asset_image_free(unsigned char *pixels) {
-    if (pixels != NULL) rebax_image_free(pixels);
+    if (pixels != NULL) rebax_image_pixels_free(pixels);
 }

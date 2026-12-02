@@ -261,7 +261,13 @@ static void update_completion(void) {
         "rebax_init", "rebax_begin_frame", "rebax_end_frame", "rebax_shutdown", "rebax_quit",
         "rebax_log", "rebax_delta_time", "rebax_key_down", "rebax_key_pressed",
         "rebax_image_load", "rebax_image_free", "rebax_image_draw",
-        "rebax_image_t",
+        "rebax_image_t", "NULL", "main", "printf", "fprintf", "snprintf", "sprintf", "puts", "putchar",
+        "fopen", "fclose", "fread", "fwrite", "fgets", "fputs", "malloc", "calloc", "realloc", "free",
+        "memcpy", "memset", "memmove", "memcmp", "strlen", "strcpy", "strncpy", "strcmp", "strncmp",
+        "strcat", "strchr", "strstr", "atoi", "atof", "abs", "rand", "srand", "exit", "sqrtf", "sinf",
+        "cosf", "tanf", "atan2f", "floorf", "ceilf", "fabsf", "powf", "uint8_t", "uint16_t", "uint32_t",
+        "uint64_t", "int8_t", "int16_t", "int32_t", "int64_t", "size_t", "stdio", "stdlib", "string",
+        "stdint", "stdbool", "include", "define", "ifdef", "ifndef", "endif", "default",
         "auto", "bool", "break", "case", "char", "class", "const", "continue", "double", "else",
         "enum", "float", "for", "if", "int", "namespace", "return", "sizeof", "static", "struct",
         "switch", "typedef", "unsigned", "void", "while"
@@ -341,7 +347,8 @@ static void move_vertical(int direction) {
     size_t end = line_end(start);
     size_t wanted = start + (size_t)g_preferred_column;
     if (wanted > end) wanted = end;
-    g_cursor = g_anchor = wanted;
+    g_cursor = wanted;
+    if (!window_shift_held()) g_anchor = wanted;
 }
 
 static int prefix_width(size_t start, size_t count) {
@@ -493,11 +500,98 @@ static void smart_backspace(void) {
     delete_selection();
 }
 
+static size_t word_step(size_t position, int direction) {
+    if (direction < 0) {
+        while (position > 0 && !is_word_char(g_text[position - 1])) position--;
+        while (position > 0 && is_word_char(g_text[position - 1])) position--;
+    } else {
+        while (position < g_length && !is_word_char(g_text[position])) position++;
+        while (position < g_length && is_word_char(g_text[position])) position++;
+    }
+    return position;
+}
+
+static void move_cursor_to(size_t position) {
+    g_cursor = position;
+    if (!window_shift_held()) g_anchor = g_cursor;
+    g_preferred_column = 0;
+}
+
+static void transform_lines(int mode) {
+    size_t a = g_anchor < g_cursor ? g_anchor : g_cursor;
+    size_t b = g_anchor < g_cursor ? g_cursor : g_anchor;
+    if (b > a && g_text[b - 1] == '\n') b--;
+    size_t first = a;
+    while (first > 0 && g_text[first - 1] != '\n') first--;
+    size_t last = line_end(b);
+    size_t span = last - first;
+    char *out = malloc(span * 5 + 64);
+    if (out == NULL) return;
+    int uncomment = 0;
+    if (mode == 2) {
+        uncomment = 1;
+        for (size_t p = first; p <= last;) {
+            size_t e = line_end(p), q = p;
+            while (q < e && (g_text[q] == ' ' || g_text[q] == '\t')) q++;
+            if (q < e && !(q + 1 < e && g_text[q] == '/' && g_text[q + 1] == '/')) { uncomment = 0; break; }
+            if (e >= last) break;
+            p = e + 1;
+        }
+    }
+    size_t n = 0;
+    for (size_t p = first; p <= last;) {
+        size_t e = line_end(p), q = p;
+        while (q < e && (g_text[q] == ' ' || g_text[q] == '\t')) q++;
+        if (mode == 0) {
+            if (e > p) { memcpy(out + n, "    ", 4); n += 4; }
+            memcpy(out + n, g_text + p, e - p); n += e - p;
+        } else if (mode == 1) {
+            size_t drop = 0;
+            while (drop < 4 && p + drop < e && g_text[p + drop] == ' ') drop++;
+            memcpy(out + n, g_text + p + drop, e - p - drop); n += e - p - drop;
+        } else if (uncomment) {
+            memcpy(out + n, g_text + p, q - p); n += q - p;
+            size_t skip = 2;
+            if (q + 2 < e && g_text[q + 2] == ' ') skip = 3;
+            if (q < e) { memcpy(out + n, g_text + q + skip, e - q - skip); n += e - q - skip; }
+        } else if (q < e) {
+            memcpy(out + n, g_text + p, q - p); n += q - p;
+            memcpy(out + n, "// ", 3); n += 3;
+            memcpy(out + n, g_text + q, e - q); n += e - q;
+        } else {
+            memcpy(out + n, g_text + p, e - p); n += e - p;
+        }
+        if (e >= last) break;
+        out[n++] = '\n';
+        p = e + 1;
+    }
+    begin_edit(4);
+    replace_range(first, last, out, n);
+    free(out);
+    g_anchor = first;
+    g_cursor = first + n;
+    g_dirty = 1;
+}
+
+static int selection_spans_lines(void) {
+    size_t a = g_anchor < g_cursor ? g_anchor : g_cursor;
+    size_t b = g_anchor < g_cursor ? g_cursor : g_anchor;
+    for (size_t i = a; i < b; i++) if (g_text[i] == '\n') return 1;
+    return 0;
+}
+
 static void edit_input(void) {
     const char *typed = window_text_input_this_frame();
     if (window_key_just_pressed_undo()) { do_undo(); return; }
     if (window_key_just_pressed_redo()) { do_redo(); return; }
     if (window_key_just_pressed_select_all()) { g_anchor = 0; g_cursor = g_length; return; }
+    if (window_key_just_pressed_comment()) { transform_lines(2); normalize_view(); invalidate_view(); return; }
+    if (window_key_just_pressed_tab() && (selection_spans_lines() || window_shift_held())) {
+        transform_lines(window_shift_held() ? 1 : 0);
+        normalize_view();
+        invalidate_view();
+        return;
+    }
     if (window_key_just_pressed_enter() || (window_key_just_pressed_tab() && g_completion_count == 0) || window_key_just_pressed_paste() || window_key_just_pressed_cut()) begin_edit(4);
     else if (window_key_just_pressed_backspace()) begin_edit(2);
     else if (window_key_just_pressed_delete()) begin_edit(3);
@@ -514,17 +608,15 @@ static void edit_input(void) {
         else if (g_cursor < g_length) { g_anchor = g_cursor + 1; delete_selection(); }
     }
     if (window_key_just_pressed_left()) {
-        if (g_cursor > 0) g_cursor--;
-        g_anchor = g_cursor;
-        g_preferred_column = 0;
+        if (window_ctrl_held()) move_cursor_to(word_step(g_cursor, -1));
+        else if (g_cursor > 0) move_cursor_to(g_cursor - 1);
     }
     if (window_key_just_pressed_right()) {
-        if (g_cursor < g_length) g_cursor++;
-        g_anchor = g_cursor;
-        g_preferred_column = 0;
+        if (window_ctrl_held()) move_cursor_to(word_step(g_cursor, 1));
+        else if (g_cursor < g_length) move_cursor_to(g_cursor + 1);
     }
-    if (window_key_just_pressed_home()) { g_cursor = line_start_for_cursor(); g_anchor = g_cursor; g_preferred_column = 0; }
-    if (window_key_just_pressed_end()) { g_cursor = line_end(g_cursor); g_anchor = g_cursor; g_preferred_column = 0; }
+    if (window_key_just_pressed_home()) move_cursor_to(line_start_for_cursor());
+    if (window_key_just_pressed_end()) move_cursor_to(line_end(g_cursor));
     if (window_key_just_pressed_up()) move_vertical(-1);
     if (window_key_just_pressed_down()) move_vertical(1);
     if (window_key_just_pressed_copy()) {

@@ -55,6 +55,6 @@ unsigned char *rebax_image_decode(const unsigned char *data, int size, int *widt
 #endif
 }
 
-void rebax_image_free(unsigned char *pixels) {
+void rebax_image_pixels_free(unsigned char *pixels) {
     free(pixels);
 }

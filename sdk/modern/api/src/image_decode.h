@@ -17,7 +17,7 @@
 #define REBAX_IMAGE_DECODE_H
 
 unsigned char *rebax_image_decode(const unsigned char *data, int size, int *width, int *height);
-void rebax_image_free(unsigned char *pixels);
+void rebax_image_pixels_free(unsigned char *pixels);
 
 unsigned char *rebax_image_decode_png(const unsigned char *data, int size, int *width, int *height);
 unsigned char *rebax_image_decode_jpeg(const unsigned char *data, int size, int *width, int *height);
