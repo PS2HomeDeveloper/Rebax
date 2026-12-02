@@ -12,6 +12,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
+#include "editor/core/output_log.h"
 #include "editor/dialogs/packages.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -135,9 +136,10 @@ static int current_status(void) {
     }
     return 0;
 }
-static void clear_logs(void) { g_log_count = 0; memset(g_logs, 0, sizeof(g_logs)); }
+static void clear_logs(void) { output_log_clear(); g_log_count = 0; memset(g_logs, 0, sizeof(g_logs)); }
 static void push_log(const char *line) {
     if (!line || !line[0]) return;
+    output_log_push(line);
     if (g_log_count < LOG_LINES) snprintf(g_logs[g_log_count++], sizeof(g_logs[0]), "%s", line);
     else { for (int i = 1; i < LOG_LINES; i++) snprintf(g_logs[i - 1], sizeof(g_logs[0]), "%s", g_logs[i]); snprintf(g_logs[LOG_LINES - 1], sizeof(g_logs[0]), "%s", line); }
 }
