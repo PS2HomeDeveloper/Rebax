@@ -54,7 +54,7 @@ int tim2_decode_mem(const unsigned char *d, size_t n, int level, rebax_decoded_i
     cs = tim_rd32(h + 4);
     is = tim_rd32(h + 8);
     mips = h[17];
-    if (tim_rd16(h + 12) < 48 || 16u + block > n || level < 0 || level >= mips)
+    if (tim_rd16(h + 12) < 48 || 16u + block > n || level < 0 || level >= (int)mips)
         return 0;
     w = tim_rd16(h + 20);
     hh = tim_rd16(h + 22);

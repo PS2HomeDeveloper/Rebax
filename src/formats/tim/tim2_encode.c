@@ -61,7 +61,6 @@ static int pack_level(const unsigned char *rgba, int w, int h, rebax_tim2_format
     unsigned char *raw = NULL, *packed = NULL, *idx = NULL, *pal = NULL;
     size_t n = (size_t)w * h * 4, i;
     int colors;
-    unsigned psm = psm_for(fmt);
     if (fmt == REBAX_TIM2_32BIT) {
         n = (size_t)w * h * 4;
         raw = (unsigned char *)malloc(n);
@@ -158,7 +157,7 @@ int tim2_encode_mem(const unsigned char *rgba, int w, int h, rebax_tim2_format_t
                     const rebax_tim_encode_options_t *o, tim_buffer_t *out) {
     unsigned char *work = NULL, *level = NULL, *clut = NULL, *swz = NULL;
     int ww = w, hh = h, levels = 1, lw, lh;
-    size_t sz = 0, clut_n = 0, total_image = 0, i;
+    size_t sz = 0, clut_n = 0, total_image = 0;
     tim_buffer_t images = {0};
     rebax_tim_encode_options_t def;
     if (!o) {
@@ -199,7 +198,7 @@ int tim2_encode_mem(const unsigned char *rgba, int w, int h, rebax_tim2_format_t
         total_image += sz;
         free(level);
         level = NULL;
-        if (!o->mipmaps || fmt >= REBAX_TIM2_8BIT || lw == 1 && lh == 1)
+        if (!o->mipmaps || fmt >= REBAX_TIM2_8BIT || (lw == 1 && lh == 1))
             break;
         {
             unsigned char *next = NULL;

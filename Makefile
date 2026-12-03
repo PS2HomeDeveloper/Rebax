@@ -537,7 +537,7 @@ $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c $(ICON_NAMES_HEADER) $(NODE_TYPES_HEADER) $(NODE_
 	$(TARGET_CC) $(TARGET_CFLAGS) $(CFLAGS) -c $< -o $@
 $(OBJ_DIR)/sdk_image/%.o: sdk/modern/api/src/%.c | $(RTOOL)
 	@$(RTOOL) mkdir $(dir $@)
-	$(TARGET_CC) $(TARGET_CFLAGS) $(CFLAGS) -DREBAX_IMAGE_ALL=1 -c $< -o $@
+	$(TARGET_CC) $(TARGET_CFLAGS) $(CFLAGS) -Isdk/modern/api/include -Wno-unused-parameter -DREBAX_IMAGE_ALL=1 -c $< -o $@
 $(CACHE_OBJ)/third_party/%.o: third_party/%.c | $(RTOOL)
 	@$(RTOOL) mkdir $(dir $@)
 	$(TARGET_CC) $(TARGET_CFLAGS) $(CFLAGS) -c $< -o $@
