@@ -23,7 +23,7 @@
 
 enum { EXPORT_MAX_USED_TYPES = 64, EXPORT_MAX_IMAGE_PATHS = 64,
        EXPORT_MAX_PROPS_PER_NODE = 32, EXPORT_MAX_NODES_PER_SCENE = 128,
-       EXPORT_MAX_EXTRA_FLAGS = 32, EXPORT_LOG_LINE_MAX = 1500,
+       EXPORT_MAX_EXTRA_FLAGS = 32, EXPORT_MAX_PREBUILT = 64, EXPORT_LOG_LINE_MAX = 1500,
        EXPORT_LOG_QUEUE_SIZE = 1024 };
 
 typedef struct {
@@ -83,6 +83,9 @@ extern char g_extra_libs[EXPORT_MAX_EXTRA_FLAGS][512];
 extern int g_extra_libs_count;
 extern char g_extra_incs[EXPORT_MAX_EXTRA_FLAGS][512];
 extern int g_extra_incs_count;
+extern char g_prebuilt_objects[EXPORT_MAX_PREBUILT][1536];
+extern int g_prebuilt_objects_count;
+int export_use_prebuilt(const char *unit);
 extern int g_needs_image_loader;
 extern int g_needs_engine_context_stub;
 extern export_rscene_node_t g_parsed_nodes[EXPORT_MAX_NODES_PER_SCENE];

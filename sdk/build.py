@@ -57,6 +57,23 @@ def sources(rebax):
     return found
 
 
+def read_markers(source):
+    node = None
+    libs = []
+    incs = []
+    with open(source, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            for marker, target in (("@EXPORT_LIBS:", libs), ("@EXPORT_INCLUDES:", incs)):
+                if marker in line:
+                    value = line.split(marker, 1)[1].split("*/", 1)[0].strip()
+                    if value:
+                        target.append(value)
+            if "@NODE" in line and "name=" in line and node is None:
+                value = line.split("name=", 1)[1]
+                node = value.split()[0].rstrip("*/").strip()
+    return node, libs, incs
+
+
 def compile_one(clang, flags, source, output):
     command = [clang] + flags + ["-c", source, "-o", output]
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -105,6 +122,18 @@ def main():
         f.write("target=" + triple + "\n")
         for name in sorted(names):
             f.write("object=" + name + "\n")
+    with open(os.path.join(out, "package.txt"), "w", encoding="utf-8") as f:
+        for source in sources(rebax):
+            unit = os.path.splitext(os.path.basename(source))[0]
+            node, libs, incs = read_markers(source)
+            if node:
+                f.write("node|" + node + "|" + unit + "\n")
+            for value in libs:
+                f.write("libs|" + unit + "|" + value + "\n")
+            for value in incs:
+                f.write("incs|" + unit + "|" + value + "\n")
+    for source in sources(rebax):
+        os.remove(source)
     print(len(names), "objects for", args.target)
 
 

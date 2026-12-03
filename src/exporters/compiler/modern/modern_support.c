@@ -195,6 +195,15 @@ int modern_package_desktop(const char *executable, int executable_bit, char *bun
     char destination[MODERN_PATH_CAP], assets_destination[MODERN_PATH_CAP];
     if (g_modern_architecture_count > 1) snprintf(bundle, bundle_cap, "%s/%s-%s", g_modern_output_dir, g_modern_product_name, g_modern_arch);
     else snprintf(bundle, bundle_cap, "%s/%s", g_modern_output_dir, g_modern_product_name);
+    const char *project = current_project_get_path();
+    if (project != NULL) {
+        size_t length = strlen(project);
+        while (length > 1 && project[length - 1] == '/') length--;
+        if (strlen(bundle) == length && strncmp(bundle, project, length) == 0) {
+            snprintf(bundle, bundle_cap, "%s/%s-%s-%s", g_modern_output_dir, g_modern_product_name, g_modern_target, g_modern_arch);
+            log_pushf("[modern] the output folder name matches the project folder; exporting to %s instead.", bundle);
+        }
+    }
     if (!rebax_fs_mkdir_p(bundle)) {
         log_pushf("[modern] FAILED: cannot create output directory: %s", bundle);
         return 0;

@@ -113,6 +113,39 @@ static void scan_node_source_for_export_flags(const char *name) {
     scan_content_for_export_flags(content);
 }
 
+char g_prebuilt_objects[EXPORT_MAX_PREBUILT][1536];
+int g_prebuilt_objects_count;
+
+int export_use_prebuilt(const char *unit) {
+    char path[1536];
+    if (!node_source_object_path(unit, path, sizeof(path))) {
+        log_pushf("[exporter] FAILED: the SDK package has no precompiled object for %s; reinstall the SDK package.", unit);
+        return 0;
+    }
+    int known = 0;
+    for (int i = 0; i < g_prebuilt_objects_count; i++)
+        if (strcmp(g_prebuilt_objects[i], path) == 0) known = 1;
+    if (!known) {
+        if (g_prebuilt_objects_count >= EXPORT_MAX_PREBUILT) return 0;
+        snprintf(g_prebuilt_objects[g_prebuilt_objects_count++], sizeof(g_prebuilt_objects[0]), "%s", path);
+    }
+    long size = 0;
+    char *info = node_source_read_object_file("package.txt", &size);
+    if (info == NULL) return 0;
+    char key[96];
+    snprintf(key, sizeof(key), "|%s|", unit);
+    for (char *line = strtok(info, "\n"); line != NULL; line = strtok(NULL, "\n")) {
+        size_t length = strlen(line);
+        while (length > 0 && line[length - 1] == '\r') line[--length] = '\0';
+        char *mark = strstr(line, key);
+        if (mark == NULL || mark - line > 5) continue;
+        if (strncmp(line, "libs", 4) == 0) add_unique_flag(g_extra_libs, &g_extra_libs_count, mark + strlen(key));
+        else if (strncmp(line, "incs", 4) == 0) add_unique_flag(g_extra_incs, &g_extra_incs_count, mark + strlen(key));
+    }
+    free(info);
+    return 1;
+}
+
 typedef struct {
     char (*names)[96];
     int count;
@@ -131,80 +164,95 @@ static void collect_node_name(const char *name, void *user) {
     strcpy(list->names[list->count++], name);
 }
 
-int export_nodes_copy_matched(const char *dest_src_dir) {
-    node_name_list_t node_names = {0};
-    if (!node_source_list(collect_node_name, &node_names)) {
-        log_pushf("[exporter] failed to open node resources: %s", g_nodes_src_dir);
+static int type_is_used(const char *type_name) {
+    for (int t = 0; t < g_used_types_count; t++)
+        if (strcmp(g_used_types[t], type_name) == 0) return 1;
+    return 0;
+}
+
+static int include_node(const char *type_name, const char *base_name, const char *dest_src_dir) {
+    char name_c[100], name_h[100], dst_c[1600], dst_h[1600], typed_h[100], typed_dst[1600];
+    snprintf(name_c, sizeof(name_c), "%s.c", base_name);
+    snprintf(name_h, sizeof(name_h), "%s.h", base_name);
+    snprintf(dst_c, sizeof(dst_c), "%s/%s.c", dest_src_dir, base_name);
+    snprintf(dst_h, sizeof(dst_h), "%s/%s.h", dest_src_dir, base_name);
+    if (node_source_is_modern()) {
+        if (!export_use_prebuilt(base_name)) return 0;
+    } else {
+        if (!node_source_copy(name_c, dst_c)) return 0;
+    }
+    node_source_copy(name_h, dst_h);
+    size_t k = 0;
+    for (; type_name[k] != '\0' && k < 90; k++) typed_h[k] = (char)tolower((unsigned char)type_name[k]);
+    typed_h[k] = '\0';
+    strcat(typed_h, ".h");
+    snprintf(typed_dst, sizeof(typed_dst), "%s/%s", dest_src_dir, typed_h);
+    if (!node_source_copy(typed_h, typed_dst)) {
+        log_pushf("[exporter] FAILED: the SDK package is missing %s; reinstall the SDK package.", typed_h);
         return 0;
     }
+    scan_node_source_for_export_flags(typed_h);
+    if (!node_source_is_modern()) scan_node_source_for_export_flags(name_c);
+    scan_node_source_for_export_flags(name_h);
+    log_pushf("[exporter] included node type: %s (%s)", type_name, base_name);
+    return 1;
+}
 
-    int matched_count = 0;
-    for (int n = 0; n < node_names.count; n++) {
-        const char *entry_name = node_names.names[n];
-
-        long size = 0;
-        char *content = node_source_read(entry_name, &size);
-        if (content == NULL) continue;
-
-        char *at_node = strstr(content, "@NODE");
-        if (at_node == NULL) { free(content); continue; }
-
-        char *name_kv = strstr(at_node, "name=");
-        if (name_kv == NULL) { free(content); continue; }
-        name_kv += 5;
-
-        char type_name[64];
-        int i = 0;
-        while (name_kv[i] != '\0' && name_kv[i] != ' ' && name_kv[i] != '\n'
-               && name_kv[i] != '*' && i < 63) {
-            type_name[i] = name_kv[i];
-            i++;
-        }
-        type_name[i] = '\0';
-        free(content);
-
-        int is_used = 0;
-        for (int t = 0; t < g_used_types_count; t++) {
-            if (strcmp(g_used_types[t], type_name) == 0) { is_used = 1; break; }
-        }
-        if (!is_used) continue;
-
-        char base_name[64];
-        strncpy(base_name, entry_name, sizeof(base_name) - 1);
-        base_name[sizeof(base_name) - 1] = '\0';
-        char *ext_dot = strrchr(base_name, '.');
-        if (ext_dot) *ext_dot = '\0';
-
-        char name_c[100], name_h[100], dst_c[1600], dst_h[1600];
-        snprintf(name_c, sizeof(name_c), "%s.c", base_name);
-        snprintf(name_h, sizeof(name_h), "%s.h", base_name);
-        snprintf(dst_c, sizeof(dst_c), "%s/%s.c", dest_src_dir, base_name);
-        snprintf(dst_h, sizeof(dst_h), "%s/%s.h", dest_src_dir, base_name);
-
-        if (!node_source_copy(name_c, dst_c)) { free(node_names.names); return 0; }
-        node_source_copy(name_h, dst_h);
-        {
-            char typed_h[100], typed_dst[1600];
-            size_t k = 0;
-            for (; type_name[k] != '\0' && k < 90; k++) typed_h[k] = (char)tolower((unsigned char)type_name[k]);
-            typed_h[k] = '\0';
-            strcat(typed_h, ".h");
-            snprintf(typed_dst, sizeof(typed_dst), "%s/%s", dest_src_dir, typed_h);
-            if (!node_source_copy(typed_h, typed_dst)) {
-                log_pushf("[exporter] FAILED: the SDK package is missing %s; reinstall the SDK package.", typed_h);
-                free(node_names.names);
-                return 0;
-            }
-            scan_node_source_for_export_flags(typed_h);
-        }
-
-        scan_node_source_for_export_flags(name_c);
-        scan_node_source_for_export_flags(name_h);
-
-        log_pushf("[exporter] included node type: %s (%s.c)", type_name, base_name);
-        if (is_used) matched_count++;
+static int include_modern_nodes(const char *dest_src_dir, int *matched) {
+    long size = 0;
+    char *info = node_source_read_object_file("package.txt", &size);
+    if (info == NULL) {
+        log_push("[exporter] FAILED: the SDK package has no precompiled runtime; reinstall the SDK package.");
+        return 0;
     }
-    free(node_names.names);
+    int ok = 1;
+    for (char *line = strtok(info, "\n"); line != NULL && ok; line = strtok(NULL, "\n")) {
+        char type_name[64], unit[64];
+        if (sscanf(line, "node|%63[^|]|%63s", type_name, unit) != 2) continue;
+        if (!type_is_used(type_name)) continue;
+        if (include_node(type_name, unit, dest_src_dir)) (*matched)++;
+        else ok = 0;
+    }
+    free(info);
+    return ok;
+}
+
+int export_nodes_copy_matched(const char *dest_src_dir) {
+    int matched_count = 0;
+    if (node_source_is_modern()) {
+        if (!include_modern_nodes(dest_src_dir, &matched_count)) return 0;
+    } else {
+        node_name_list_t node_names = {0};
+        if (!node_source_list(collect_node_name, &node_names)) {
+            log_pushf("[exporter] failed to open node resources: %s", g_nodes_src_dir);
+            return 0;
+        }
+        for (int n = 0; n < node_names.count; n++) {
+            long size = 0;
+            char *content = node_source_read(node_names.names[n], &size);
+            if (content == NULL) continue;
+            char *at_node = strstr(content, "@NODE");
+            char *name_kv = at_node != NULL ? strstr(at_node, "name=") : NULL;
+            if (name_kv == NULL) { free(content); continue; }
+            name_kv += 5;
+            char type_name[64];
+            int i = 0;
+            while (name_kv[i] != '\0' && name_kv[i] != ' ' && name_kv[i] != '\n' && name_kv[i] != '*' && i < 63) {
+                type_name[i] = name_kv[i];
+                i++;
+            }
+            type_name[i] = '\0';
+            free(content);
+            if (!type_is_used(type_name)) continue;
+            char base_name[64];
+            snprintf(base_name, sizeof(base_name), "%s", node_names.names[n]);
+            char *ext_dot = strrchr(base_name, '.');
+            if (ext_dot) *ext_dot = '\0';
+            if (!include_node(type_name, base_name, dest_src_dir)) { free(node_names.names); return 0; }
+            matched_count++;
+        }
+        free(node_names.names);
+    }
 
     { char dst[1600]; snprintf(dst,sizeof(dst),"%s/node_interface.h",dest_src_dir); if(!node_source_copy("node_interface.h",dst)) return 0; }
     scan_node_source_for_export_flags("node_interface.h");
@@ -225,10 +273,12 @@ int export_nodes_copy_matched(const char *dest_src_dir) {
 
     if (node_source_is_modern()) {
         static const char *MODERN_RUNTIME_FILES[] = {
-            "engine_input.h", "engine_input.c", "engine_context.h",
-            "engine_context.c", "embedded_images.h",
-            "asset_image.h", "asset_image.c", "image_decode.h", "image_decode.c", "stb_image.h"
+            "engine_input.h", "engine_context.h", "embedded_images.h",
+            "asset_image.h", "image_decode.h", "image_decode.c"
         };
+        static const char *MODERN_RUNTIME_UNITS[] = { "engine_input", "engine_context", "asset_image" };
+        for (size_t i = 0; i < sizeof(MODERN_RUNTIME_UNITS) / sizeof(MODERN_RUNTIME_UNITS[0]); i++)
+            if (!export_use_prebuilt(MODERN_RUNTIME_UNITS[i])) return 0;
         for (size_t i = 0; i < sizeof(MODERN_RUNTIME_FILES) / sizeof(MODERN_RUNTIME_FILES[0]); i++) {
             char dst[1600];
             snprintf(dst, sizeof(dst), "%s/%s", dest_src_dir, MODERN_RUNTIME_FILES[i]);
@@ -255,9 +305,10 @@ int export_nodes_copy_matched(const char *dest_src_dir) {
             fclose(config);
             for (size_t d = 0; d < sizeof(DECODERS) / sizeof(DECODERS[0]); d++) {
                 if ((used & DECODERS[d].bit) == 0) continue;
-                char dst[1600];
-                snprintf(dst, sizeof(dst), "%s/%s", dest_src_dir, DECODERS[d].file);
-                if (!node_source_copy(DECODERS[d].file, dst)) return 0;
+                char unit[64];
+                snprintf(unit, sizeof(unit), "%s", DECODERS[d].file);
+                unit[strlen(unit) - 2] = '\0';
+                if (!export_use_prebuilt(unit)) return 0;
             }
         }
     }

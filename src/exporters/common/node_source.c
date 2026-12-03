@@ -71,6 +71,17 @@ int node_source_copy(const char *name, const char *dest_path) {
     return rebax_fs_copy_file(src, dest_path);
 }
 
+int node_source_object_path(const char *unit, char *out, size_t cap) {
+    snprintf(out, cap, "%s/obj/%s.o", g_runtime_root, unit);
+    return rebax_fs_exists(out);
+}
+
+char *node_source_read_object_file(const char *name, long *out_size) {
+    char path[1600];
+    snprintf(path, sizeof(path), "%s/obj/%s", g_runtime_root, name);
+    return export_read_whole_file(path, out_size);
+}
+
 char *node_source_read(const char *name, long *out_size) {
     char src[1600];
     if (!find_file(name, src, sizeof(src))) return NULL;
