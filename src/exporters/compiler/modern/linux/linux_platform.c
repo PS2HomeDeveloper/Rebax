@@ -46,7 +46,8 @@ static int require_sdk_file(const char *dir, const char *name, const char *label
 static int configure(const modern_config_t *config) {
     modern_appendf(g_modern_link_pre, sizeof(g_modern_link_pre), "--target=%s -nostdlib -pie -fuse-ld=lld -Wl,--eh-frame-hdr -Wl,--dynamic-linker=%s", config->triple, dynamic_linker(config->triple));
     modern_appendf(g_modern_link_pre, sizeof(g_modern_link_pre), " -Wl,--gc-sections%s", g_modern_release ? " -s" : "");
-    modern_appendf(g_modern_compile_flags, sizeof(g_modern_compile_flags), " -fPIE -nostdlibinc -isystem \"%s/include/c++\" -isystem \"%s/include\"", config->runtime, config->standard);
+    modern_appendf(g_modern_compile_flags, sizeof(g_modern_compile_flags), " -fPIE -nostdlibinc -isystem \"%s/include\"", config->standard);
+    modern_appendf(g_modern_cxx_flags, sizeof(g_modern_cxx_flags), "-isystem \"%s/include/c++\"", config->runtime);
     modern_appendf(g_modern_link_pre, sizeof(g_modern_link_pre), " \"%s/lib/Scrt1.o\" \"%s/lib/crti.o\" \"%s/lib/crtbeginS.o\"", config->standard, config->standard, config->runtime);
     modern_appendf(g_modern_link_post, sizeof(g_modern_link_post), "-L\"%s/lib\" -L\"%s/lib\" -L\"%s/lib\" -lSDL2 -l:libstdc++.a -l:libm.so.6 -l:libdl.so.2 -l:libpthread.so.0 -l:librt.so.1 -l:libc.so.6 -l:libc_nonshared.a -lgcc -lgcc_eh \"%s/lib/crtendS.o\" \"%s/lib/crtn.o\"", config->graphics, config->runtime, config->standard, config->runtime, config->standard);
     if (!require_sdk_file(config->standard, "lib/Scrt1.o", "Linux startup object Scrt1.o")) return 0;

@@ -44,14 +44,12 @@
 
 #define MODERN_MAX_SOURCES 192
 #define MODERN_MAX_ACTIVE 4
-#define MODERN_SDK_OBJECTS 2
 
 typedef struct {
     char source[MODERN_PATH_CAP];
     char object[MODERN_PATH_CAP];
     char command[MODERN_COMMAND_CAP];
     export_shell_step_t process;
-    int sdk_index;
     int started;
     int done;
 } modern_compile_job_t;
@@ -68,26 +66,23 @@ static const modern_target_t MODERN_TARGETS[] = {
     { "macos", "macos-arm64", "arm64-apple-macos11", "", PROJECT_PLATFORM_MACOS, 2, MACOS_ARCHES },
     { "ios", "ios-arm64", "arm64-apple-ios13.0", "", PROJECT_PLATFORM_IOS, 2, IOS_ARCHES }
 };
-static const char *const SDK_LIBRARY_FILES[MODERN_SDK_OBJECTS] = {
-    "engine_context.c", "engine_input.c"
-};
 
 static modern_compile_job_t g_jobs[MODERN_MAX_SOURCES];
 static int g_job_count;
 static int g_next_job;
 static int g_running_jobs;
 static int g_failed_jobs;
-static int g_cache_ready;
-static int g_sdk_seen[MODERN_SDK_OBJECTS];
-static char g_cache_objects[MODERN_SDK_OBJECTS][MODERN_PATH_CAP];
-static char g_cache_root[MODERN_PATH_CAP];
-static char g_cache_work[MODERN_PATH_CAP];
+static int g_prebuilt_usable;
+static int g_prebuilt_count;
+static char g_prebuilt[MODERN_MAX_SOURCES][MODERN_PATH_CAP];
+static char g_modern_triple[96];
 char g_modern_source_dir[MODERN_PATH_CAP];
 char g_modern_sdk_root[MODERN_PATH_CAP];
 char g_modern_output_dir[MODERN_PATH_CAP];
 char g_modern_product_name[128];
 static char g_modern_compiler[MODERN_PATH_CAP];
 char g_modern_compile_flags[8192];
+char g_modern_cxx_flags[2048];
 char g_modern_link_pre[8192];
 char g_modern_link_post[12288];
 char g_modern_target[24];
@@ -219,7 +214,8 @@ static int configure_flags(const modern_target_t *target, int arch_index) {
     snprintf(config.runtime, sizeof(config.runtime), "%s/runtime", g_modern_sdk_root);
     snprintf(config.graphics, sizeof(config.graphics), "%s/graphics", g_modern_sdk_root);
     snprintf(config.empty_sysroot, sizeof(config.empty_sysroot), "%s/Temp/modern-empty-sysroot", rebax_root_dir());
-    g_modern_compile_flags[0] = g_modern_link_pre[0] = g_modern_link_post[0] = '\0';
+    snprintf(g_modern_triple, sizeof(g_modern_triple), "%s", config.triple);
+    g_modern_compile_flags[0] = g_modern_cxx_flags[0] = g_modern_link_pre[0] = g_modern_link_post[0] = '\0';
     rebax_fs_mkdir_p(config.empty_sysroot);
 
     modern_appendf(g_modern_compile_flags, sizeof(g_modern_compile_flags), "--target=%s -std=c11 -Wall -Wextra -DSDL_MAIN_HANDLED=1", config.triple);
@@ -234,33 +230,21 @@ static int configure_flags(const modern_target_t *target, int arch_index) {
     return 1;
 }
 
-static unsigned long long hash_flags(const char *text) {
-    unsigned long long hash = 1469598103934665603ull;
-    for (const unsigned char *p = (const unsigned char *)text; *p; p++) {
-        hash ^= *p;
-        hash *= 1099511628211ull;
-    }
-    return hash;
-}
-
-static int sdk_index_for_source(const char *path) {
-    const char *base = strrchr(path, '/');
-    base = base ? base + 1 : path;
-    for (int i = 0; i < MODERN_SDK_OBJECTS; i++) {
-        if (strcmp(base, SDK_LIBRARY_FILES[i]) == 0) {
-            const char *relative = path + strlen(g_modern_source_dir);
-            if (*relative == '/') relative++;
-            if (strchr(relative, '/') == NULL) return i;
-        }
-    }
-    return -1;
+static int prebuilt_for_source(const char *path, char *out, size_t cap) {
+    if (!g_prebuilt_usable) return 0;
+    const char *relative = path + strlen(g_modern_source_dir);
+    if (*relative == '/') relative++;
+    size_t length = strlen(relative);
+    if (strchr(relative, '/') != NULL || length < 3 || strcmp(relative + length - 2, ".c") != 0) return 0;
+    snprintf(out, cap, "%s/rebax/obj/%.*s.o", g_modern_sdk_root, (int)(length - 2), relative);
+    return modern_is_regular_file(out);
 }
 
 static void build_compile_command(modern_compile_job_t *job) {
     job->command[0] = '\0';
     append_quoted(job->command, sizeof(job->command), g_modern_compiler);
     int is_cpp = strstr(job->source, ".cpp") != NULL || strstr(job->source, ".cc") != NULL || strstr(job->source, ".cxx") != NULL;
-    modern_appendf(job->command, sizeof(job->command), " %s %s -c ", g_modern_compile_flags,
+    modern_appendf(job->command, sizeof(job->command), " %s %s %s -c ", is_cpp ? g_modern_cxx_flags : "", g_modern_compile_flags,
                    is_cpp ? "-x c++ -std=c++17 -fno-exceptions -fno-rtti" : "");
     append_quoted(job->command, sizeof(job->command), job->source);
     modern_appendf(job->command, sizeof(job->command), " -o ");
@@ -268,7 +252,7 @@ static void build_compile_command(modern_compile_job_t *job) {
     modern_appendf(job->command, sizeof(job->command), " 2>&1");
 }
 
-static int add_compile_job(const char *source, const char *object, int sdk_index) {
+static int add_compile_job(const char *source, const char *object) {
     if (g_job_count >= MODERN_MAX_SOURCES) {
         log_pushf("[modern] FAILED: the export contains more than %d C source files.", MODERN_MAX_SOURCES);
         g_modern_status = MODERN_EXPORT_FAILED;
@@ -278,7 +262,6 @@ static int add_compile_job(const char *source, const char *object, int sdk_index
     memset(job, 0, sizeof(*job));
     snprintf(job->source, sizeof(job->source), "%s", source);
     snprintf(job->object, sizeof(job->object), "%s", object);
-    job->sdk_index = sdk_index;
     build_compile_command(job);
     return 1;
 }
@@ -291,13 +274,18 @@ static void collect_source(const char *path, void *user_data) {
                  (length >= 3 && strcmp(path + length - 3, ".cc") == 0) ||
                  (length >= 4 && strcmp(path + length - 4, ".cxx") == 0);
     if ((!is_c && !is_cpp) || g_modern_status == MODERN_EXPORT_FAILED) return;
-    int sdk_index = sdk_index_for_source(path);
-    if (sdk_index >= 0) g_sdk_seen[sdk_index] = 1;
-    if (sdk_index >= 0 && g_cache_ready) return;
     char object[MODERN_PATH_CAP];
-    if (sdk_index >= 0) snprintf(object, sizeof(object), "%s/sdk_%d.o", g_cache_work, sdk_index);
-    else snprintf(object, sizeof(object), "%s/app_%03d.o", g_build_dir, g_job_count);
-    add_compile_job(path, object, sdk_index);
+    if (prebuilt_for_source(path, object, sizeof(object))) {
+        if (g_prebuilt_count >= MODERN_MAX_SOURCES) {
+            log_pushf("[modern] FAILED: the export contains more than %d C source files.", MODERN_MAX_SOURCES);
+            g_modern_status = MODERN_EXPORT_FAILED;
+            return;
+        }
+        snprintf(g_prebuilt[g_prebuilt_count++], sizeof(g_prebuilt[0]), "%s", object);
+        return;
+    }
+    snprintf(object, sizeof(object), "%s/app_%03d.o", g_build_dir, g_job_count);
+    add_compile_job(path, object);
 }
 
 static void reset_shared_export_data(void) {
@@ -312,25 +300,23 @@ static void reset_shared_export_data(void) {
     memset(g_image_specs, 0, sizeof(g_image_specs));
 }
 
-static int prepare_cache(void) {
-    char key[1024];
-    snprintf(key, sizeof(key), "native2|%s|%s|%s|%s|%s|%s", g_modern_target, g_modern_arch, MODERN_SDK_VERSION,
-             g_modern_compiler, g_modern_compile_flags, g_modern_link_post);
-    unsigned long long hash = hash_flags(key);
-    snprintf(g_cache_root, sizeof(g_cache_root), "%s/Cache/modern_sdk/%s-%s-%s-%016llx",
-             rebax_root_dir(), g_modern_target, g_modern_arch, MODERN_SDK_VERSION, hash);
-    snprintf(g_cache_work, sizeof(g_cache_work), "%s/cache_work", g_build_dir);
-    rebax_fs_mkdir_p(g_cache_work);
-    char ready[MODERN_PATH_CAP];
-    snprintf(ready, sizeof(ready), "%s/.ready", g_cache_root);
-    g_cache_ready = modern_is_regular_file(ready);
-    for (int i = 0; i < MODERN_SDK_OBJECTS; i++) {
-        snprintf(g_cache_objects[i], sizeof(g_cache_objects[i]), "%s/sdk_%d.o", g_cache_root, i);
-        if (g_cache_ready && !modern_is_regular_file(g_cache_objects[i])) g_cache_ready = 0;
+static void prepare_prebuilt(void) {
+    char path[MODERN_PATH_CAP], line[256], expected[160];
+    g_prebuilt_usable = 0;
+    g_prebuilt_count = 0;
+    snprintf(path, sizeof(path), "%s/rebax/obj/manifest.txt", g_modern_sdk_root);
+    snprintf(expected, sizeof(expected), "target=%s", g_modern_triple);
+    FILE *file = fopen(path, "r");
+    if (file != NULL) {
+        while (fgets(line, sizeof(line), file) != NULL) {
+            size_t length = strlen(line);
+            while (length > 0 && (line[length - 1] == '\n' || line[length - 1] == '\r')) line[--length] = '\0';
+            if (strcmp(line, expected) == 0) g_prebuilt_usable = 1;
+        }
+        fclose(file);
     }
-    if (g_cache_ready) log_pushf("[modern] SDK cache hit: %s", g_cache_root);
-    else log_pushf("[modern] SDK cache miss; building platform SDK objects for %s-%s.", g_modern_target, g_modern_arch);
-    return 1;
+    if (g_prebuilt_usable) log_pushf("[modern] using the precompiled SDK objects for %s-%s.", g_modern_target, g_modern_arch);
+    else log_pushf("[modern] this SDK package has no precompiled objects for %s-%s; compiling the SDK sources.", g_modern_target, g_modern_arch);
 }
 
 static int write_scene_data(const char *project_root) {
@@ -464,23 +450,12 @@ static void prepare_export(void) {
         g_modern_status = MODERN_EXPORT_FAILED;
         return;
     }
-    if (!prepare_cache()) {
-        log_push("[modern] FAILED: cannot prepare the SDK object cache.");
-        g_modern_status = MODERN_EXPORT_FAILED;
-        return;
-    }
-    memset(g_sdk_seen, 0, sizeof(g_sdk_seen));
+    prepare_prebuilt();
     memset(g_jobs, 0, sizeof(g_jobs));
     g_job_count = g_next_job = g_running_jobs = g_failed_jobs = 0;
+    g_prebuilt_count = 0;
     rebax_fs_walk_files(g_modern_source_dir, collect_source, NULL);
     if (g_modern_status == MODERN_EXPORT_FAILED) return;
-    for (int i = 0; i < MODERN_SDK_OBJECTS; i++) {
-        if (!g_sdk_seen[i]) {
-            log_pushf("[modern] FAILED: required modern SDK source is missing from the export tree: %s", SDK_LIBRARY_FILES[i]);
-            g_modern_status = MODERN_EXPORT_FAILED;
-            return;
-        }
-    }
     if (g_job_count == 0) {
         log_push("[modern] FAILED: there are no application sources to compile.");
         g_modern_status = MODERN_EXPORT_FAILED;
@@ -494,7 +469,7 @@ static void prepare_export(void) {
 static int start_next_jobs(void) {
     while (g_running_jobs < MODERN_MAX_ACTIVE && g_next_job < g_job_count) {
         modern_compile_job_t *job = &g_jobs[g_next_job++];
-        if (!rebax_fs_mkdir_p(job->sdk_index >= 0 ? g_cache_work : g_build_dir)) {
+        if (!rebax_fs_mkdir_p(g_build_dir)) {
             log_pushf("[modern] FAILED: cannot create an object output directory for %s.", job->source);
             return 0;
         }
@@ -519,54 +494,17 @@ static void cancel_active_jobs(void) {
     g_running_jobs = 0;
 }
 
-static int finish_compilation(void) {
-    char ready[MODERN_PATH_CAP];
-    if (!g_cache_ready) {
-        if (!rebax_fs_mkdir_p(g_cache_root)) {
-            log_pushf("[modern] FAILED: cannot create SDK cache folder: %s", g_cache_root);
-            return 0;
-        }
-        for (int i = 0; i < MODERN_SDK_OBJECTS; i++) {
-            int found = 0;
-            for (int j = 0; j < g_job_count; j++) {
-                if (g_jobs[j].sdk_index == i) {
-                    if (!rebax_fs_copy_file(g_jobs[j].object, g_cache_objects[i])) {
-                        log_pushf("[modern] FAILED: could not store SDK object %s in the cache.", SDK_LIBRARY_FILES[i]);
-                        return 0;
-                    }
-                    found = 1;
-                    break;
-                }
-            }
-            if (!found) {
-                log_pushf("[modern] FAILED: compiler did not produce a cached SDK object for %s.", SDK_LIBRARY_FILES[i]);
-                return 0;
-            }
-        }
-        snprintf(ready, sizeof(ready), "%s/.ready", g_cache_root);
-        if (!rebax_fs_write_atomic(ready, MODERN_SDK_VERSION, sizeof(MODERN_SDK_VERSION) - 1)) {
-            log_pushf("[modern] FAILED: cannot mark the SDK cache as complete: %s", ready);
-            return 0;
-        }
-        g_cache_ready = 1;
-        log_pushf("[modern] SDK object cache created: %s", g_cache_root);
-    }
-    return 1;
-}
-
 static void build_link_command(char *command, size_t cap) {
     command[0] = '\0';
     append_quoted(command, cap, g_modern_compiler);
     modern_appendf(command, cap, " %s", g_modern_link_pre);
     for (int i = 0; i < g_job_count; i++) {
-        modern_compile_job_t *job = &g_jobs[i];
-        if (job->sdk_index >= 0) continue;
         modern_appendf(command, cap, " ");
-        append_quoted(command, cap, job->object);
+        append_quoted(command, cap, g_jobs[i].object);
     }
-    for (int i = 0; i < MODERN_SDK_OBJECTS; i++) {
+    for (int i = 0; i < g_prebuilt_count; i++) {
         modern_appendf(command, cap, " ");
-        append_quoted(command, cap, g_cache_objects[i]);
+        append_quoted(command, cap, g_prebuilt[i]);
     }
     for (int i = 0; i < g_extra_libs_count; i++) modern_appendf(command, cap, " %s", g_extra_libs[i]);
     modern_appendf(command, cap, " %s -o ", g_modern_link_post);
@@ -668,10 +606,6 @@ void modern_export_update(void) {
         return;
     }
     if (g_next_job < g_job_count || pending > 0 || g_running_jobs > 0) return;
-    if (!finish_compilation()) {
-        g_modern_status = MODERN_EXPORT_FAILED;
-        return;
-    }
     if (!run_link()) {
         g_modern_status = MODERN_EXPORT_FAILED;
         return;
@@ -779,7 +713,7 @@ int modern_diagnostics_prepare(const char *work_dir, const char *relative_source
         snprintf(source_path, sizeof(source_path), "%s/project/%s", g_modern_source_dir, relative_source);
         command[0] = '\0';
         append_quoted(command, command_cap, g_modern_compiler);
-        modern_appendf(command, command_cap, " %s %s -fsyntax-only -fno-color-diagnostics -fno-caret-diagnostics -ferror-limit=60 ", g_modern_compile_flags,
+        modern_appendf(command, command_cap, " %s %s %s -fsyntax-only -fno-color-diagnostics -fno-caret-diagnostics -ferror-limit=60 ", is_cpp ? g_modern_cxx_flags : "", g_modern_compile_flags,
                        is_cpp ? "-x c++ -std=c++17 -fno-exceptions -fno-rtti" : "");
         append_quoted(command, command_cap, source_path);
         modern_appendf(command, command_cap, " 2>&1");

@@ -69,6 +69,7 @@ extern char g_modern_arch[32];
 extern char g_modern_sdk_root[MODERN_PATH_CAP];
 extern char g_modern_source_dir[MODERN_PATH_CAP];
 extern char g_modern_compile_flags[8192];
+extern char g_modern_cxx_flags[2048];
 extern char g_modern_link_pre[8192];
 extern char g_modern_link_post[12288];
 extern char g_modern_link_output[MODERN_PATH_CAP];

@@ -1,0 +1,112 @@
+import argparse
+import concurrent.futures
+import os
+import subprocess
+import sys
+import tempfile
+
+TARGETS = {
+    "android-arm64-v8a": "aarch64-linux-android21",
+    "android-armeabi-v7a": "armv7a-linux-androideabi21",
+    "android-x86": "i686-linux-android21",
+    "android-x86_64": "x86_64-linux-android21",
+    "linux-arm64": "aarch64-linux-gnu",
+    "linux-arm": "armv7-linux-gnueabihf",
+    "linux-x86": "i686-linux-gnu",
+    "linux-x86_64": "x86_64-linux-gnu",
+    "windows-arm64": "aarch64-w64-mingw32",
+    "windows-arm": "armv7-w64-mingw32",
+    "windows-x86": "i686-w64-mingw32",
+    "windows-x86_64": "x86_64-w64-mingw32",
+    "macos-arm64": "arm64-apple-macos11",
+    "macos-x86_64": "x86_64-apple-macos11",
+    "ios-arm64": "arm64-apple-ios13.0",
+    "ios-simulator-x86_64": "x86_64-apple-ios13.0-simulator",
+}
+
+PROJECT_DEPENDENT = {"rebax.c", "image_decode.c"}
+
+
+def platform_flags(target, root, empty):
+    standard = os.path.join(root, "standard")
+    graphics = os.path.join(root, "graphics")
+    family = target.split("-")[0]
+    if family == "android":
+        return ["--sysroot=" + standard, "-fPIC"]
+    if family == "windows":
+        return ["--sysroot=" + standard]
+    if family == "linux":
+        return ["-fPIE", "-nostdlibinc", "-isystem", os.path.join(standard, "include")]
+    return [
+        "-nostdlibinc", "-isysroot", empty,
+        "-isystem", os.path.join(standard, "include"),
+        "-F" + os.path.join(standard, "System", "Library", "Frameworks"),
+        "-F" + os.path.join(graphics, "System", "Library", "Frameworks"),
+    ]
+
+
+def sources(rebax):
+    found = []
+    for sub in (os.path.join("api", "src"), os.path.join("systems", "nodes", "src")):
+        directory = os.path.join(rebax, sub)
+        if not os.path.isdir(directory):
+            continue
+        for name in sorted(os.listdir(directory)):
+            if name.endswith(".c") and name not in PROJECT_DEPENDENT:
+                found.append(os.path.join(directory, name))
+    return found
+
+
+def compile_one(clang, flags, source, output):
+    command = [clang] + flags + ["-c", source, "-o", output]
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if result.stdout:
+        print(result.stdout, end="")
+    if result.returncode != 0:
+        raise RuntimeError("compile failed: " + source)
+    return output
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", required=True)
+    parser.add_argument("--target", required=True)
+    parser.add_argument("--clang", required=True)
+    args = parser.parse_args()
+    if args.target not in TARGETS:
+        sys.exit("unknown target: " + args.target)
+    triple = TARGETS[args.target]
+    root = os.path.abspath(args.root)
+    rebax = os.path.join(root, "rebax")
+    out = os.path.join(rebax, "obj")
+    os.makedirs(out, exist_ok=True)
+    with tempfile.TemporaryDirectory() as empty:
+        flags = [
+            "--target=" + triple, "-std=c11", "-Wall", "-Wextra", "-Wno-unused-parameter", "-DSDL_MAIN_HANDLED=1",
+            "-Os", "-DNDEBUG", "-ffunction-sections", "-fdata-sections",
+        ] + platform_flags(args.target, root, empty) + [
+            "-I" + os.path.join(rebax, "include"),
+            "-I" + os.path.join(rebax, "api", "include"),
+            "-I" + os.path.join(rebax, "api", "src"),
+            "-I" + os.path.join(rebax, "systems", "nodes", "src"),
+            "-I" + os.path.join(root, "graphics", "include"),
+            "-I" + os.path.join(root, "graphics", "include", "SDL2"),
+        ]
+        names = []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as pool:
+            jobs = []
+            for source in sources(rebax):
+                name = os.path.splitext(os.path.basename(source))[0] + ".o"
+                names.append(name)
+                jobs.append(pool.submit(compile_one, args.clang, flags, source, os.path.join(out, name)))
+            for job in jobs:
+                job.result()
+    with open(os.path.join(out, "manifest.txt"), "w", encoding="utf-8") as f:
+        f.write("target=" + triple + "\n")
+        for name in sorted(names):
+            f.write("object=" + name + "\n")
+    print(len(names), "objects for", args.target)
+
+
+if __name__ == "__main__":
+    main()
