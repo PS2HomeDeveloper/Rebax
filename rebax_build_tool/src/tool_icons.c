@@ -17,7 +17,7 @@
 #define STBI_ONLY_PNG
 #define STBI_NO_HDR
 #define STBI_NO_LINEAR
-#include "../../third_party/stb_image.h"
+#include "../../third_party/stb/image.h"
 
 #define NANOSVG_IMPLEMENTATION
 #define NANOSVG_ALL_COLOR_KEYWORDS

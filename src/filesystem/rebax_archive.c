@@ -28,7 +28,7 @@
 #endif
 
 #include "filesystem/rebax_fs.h"
-#include "xz_embedded.h"
+#include "xz/embedded.h"
 
 #define IN_CHUNK (64u * 1024u)
 #define OUT_CHUNK (256u * 1024u)

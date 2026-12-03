@@ -7,9 +7,10 @@ Rebax Engine includes and uses the third-party software listed below. Each compo
 | Component | Version | License | Location | Project |
 | --- | --- | --- | --- | --- |
 | Mbed TLS | 3.6.7 | Apache License 2.0 | `third_party/mbedtls` | https://github.com/Mbed-TLS/mbedtls |
-| stb_image | 2.30 | Public domain or MIT | `third_party/stb_image.h` | https://github.com/nothings/stb |
-| stb_truetype | 1.26 | Public domain or MIT | `third_party/stb_truetype.h` | https://github.com/nothings/stb |
-| XZ Embedded | master | BSD Zero Clause (0BSD) | `third_party/xz_embedded.c`, `third_party/xz_embedded.h` | https://tukaani.org/xz/embedded.html |
+| stb_image | 2.30 | Public domain or MIT | `third_party/stb/image.h` | https://github.com/nothings/stb |
+| stb_image_write | 0.92 | Public domain | `third_party/stb/image_write.h` | https://github.com/nothings/stb |
+| stb_truetype | 1.26 | Public domain or MIT | `third_party/stb/truetype.h` | https://github.com/nothings/stb |
+| XZ Embedded | master | BSD Zero Clause (0BSD) | `third_party/xz/embedded.c`, `third_party/xz/embedded.h` | https://tukaani.org/xz/embedded.html |
 | LZMA SDK (LZMA2 encoder) | 7-Zip | Public domain | `rebax_build_tool/src/lzma2_encoder.c` | https://www.7-zip.org/sdk.html |
 | Mozilla CA certificate bundle | | Mozilla Public License 2.0 | `resources/certs/cacert.pem` | https://curl.se/docs/caextract.html |
 | Space Grotesk font | | SIL Open Font License 1.1 | `resources/fonts` (license in `resources/fonts/OFL.txt`) | https://github.com/floriankarsten/space-grotesk |

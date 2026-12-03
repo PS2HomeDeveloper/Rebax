@@ -175,8 +175,8 @@ int shell_step_start(export_shell_step_t *step, const char *command) {
         return 0;
     }
     step->fd = fileno(step->pipe);
-    #if defined(_WIN32)
-    int flags = _setmode(step->fd, _O_BINARY);
+#if defined(_WIN32)
+    _setmode(step->fd, _O_BINARY);
 #else
     int flags = fcntl(step->fd, F_GETFL, 0);
     fcntl(step->fd, F_SETFL, flags | O_NONBLOCK);

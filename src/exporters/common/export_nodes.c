@@ -43,13 +43,13 @@
  * library (audio, network...) declares its requirement in its own file - the
  * exporter needs no changes at all */
 
-static void add_unique_flag(char list[][160], int *count, const char *value) {
+static void add_unique_flag(char list[][512], int *count, const char *value) {
     for (int i = 0; i < *count; i++) {
         if (strcmp(list[i], value) == 0) return;
     }
     if (*count >= MAX_EXTRA_FLAGS) return;
-    strncpy(list[*count], value, 159);
-    list[*count][159] = '\0';
+    strncpy(list[*count], value, 511);
+    list[*count][511] = '\0';
     (*count)++;
 }
 
@@ -58,7 +58,7 @@ static void add_unique_flag(char list[][160], int *count, const char *value) {
  * block comments) or the end of line) and adds it to the corresponding array -
  * making no assumptions about any particular node or library */
 static void scan_line_for_marker(const char *line, const char *marker,
-                                  char list[][160], int *count) {
+                                  char list[][512], int *count) {
     const char *p = strstr(line, marker);
     if (p == NULL) return;
     p += strlen(marker);

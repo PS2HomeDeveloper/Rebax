@@ -314,7 +314,7 @@ ifeq ($(RBX_TOOL_READY),1)
 endif
 
 MBEDTLS_SRCS := $(sort $(wildcard third_party/mbedtls/library/*.c))
-RTOOL_THIRD_PARTY := third_party/xz_embedded.c $(MBEDTLS_SRCS) $(wildcard src/network/*.c) src/filesystem/rebax_archive.c src/filesystem/rebax_fs.c src/filesystem/rebax_fs_tree.c src/filesystem/path_utils.c $(wildcard src/libraries/apk/*.c) $(wildcard src/libraries/bytes/*.c) $(wildcard src/libraries/zip/*.c)
+RTOOL_THIRD_PARTY := third_party/xz/embedded.c $(MBEDTLS_SRCS) $(wildcard src/network/*.c) src/filesystem/rebax_archive.c src/filesystem/rebax_fs.c src/filesystem/rebax_fs_tree.c src/filesystem/path_utils.c $(wildcard src/libraries/apk/*.c) $(wildcard src/libraries/bytes/*.c) $(wildcard src/libraries/zip/*.c)
 RTOOL_HEADERS := $(wildcard src/network/*.h) $(wildcard src/filesystem/*.h) $(wildcard src/libraries/apk/*.h) $(wildcard src/libraries/bytes/*.h) $(wildcard src/libraries/zip/*.h)
 RTOOL_INCLUDES := -Isdk/modern/api/src -Ithird_party -Ithird_party/mbedtls/include -Isrc
 RTOOL_LIBS := -lm
@@ -419,7 +419,7 @@ NODE_SIM_REGISTRY_GENERATED := $(GEN_DIR)/node_sim_registry_generated.h
 NODE_TYPES_HEADER := $(GEN_DIR)/node_types.h
 SRCS := $(call rwildcard,$(SRC_DIR)/,*.c)
 SRC_OBJS := $(patsubst $(SRC_DIR)/%.c,$(OBJ_DIR)/%.o,$(SRCS))
-THIRD_PARTY_SRCS := third_party/xz_embedded.c $(MBEDTLS_SRCS)
+THIRD_PARTY_SRCS := third_party/xz/embedded.c $(MBEDTLS_SRCS)
 CACHE_OBJ := $(CACHE_DIR)/obj/$(TARGET_PLATFORM)_$(TARGET_ARCH)
 THIRD_PARTY_OBJS := $(patsubst third_party/%.c,$(CACHE_OBJ)/third_party/%.o,$(THIRD_PARTY_SRCS))
 SDK_IMAGE_SRCS := $(sort $(wildcard sdk/modern/api/src/image_*.c))
@@ -588,10 +588,10 @@ apk-package: $(OBJS)
 	$(if $(filter 1,$(APK_PART)),,@$(RTOOL) rm $(APK_STAGE))
 	$(if $(filter 1,$(APK_PART)),@echo Android $(TARGET_ARCH) staged,@echo APK ready: $(APK_OUT))
 
-CFLAGS := -Wall -Wextra -std=c11 -D_POSIX_C_SOURCE=200809L -DREBAX_ENGINE_VERSION=$(patsubst v%,%,$(ENGINE_VERSION)) -I$(SRC_DIR) $(addprefix -I,$(sort $(dir $(call rwildcard,$(NODE_SDK_DIR)/,*.h)))) $(addprefix -I,$(sort $(dir $(call rwildcard,sdk/common/,*.h)))) -Ithird_party -Ithird_party/mbedtls/include -I$(GEN_DIR) -MMD -MP
+CFLAGS := -Wall -Wextra -std=c11 -D_POSIX_C_SOURCE=200809L -DREBAX_ENGINE_VERSION=$(patsubst v%,%,$(ENGINE_VERSION)) -I$(SRC_DIR) $(addprefix -I,$(sort $(dir $(call rwildcard,$(NODE_SDK_DIR)/,*.h)))) $(addprefix -I,$(sort $(dir $(call rwildcard,sdk/common/,*.h)))) -Ithird_party -Ithird_party/mbedtls/include -Isdk/modern/api/src -I$(GEN_DIR) -MMD -MP
 ifeq ($(TARGET_PLATFORM),android)
   CFLAGS += -fPIC
 endif
-$(CACHE_OBJ)/third_party/xz_embedded.o: CFLAGS += -O3
+$(CACHE_OBJ)/third_party/xz/embedded.o: CFLAGS += -O3
 $(CACHE_OBJ)/third_party/mbedtls/%.o: CFLAGS += -w -O2
 $(OBJ_DIR)/filesystem/rebax_fs.o: CFLAGS += -O2

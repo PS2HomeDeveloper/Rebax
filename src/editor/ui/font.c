@@ -17,7 +17,7 @@
 #include <string.h>
 
 #define STB_TRUETYPE_IMPLEMENTATION
-#include "stb_truetype.h"
+#include "stb/truetype.h"
 
 #include "editor/ui/font.h"
 #include "editor/ui/text_shaping.h"

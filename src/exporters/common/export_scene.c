@@ -147,7 +147,7 @@ void export_scene_walk_rscene_files(const char *dir_path, void (*on_file)(const 
 }
 
 #include "dev_systems/nodes/runtime/node_registry.h"
-#include "stb_image.h"
+#include "stb/image.h"
 
 export_rscene_node_t g_parsed_nodes[EXPORT_MAX_NODES_PER_SCENE];
 int g_parsed_node_count = 0;

@@ -1,7 +1,7 @@
 /* Generated from xz-embedded-master; implementation amalgamation. */
 #include <stdint.h>
 #include <stddef.h>
-#include "xz_embedded.h"
+#include "xz/embedded.h"
 /* SPDX-License-Identifier: 0BSD */
 
 /*
@@ -41,7 +41,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "xz_embedded.h"
+#include "xz/embedded.h"
 
 #define kmalloc(size, flags) malloc(size)
 #define kfree(ptr) free(ptr)

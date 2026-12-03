@@ -72,7 +72,9 @@ int storage_volumes_list(storage_volume_t *out, int max) {
     n = scan(out, n, max, "/mnt/media_rw", "USB ", NULL);
 #else
     const char *home = getenv("HOME");
+#if !defined(__APPLE__)
     const char *user = getenv("USER");
+#endif
     if (home && rebax_fs_is_dir(home)) n = add(out, n, max, home, "Home");
 #if defined(__APPLE__)
     n = scan(out, n, max, "/Volumes", "", NULL);

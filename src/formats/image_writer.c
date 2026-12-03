@@ -20,7 +20,7 @@
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #pragma GCC diagnostic ignored "-Wunused-function"
-#include "stb_image_write.h"
+#include "stb/image_write.h"
 
 #include "formats/image_writer.h"
 #include "formats/tim/tim_codec.h"
