@@ -44,25 +44,12 @@ int node_source_is_ps1(void) {
     return strcmp(g_sdk_name, "ps1") == 0;
 }
 
-#include <dirent.h>
-
 static int find_file(const char *name, char *out, size_t cap) {
     for (int d = 0; d < NODE_SOURCE_DIR_COUNT; d++) {
         snprintf(out, cap, "%s/%s/%s", g_runtime_root, NODE_SOURCE_DIRS[d], name);
         if (rebax_fs_exists(out)) return 1;
     }
     return 0;
-}
-
-int node_source_list(node_source_name_cb callback, void *user) {
-    char dir_path[1600];
-    snprintf(dir_path, sizeof(dir_path), "%s/%s", g_runtime_root, NODE_SOURCE_DIRS[0]);
-    DIR *dir = opendir(dir_path);
-    if (dir == NULL) return 0;
-    struct dirent *entry;
-    while ((entry = readdir(dir)) != NULL) callback(entry->d_name, user);
-    closedir(dir);
-    return 1;
 }
 
 int node_source_copy(const char *name, const char *dest_path) {

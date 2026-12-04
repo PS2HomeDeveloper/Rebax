@@ -41,6 +41,8 @@ typedef struct {
     int inc_count;
     const char *const *libs;
     int lib_count;
+    const char *const *objects;
+    int object_count;
     const char *const *cflags;
     int cflag_count;
     const char *const *ldflags;

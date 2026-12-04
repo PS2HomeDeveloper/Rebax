@@ -138,30 +138,16 @@ int export_use_prebuilt(const char *unit) {
         size_t length = strlen(line);
         while (length > 0 && line[length - 1] == '\r') line[--length] = '\0';
         char *mark = strstr(line, key);
-        if (mark == NULL || mark - line > 5) continue;
+        if (mark == NULL || mark - line > 6) continue;
         if (strncmp(line, "libs", 4) == 0) add_unique_flag(g_extra_libs, &g_extra_libs_count, mark + strlen(key));
         else if (strncmp(line, "incs", 4) == 0) add_unique_flag(g_extra_incs, &g_extra_incs_count, mark + strlen(key));
+        else if (strncmp(line, "needs", 5) == 0) {
+            if (strcmp(mark + strlen(key), "image_loader") == 0) g_needs_image_loader = 1;
+            else if (strcmp(mark + strlen(key), "engine_context") == 0) g_needs_engine_context_stub = 1;
+        }
     }
     free(info);
     return 1;
-}
-
-typedef struct {
-    char (*names)[96];
-    int count;
-    int capacity;
-} node_name_list_t;
-
-static void collect_node_name(const char *name, void *user) {
-    node_name_list_t *list = (node_name_list_t *)user;
-    size_t len = strlen(name);
-    if (len < 3 || strcmp(name + len - 2, ".c") != 0 || len >= 96) return;
-    if (list->count == list->capacity) {
-        list->capacity = list->capacity ? list->capacity * 2 : 32;
-        list->names = realloc(list->names, (size_t)list->capacity * sizeof(list->names[0]));
-        if (list->names == NULL) { list->count = 0; list->capacity = 0; return; }
-    }
-    strcpy(list->names[list->count++], name);
 }
 
 static int type_is_used(const char *type_name) {
@@ -171,16 +157,10 @@ static int type_is_used(const char *type_name) {
 }
 
 static int include_node(const char *type_name, const char *base_name, const char *dest_src_dir) {
-    char name_c[100], name_h[100], dst_c[1600], dst_h[1600], typed_h[100], typed_dst[1600];
-    snprintf(name_c, sizeof(name_c), "%s.c", base_name);
+    char name_h[100], dst_h[1600], typed_h[100], typed_dst[1600];
     snprintf(name_h, sizeof(name_h), "%s.h", base_name);
-    snprintf(dst_c, sizeof(dst_c), "%s/%s.c", dest_src_dir, base_name);
     snprintf(dst_h, sizeof(dst_h), "%s/%s.h", dest_src_dir, base_name);
-    if (node_source_is_modern()) {
-        if (!export_use_prebuilt(base_name)) return 0;
-    } else {
-        if (!node_source_copy(name_c, dst_c)) return 0;
-    }
+    if (!export_use_prebuilt(base_name)) return 0;
     node_source_copy(name_h, dst_h);
     size_t k = 0;
     for (; type_name[k] != '\0' && k < 90; k++) typed_h[k] = (char)tolower((unsigned char)type_name[k]);
@@ -192,13 +172,12 @@ static int include_node(const char *type_name, const char *base_name, const char
         return 0;
     }
     scan_node_source_for_export_flags(typed_h);
-    if (!node_source_is_modern()) scan_node_source_for_export_flags(name_c);
     scan_node_source_for_export_flags(name_h);
     log_pushf("[exporter] included node type: %s (%s)", type_name, base_name);
     return 1;
 }
 
-static int include_modern_nodes(const char *dest_src_dir, int *matched) {
+static int include_package_nodes(const char *dest_src_dir, int *matched) {
     long size = 0;
     char *info = node_source_read_object_file("package.txt", &size);
     if (info == NULL) {
@@ -219,40 +198,7 @@ static int include_modern_nodes(const char *dest_src_dir, int *matched) {
 
 int export_nodes_copy_matched(const char *dest_src_dir) {
     int matched_count = 0;
-    if (node_source_is_modern()) {
-        if (!include_modern_nodes(dest_src_dir, &matched_count)) return 0;
-    } else {
-        node_name_list_t node_names = {0};
-        if (!node_source_list(collect_node_name, &node_names)) {
-            log_pushf("[exporter] failed to open node resources: %s", g_nodes_src_dir);
-            return 0;
-        }
-        for (int n = 0; n < node_names.count; n++) {
-            long size = 0;
-            char *content = node_source_read(node_names.names[n], &size);
-            if (content == NULL) continue;
-            char *at_node = strstr(content, "@NODE");
-            char *name_kv = at_node != NULL ? strstr(at_node, "name=") : NULL;
-            if (name_kv == NULL) { free(content); continue; }
-            name_kv += 5;
-            char type_name[64];
-            int i = 0;
-            while (name_kv[i] != '\0' && name_kv[i] != ' ' && name_kv[i] != '\n' && name_kv[i] != '*' && i < 63) {
-                type_name[i] = name_kv[i];
-                i++;
-            }
-            type_name[i] = '\0';
-            free(content);
-            if (!type_is_used(type_name)) continue;
-            char base_name[64];
-            snprintf(base_name, sizeof(base_name), "%s", node_names.names[n]);
-            char *ext_dot = strrchr(base_name, '.');
-            if (ext_dot) *ext_dot = '\0';
-            if (!include_node(type_name, base_name, dest_src_dir)) { free(node_names.names); return 0; }
-            matched_count++;
-        }
-        free(node_names.names);
-    }
+    if (!include_package_nodes(dest_src_dir, &matched_count)) return 0;
 
     { char dst[1600]; snprintf(dst,sizeof(dst),"%s/node_interface.h",dest_src_dir); if(!node_source_copy("node_interface.h",dst)) return 0; }
     scan_node_source_for_export_flags("node_interface.h");
@@ -314,9 +260,8 @@ int export_nodes_copy_matched(const char *dest_src_dir) {
     }
 
     if (node_source_is_ps1()) {
-        static const char *PS1_RUNTIME_FILES[] = {
-            "engine_context.h", "engine_context.c", "ps1_tim.h", "ps1_tim.c", "embedded_images.h"
-        };
+        static const char *PS1_RUNTIME_FILES[] = { "engine_context.h", "ps1_tim.h", "embedded_images.h" };
+        if (!export_use_prebuilt("engine_context") || !export_use_prebuilt("ps1_tim")) return 0;
         for (size_t i = 0; i < sizeof(PS1_RUNTIME_FILES) / sizeof(PS1_RUNTIME_FILES[0]); i++) {
             char dst[1600];
             snprintf(dst, sizeof(dst), "%s/%s", dest_src_dir, PS1_RUNTIME_FILES[i]);
@@ -420,8 +365,16 @@ int export_nodes_copy_matched(const char *dest_src_dir) {
         };
         for (size_t f = 0; f < sizeof(IMAGE_LOADER_FILES) / sizeof(IMAGE_LOADER_FILES[0]); f++) {
             if (IMAGE_LOADER_FILES[f] == NULL) continue;
-            { char dst[1600]; snprintf(dst,sizeof(dst),"%s/%s",dest_src_dir,IMAGE_LOADER_FILES[f]); if(!node_source_copy(IMAGE_LOADER_FILES[f],dst)) return 0; }
-            scan_node_source_for_export_flags(IMAGE_LOADER_FILES[f]);
+            const char *file = IMAGE_LOADER_FILES[f];
+            size_t file_length = strlen(file);
+            if (file_length > 2 && strcmp(file + file_length - 2, ".c") == 0 && strcmp(file, "image_loader.c") != 0) {
+                char unit[96];
+                snprintf(unit, sizeof(unit), "%.*s", (int)(file_length - 2), file);
+                if (!export_use_prebuilt(unit)) return 0;
+                continue;
+            }
+            { char dst[1600]; snprintf(dst,sizeof(dst),"%s/%s",dest_src_dir,file); if(!node_source_copy(file,dst)) return 0; }
+            scan_node_source_for_export_flags(file);
         }
         log_push("[exporter] included only image loader units required by project assets.");
     }

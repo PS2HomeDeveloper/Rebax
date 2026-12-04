@@ -19,7 +19,6 @@
 
 #include <gsKit.h>
 
-#include "image_decoder.h"
 #include "image_loader_internal.h"
 
 #define TIM_ID              0x00000010

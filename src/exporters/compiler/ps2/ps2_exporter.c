@@ -116,6 +116,7 @@ int ps2_export_start(const char *exe_name, int is_release, const char *output_di
     g_used_types_count = 0;
     g_sdk_types_count = 0;
     g_needs_image_loader = 0;
+    g_prebuilt_objects_count = 0;
     g_needs_engine_context_stub = 0;
     g_extra_libs_count = 0;
     g_extra_incs_count = 0;
@@ -244,6 +245,10 @@ void ps2_export_update(void) {
                 config.inc_count = inc_count;
                 config.libs = libs;
                 config.lib_count = lib_count;
+                const char *objects[EXPORT_MAX_PREBUILT];
+                for (int i = 0; i < g_prebuilt_objects_count; i++) objects[i] = g_prebuilt_objects[i];
+                config.objects = objects;
+                config.object_count = g_prebuilt_objects_count;
 
                 export_trace("trace: starting build");
                 if (!ps2_build_start(&config)) {

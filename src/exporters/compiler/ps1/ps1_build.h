@@ -28,6 +28,8 @@ typedef struct {
     int inc_count;
     const char *const *libs;
     int lib_count;
+    const char *const *objects;
+    int object_count;
 } ps1_build_config_t;
 int ps1_build_start(const ps1_build_config_t *config);
 int ps1_build_poll(int *out_ok);

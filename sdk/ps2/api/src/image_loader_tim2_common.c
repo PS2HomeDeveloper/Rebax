@@ -19,7 +19,6 @@
 
 #include <gsKit.h>
 
-#include "image_decoder.h"
 #include "image_loader_internal.h"
 
 int image_loader_load_tim2_format(GSGLOBAL *gsGlobal, GSTEXTURE *texture, const char *path,

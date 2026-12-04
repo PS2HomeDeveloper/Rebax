@@ -15,7 +15,6 @@
 #include <gsKit.h>
 #include <gsToolkit.h>
 
-#include "image_decoder.h"
 
 int image_loader_load_raw(GSGLOBAL *gsGlobal, GSTEXTURE *texture, const char *path,
                            int width, int height, int psm) {

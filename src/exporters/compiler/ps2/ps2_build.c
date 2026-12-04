@@ -579,6 +579,7 @@ static int plan_ee(const ps2_build_config_t *cfg) {
         ok = stage_add(compile_stage, label, &cmd);
         free(cmd.data);
     }
+    for (int i = 0; i < cfg->object_count && ok; i++) sb_arg(&objects, cfg->objects[i]);
 
     if (ok) {
         int link_stage = stage_new();

@@ -80,6 +80,7 @@ int ps1_build_start(const ps1_build_config_t *config) {
     snprintf(include, sizeof(include), " -I%s/include/libpsn00b", config->sdk_graphics_root); append(command, sizeof(command), include);
     for (int i = 0; i < config->inc_count; i++) { append(command, sizeof(command), " "); append(command, sizeof(command), config->incs[i]); }
     int has_cpp = append_sources(config->work_dir, command, sizeof(command));
+    for (int i = 0; i < config->object_count; i++) quote_arg(command, sizeof(command), config->objects[i]);
     if (has_cpp) append(command, sizeof(command), " -fno-exceptions -fno-rtti");
     snprintf(include, sizeof(include), " -T%s/lib/libpsn00b/ldscripts/exe.ld -L%s/lib/libpsn00b/release -L%s/lib/libpsn00b/release", config->sdk_standard_root, config->sdk_standard_root, config->sdk_graphics_root);
     append(command, sizeof(command), include);

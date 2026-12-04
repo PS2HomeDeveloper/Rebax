@@ -15,7 +15,6 @@
 #include <string.h>
 #include <strings.h>
 
-#include "image_decoder.h"
 
 #if defined(__has_include)
 #if __has_include("image_loader_config.h")
