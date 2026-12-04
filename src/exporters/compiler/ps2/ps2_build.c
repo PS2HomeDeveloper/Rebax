@@ -440,10 +440,10 @@ static int ee_toolset_init(ee_toolset_t *t, const ps2_build_config_t *cfg) {
 
     sb_init(&t->ldflags);
     char lib[PS2_PATH];
-    snprintf(lib, sizeof(lib), "-B%s/ee/mips64r5900el-ps2-elf/lib/", g_toolchain); sb_arg(&t->ldflags, lib);
-    snprintf(lib, sizeof(lib), "-L%s/ee/mips64r5900el-ps2-elf/lib", g_toolchain); sb_arg(&t->ldflags, lib);
     snprintf(lib, sizeof(lib), "-B%s/ee/startup/", g_sdk_standard); sb_arg(&t->ldflags, lib);
     snprintf(lib, sizeof(lib), "-L%s/ee/startup", g_sdk_standard); sb_arg(&t->ldflags, lib);
+    snprintf(lib, sizeof(lib), "-B%s/ee/mips64r5900el-ps2-elf/lib/", g_toolchain); sb_arg(&t->ldflags, lib);
+    snprintf(lib, sizeof(lib), "-L%s/ee/mips64r5900el-ps2-elf/lib", g_toolchain); sb_arg(&t->ldflags, lib);
     snprintf(lib, sizeof(lib), "-L%s/ee/lib", g_sdk_standard); sb_arg(&t->ldflags, lib);
     snprintf(lib, sizeof(lib), "-L%s/libc/lib", g_sdk_standard); sb_arg(&t->ldflags, lib);
     snprintf(lib, sizeof(lib), "-L%s/lib", g_sdk_graphics); sb_arg(&t->ldflags, lib);
@@ -475,13 +475,13 @@ static void ee_extra_ldflags(sb_t *sb, const ps2_build_config_t *cfg) {
     sb_arg(sb, "-Wl,--end-group");
 }
 
-static int compiler_adds_crt0(const char *compiler, const char *ldflags, const char *crt) {
+static int compiler_adds_crt0(const char *compiler, const char *ldflags, const char *input) {
     sb_t cmd;
     sb_init(&cmd);
     sb_arg(&cmd, compiler);
     sb_puts(&cmd, " -### ");
     sb_puts(&cmd, ldflags ? ldflags : "");
-    sb_arg(&cmd, crt);
+    sb_arg(&cmd, input);
     sb_arg(&cmd, "-o");
     sb_arg(&cmd, "rebax_probe.out");
     sb_puts(&cmd, " 2>&1");
@@ -495,7 +495,7 @@ static int compiler_adds_crt0(const char *compiler, const char *ldflags, const c
         while ((at = strstr(at, "crt0.o")) != NULL) { hits++; at += 6; }
     }
     pclose(pipe);
-    return hits >= 2;
+    return hits >= 1;
 }
 
 static int plan_ee(const ps2_build_config_t *cfg) {
@@ -627,7 +627,7 @@ static int plan_ee(const ps2_build_config_t *cfg) {
             {
                 char crt[PS2_PATH * 2];
                 snprintf(crt, sizeof(crt), "%s/ee/startup/crt0.o", g_sdk_standard);
-                if (!compiler_adds_crt0(has_cpp ? t.cxx : t.cc, t.ldflags.data, crt)) sb_arg(&cmd, crt);
+                if (!compiler_adds_crt0(has_cpp ? t.cxx : t.cc, t.ldflags.data, t.linkfile)) sb_arg(&cmd, crt);
             }
             char tf[PS2_PATH + 4];
             snprintf(tf, sizeof(tf), "-T%s", t.linkfile);

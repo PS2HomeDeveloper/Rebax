@@ -83,7 +83,7 @@ static ui_window_t g_win = UI_WINDOW_INIT(file_manager_is_open, file_manager_upd
 #define AB_MAX_EXTS               16
 #define AB_MAX_CRUMBS             24
 
-#define THUMB_MAX_FILE_SIZE (8 * 1024 * 1024)
+#define THUMB_MAX_FILE_SIZE (1536 * 1024)
 
 typedef struct {
     char full_path[AB_MAX_PATH];
@@ -266,7 +266,7 @@ static void prepare_entry_visuals(ab_entry_t *e, unsigned int started) {
             font_free_text_image(&txt);
         }
     }
-    if (e->is_dir || e->thumb_tried || e->thumb_tex != NULL) return;
+    if (e->is_dir || e->thumb_tried || e->thumb_tex != NULL || g_pick_mode == FILE_MANAGER_MODE_PICK_FOLDER) return;
     if (window_ticks() - started > THUMB_BUDGET_TICKS) return;
     e->thumb_tried = 1;
     const char *dot = strrchr(e->display_name, '.');
@@ -364,10 +364,18 @@ static void load_directory(const char *path) {
         char full[AB_MAX_PATH];
         snprintf(full, sizeof(full), "%s/%s", path, entry->d_name);
 
-        struct stat st;
-        if (stat(full, &st) != 0) continue;
+        int is_dir = -1;
+#if defined(DT_DIR) && defined(DT_REG)
+        if (entry->d_type == DT_DIR) is_dir = 1;
+        else if (entry->d_type == DT_REG) is_dir = 0;
+#endif
+        if (is_dir < 0) {
+            struct stat st;
+            if (stat(full, &st) != 0) continue;
+            is_dir = S_ISDIR(st.st_mode) ? 1 : 0;
+        }
 
-        if (S_ISDIR(st.st_mode)) {
+        if (is_dir) {
             if (dir_count < AB_MAX_ENTRIES) dir_names[dir_count++] = strdup(entry->d_name);
         } else {
             if (g_pick_mode == FILE_MANAGER_MODE_PICK_FILE
@@ -545,7 +553,7 @@ static unsigned g_last_act_tick;
 static void activate_entry(int i) {
     ab_entry_t *e = &g_entries[i];
     unsigned now = window_ticks();
-    int dbl = (g_last_act == i && now - g_last_act_tick < 450);
+    int dbl = (g_last_act == i && now - g_last_act_tick < 700);
     g_last_act = dbl ? -1 : i;
     g_last_act_tick = now;
     g_selected_index = i;
