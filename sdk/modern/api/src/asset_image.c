@@ -19,26 +19,43 @@
 
 #include "image_decode.h"
 
+static int g_last_error;
+
+int asset_image_last_error(void) {
+    return g_last_error;
+}
+
 static unsigned char *read_file(const char *path, size_t *out_size) {
     SDL_RWops *file = SDL_RWFromFile(path, "rb");
     if (file == NULL) return NULL;
-    Sint64 size = SDL_RWsize(file);
-    if (size <= 0 || size > 0x7fffffff) {
-        SDL_RWclose(file);
-        return NULL;
+    size_t capacity = 65536, used = 0;
+    unsigned char *data = (unsigned char *)malloc(capacity);
+    while (data != NULL) {
+        if (used == capacity) {
+            if (capacity > 0x3fffffff) {
+                free(data);
+                data = NULL;
+                break;
+            }
+            unsigned char *grown = (unsigned char *)realloc(data, capacity * 2);
+            if (grown == NULL) {
+                free(data);
+                data = NULL;
+                break;
+            }
+            data = grown;
+            capacity *= 2;
+        }
+        size_t got = SDL_RWread(file, data + used, 1, capacity - used);
+        if (got == 0) break;
+        used += got;
     }
-    unsigned char *data = (unsigned char *)malloc((size_t)size);
-    if (data == NULL) {
-        SDL_RWclose(file);
-        return NULL;
-    }
-    size_t read = SDL_RWread(file, data, 1, (size_t)size);
     SDL_RWclose(file);
-    if (read != (size_t)size) {
+    if (data == NULL || used == 0) {
         free(data);
         return NULL;
     }
-    *out_size = read;
+    *out_size = used;
     return data;
 }
 
@@ -60,12 +77,16 @@ unsigned char *asset_image_load(const char *project_path, int *out_width, int *o
         SDL_free(base);
     }
     if (data == NULL) data = read_file(relative, &size);
+    if (data == NULL && relative != project_path) data = read_file(project_path, &size);
+    g_last_error = 0;
     if (data == NULL) {
+        g_last_error = 1;
         SDL_Log("Rebax: asset not found: %s", project_path);
         return NULL;
     }
     unsigned char *pixels = rebax_image_decode(data, (int)size, out_width, out_height);
     free(data);
+    if (pixels == NULL) g_last_error = 2;
     if (pixels == NULL) SDL_Log("Rebax: image format not supported or file is damaged: %s", project_path);
     return pixels;
 }
