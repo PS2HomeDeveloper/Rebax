@@ -60,9 +60,13 @@ unsigned char *asset_image_load(const char *project_path, int *out_width, int *o
         SDL_free(base);
     }
     if (data == NULL) data = read_file(relative, &size);
-    if (data == NULL) return NULL;
+    if (data == NULL) {
+        SDL_Log("Rebax: asset not found: %s", project_path);
+        return NULL;
+    }
     unsigned char *pixels = rebax_image_decode(data, (int)size, out_width, out_height);
     free(data);
+    if (pixels == NULL) SDL_Log("Rebax: image format not supported or file is damaged: %s", project_path);
     return pixels;
 }
 

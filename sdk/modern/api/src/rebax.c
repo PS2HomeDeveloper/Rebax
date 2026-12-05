@@ -14,7 +14,7 @@ struct rebax_image_t { unsigned char *pixels; int width, height; SDL_Texture *te
 static int g_running;
 static Uint64 g_previous;
 
-void rebax_log(const char *message) { if (message) fprintf(stderr, "[rebax] %s\n", message); }
+void rebax_log(const char *message) { if (message) SDL_Log("[rebax] %s", message); }
 float rebax_delta_time(void) { return engine_context_delta_time(); }
 int rebax_key_down(int key) { return key >= 0 && key < SDL_NUM_SCANCODES && engine_input_key_down((SDL_Scancode)key); }
 int rebax_key_pressed(int key) { return key >= 0 && key < SDL_NUM_SCANCODES && engine_input_key_pressed((SDL_Scancode)key); }
@@ -24,7 +24,10 @@ int rebax_init(void) {
         SDL_WINDOW_RESIZABLE, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC };
     SDL_SetMainReady();
     SDL_SetHint(SDL_HINT_ORIENTATIONS, rebax_project_config.width >= rebax_project_config.height ? "LandscapeLeft LandscapeRight" : "Portrait PortraitUpsideDown");
-    if (!engine_context_init(&config)) return 0;
+    if (!engine_context_init(&config)) {
+        SDL_Log("Rebax: could not create the window or renderer: %s", SDL_GetError());
+        return 0;
+    }
     g_running = 1;
     g_previous = SDL_GetPerformanceCounter();
     return 1;

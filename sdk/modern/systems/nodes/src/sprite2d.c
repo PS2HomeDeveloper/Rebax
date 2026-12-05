@@ -70,7 +70,16 @@ void sprite2d_draw(void *self) {
     sprite2d_load_texture(instance);
     SDL_Renderer *renderer = engine_context_get_renderer();
     if (renderer == NULL) return;
-    if (!instance->texture_loaded) return;
+    if (!instance->texture_loaded) {
+        if (instance->load_failed) {
+            float placeholder = 64.0f * engine_context_scale_x();
+            SDL_FRect box = { instance->position_x * engine_context_scale_x() - placeholder * 0.5f,
+                              instance->position_y * engine_context_scale_y() - placeholder * 0.5f, placeholder, placeholder };
+            SDL_SetRenderDrawColor(renderer, 255, 0, 255, 255);
+            SDL_RenderFillRectF(renderer, &box);
+        }
+        return;
+    }
     int width = 0, height = 0;
     if (SDL_QueryTexture(instance->texture, NULL, NULL, &width, &height) != 0 || width <= 0 || height <= 0) return;
     float scale_x = engine_context_scale_x();
