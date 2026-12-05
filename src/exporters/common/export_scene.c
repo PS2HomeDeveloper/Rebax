@@ -24,6 +24,7 @@
 #include "scene/transform_math.h"
 #include "project/current_project.h"
 #include "exporters/common/export_internal.h"
+#include "exporters/common/node_source.h"
 #include "project/current_project.h"
 
 #define MAX_USED_TYPES EXPORT_MAX_USED_TYPES
@@ -53,6 +54,20 @@ const char *export_public_path(const char *path) {
         }
     }
     return path;
+}
+
+static void project_relative_asset(const char *value, char *out, size_t cap) {
+    const char *start = value;
+    const char *project = current_project_get_path();
+    size_t project_length = project != NULL ? strlen(project) : 0;
+    while (project_length > 1 && project[project_length - 1] == '/') project_length--;
+    if (project_length > 0 && strncmp(value, project, project_length) == 0 && value[project_length] == '/') start = value + project_length + 1;
+    else {
+        const char *marker = strstr(value, "/assets/");
+        if (marker != NULL) start = marker + 1;
+    }
+    snprintf(out, cap, "%s", start);
+    for (char *c = out; *c != '\0'; c++) if (*c == '\\') *c = '/';
 }
 
 void export_scene_add_image_path(const char *value) {
@@ -457,6 +472,11 @@ static void generate_scene(const char *path) {
                 else if (strcmp(prop->name, "Scale Y") == 0) wv = wsy;
                 else is_transform = 0;
                 if (is_transform) { snprintf(baked, sizeof(baked), "%.6f", (double)wv); value = baked; }
+            }
+            char relative[1024];
+            if (prop->is_asset_path && value != NULL && node_source_is_modern()) {
+                project_relative_asset(value, relative, sizeof(relative));
+                value = relative;
             }
             char field[64];
             lower_symbol(prop->name, field, sizeof(field));

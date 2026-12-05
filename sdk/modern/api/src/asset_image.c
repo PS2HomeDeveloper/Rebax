@@ -62,6 +62,8 @@ static unsigned char *read_file(const char *path, size_t *out_size) {
 unsigned char *asset_image_load(const char *project_path, int *out_width, int *out_height) {
     if (project_path == NULL || project_path[0] == '\0' || out_width == NULL || out_height == NULL) return NULL;
     const char *relative = project_path;
+    const char *marker = strstr(relative, "/assets/");
+    if (marker != NULL) relative = marker + 1;
     if (strncmp(relative, "assets/", 7) == 0) relative += 7;
     size_t size = 0;
     unsigned char *data = NULL;
