@@ -12,35 +12,13 @@
  * See the LICENSE file for details.
  */
 
+#ifndef IMAGE_LOADER_DISPATCH_H
+#define IMAGE_LOADER_DISPATCH_H
+
 #include <string.h>
 #include <strings.h>
 
-
-#if defined(__has_include)
-#if __has_include("image_loader_config.h")
-#include "image_loader_config.h"
-#endif
-#endif
-
-#ifndef REBAX_IMAGE_LOADER_PNG
-#define REBAX_IMAGE_LOADER_PNG 1
-#define REBAX_IMAGE_LOADER_JPEG 1
-#define REBAX_IMAGE_LOADER_BMP 1
-#define REBAX_IMAGE_LOADER_TGA 1
-#define REBAX_IMAGE_LOADER_TIFF 1
-#define REBAX_IMAGE_LOADER_RAW 1
-#define REBAX_IMAGE_LOADER_TIM2 1
-#define REBAX_IMAGE_LOADER_TIM 1
-#define REBAX_IMAGE_LOADER_TIM2_32 1
-#define REBAX_IMAGE_LOADER_TIM2_24 1
-#define REBAX_IMAGE_LOADER_TIM2_16 1
-#define REBAX_IMAGE_LOADER_TIM2_16S 1
-#define REBAX_IMAGE_LOADER_TIM2_8 1
-#define REBAX_IMAGE_LOADER_TIM2_4 1
-#define REBAX_IMAGE_LOADER_TIM2_8H 1
-#define REBAX_IMAGE_LOADER_TIM2_4HL 1
-#define REBAX_IMAGE_LOADER_TIM2_4HH 1
-#endif
+#include "image_loader.h"
 
 static int ends_with(const char *path, const char *ext) {
     size_t path_len = strlen(path);
@@ -98,3 +76,5 @@ int image_loader_load(GSGLOBAL *gsGlobal, GSTEXTURE *texture, const char *path,
 
     return 0;
 }
+
+#endif

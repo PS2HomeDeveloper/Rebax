@@ -323,7 +323,7 @@ static void write_project_config(FILE *config, int width, int height, const char
         if ((unsigned char)*p >= 32) escaped[n++] = *p;
     }
     escaped[n] = '\0';
-    fprintf(config, "#ifndef REBAX_PROJECT_CONFIG_H\n#define REBAX_PROJECT_CONFIG_H\n#define REBAX_PROJECT_WIDTH %d\n#define REBAX_PROJECT_HEIGHT %d\n#define REBAX_PROJECT_TITLE \"%s\"\n#endif\n", width, height, escaped);
+    fprintf(config, "#include \"rebax_project_config.h\"\n\nconst rebax_project_config_t rebax_project_config = { \"%s\", %d, %d };\n", escaped, width, height);
 }
 
 static void prepare_export(void) {
@@ -393,7 +393,7 @@ static void prepare_export(void) {
     {
         char config_path[MODERN_PATH_CAP];
         const project_settings_t *project = current_project_get_settings();
-        snprintf(config_path, sizeof(config_path), "%s/rebax_project_config.h", g_modern_source_dir);
+        snprintf(config_path, sizeof(config_path), "%s/rebax_project_config.c", g_modern_source_dir);
         FILE *config = fopen(config_path, "w");
         if (config == NULL) {
             log_push("[modern] FAILED: could not create project display configuration.");
@@ -668,15 +668,8 @@ int modern_diagnostics_prepare(const char *work_dir, const char *relative_source
     node_source_use("modern", g_modern_sdk_root);
     {
         char dst[MODERN_PATH_CAP];
-        FILE *config;
-        snprintf(dst, sizeof(dst), "%s/rebax_project_config.h", g_modern_source_dir);
-        config = fopen(dst, "w");
-        if (config == NULL) { snprintf(message, message_cap, "workspace"); return 0; }
-        {
-            const project_settings_t *ps = current_project_get_settings();
-            write_project_config(config, width, height, ps != NULL ? (ps->game_name[0] ? ps->game_name : ps->name) : "Rebax Game");
-        }
-        fclose(config);
+        (void)width;
+        (void)height;
         static const char *const headers[] = { "rebax.h", "rebax.hpp", "node_interface.h" };
         for (size_t i = 0; i < sizeof(headers) / sizeof(headers[0]); i++) {
             snprintf(dst, sizeof(dst), "%s/%s", g_modern_source_dir, headers[i]);

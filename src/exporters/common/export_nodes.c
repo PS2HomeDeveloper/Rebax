@@ -196,6 +196,16 @@ static int include_package_nodes(const char *dest_src_dir, int *matched) {
     return ok;
 }
 
+static int write_dispatch_unit(const char *dest_src_dir, const char *file, const char *config_header, const char *dispatch_header) {
+    char path[1700];
+    snprintf(path, sizeof(path), "%s/%s", dest_src_dir, file);
+    FILE *out = fopen(path, "w");
+    if (out == NULL) return 0;
+    fprintf(out, "#include \"%s\"\n#include \"%s\"\n", config_header, dispatch_header);
+    fclose(out);
+    return 1;
+}
+
 int export_nodes_copy_matched(const char *dest_src_dir) {
     int matched_count = 0;
     if (!include_package_nodes(dest_src_dir, &matched_count)) return 0;
@@ -204,7 +214,8 @@ int export_nodes_copy_matched(const char *dest_src_dir) {
     scan_node_source_for_export_flags("node_interface.h");
 
     {
-        static const char *REBAX_API_FILES[] = { "rebax.h", "rebax.hpp", "rebax.c" };
+        static const char *REBAX_API_FILES[] = { "rebax.h", "rebax.hpp" };
+        if (!export_use_prebuilt("rebax")) return 0;
         for (size_t i = 0; i < sizeof(REBAX_API_FILES) / sizeof(REBAX_API_FILES[0]); i++) {
             char dst[1600];
             snprintf(dst, sizeof(dst), "%s/%s", dest_src_dir, REBAX_API_FILES[i]);
@@ -220,9 +231,9 @@ int export_nodes_copy_matched(const char *dest_src_dir) {
     if (node_source_is_modern()) {
         static const char *MODERN_RUNTIME_FILES[] = {
             "engine_input.h", "engine_context.h", "embedded_images.h",
-            "asset_image.h", "image_decode.h", "image_decode.c"
+            "asset_image.h", "image_decode.h", "image_decode_dispatch.h", "rebax_project_config.h"
         };
-        static const char *MODERN_RUNTIME_UNITS[] = { "engine_input", "engine_context", "asset_image" };
+        static const char *MODERN_RUNTIME_UNITS[] = { "engine_input", "engine_context", "asset_image", "image_decode" };
         for (size_t i = 0; i < sizeof(MODERN_RUNTIME_UNITS) / sizeof(MODERN_RUNTIME_UNITS[0]); i++)
             if (!export_use_prebuilt(MODERN_RUNTIME_UNITS[i])) return 0;
         for (size_t i = 0; i < sizeof(MODERN_RUNTIME_FILES) / sizeof(MODERN_RUNTIME_FILES[0]); i++) {
@@ -249,6 +260,7 @@ int export_nodes_copy_matched(const char *dest_src_dir) {
                 fprintf(config, "#define REBAX_IMAGE_%s %d\n", DECODERS[d].macro, (used & DECODERS[d].bit) != 0);
             fputs("#endif\n", config);
             fclose(config);
+            if (!write_dispatch_unit(dest_src_dir, "rebax_image_formats.c", "image_formats_config.h", "image_decode_dispatch.h")) return 0;
             for (size_t d = 0; d < sizeof(DECODERS) / sizeof(DECODERS[0]); d++) {
                 if ((used & DECODERS[d].bit) == 0) continue;
                 char unit[64];
@@ -343,7 +355,7 @@ int export_nodes_copy_matched(const char *dest_src_dir) {
             fclose(config);
         }
         const char *IMAGE_LOADER_FILES[] = {
-            "image_loader.h", "image_loader_internal.h", "image_loader.c", "image_loader_common.c",
+            "image_loader.h", "image_loader_internal.h", "image_loader_dispatch.h", "image_loader_common.c",
             need_png ? "image_loader_png.c" : NULL,
             need_jpeg ? "image_loader_jpeg.c" : NULL,
             need_bmp ? "image_loader_bmp.c" : NULL,
@@ -367,7 +379,7 @@ int export_nodes_copy_matched(const char *dest_src_dir) {
             if (IMAGE_LOADER_FILES[f] == NULL) continue;
             const char *file = IMAGE_LOADER_FILES[f];
             size_t file_length = strlen(file);
-            if (file_length > 2 && strcmp(file + file_length - 2, ".c") == 0 && strcmp(file, "image_loader.c") != 0) {
+            if (file_length > 2 && strcmp(file + file_length - 2, ".c") == 0) {
                 char unit[96];
                 snprintf(unit, sizeof(unit), "%.*s", (int)(file_length - 2), file);
                 if (!export_use_prebuilt(unit)) return 0;
@@ -376,6 +388,7 @@ int export_nodes_copy_matched(const char *dest_src_dir) {
             { char dst[1600]; snprintf(dst,sizeof(dst),"%s/%s",dest_src_dir,file); if(!node_source_copy(file,dst)) return 0; }
             scan_node_source_for_export_flags(file);
         }
+        if (!write_dispatch_unit(dest_src_dir, "rebax_image_loaders.c", "image_loader_config.h", "image_loader_dispatch.h")) return 0;
         log_push("[exporter] included only image loader units required by project assets.");
     }
 

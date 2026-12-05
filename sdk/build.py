@@ -24,12 +24,6 @@ TARGETS = {
     "ios-simulator-x86_64": "x86_64-apple-ios13.0-simulator",
 }
 
-PROJECT_DEPENDENT = {
-    "modern": {"rebax.c", "image_decode.c"},
-    "ps1": {"rebax.c"},
-    "ps2": {"rebax.c", "image_loader.c"},
-}
-
 
 def console_flags(target, root):
     standard = os.path.join(root, "standard")
@@ -77,7 +71,7 @@ def sources(rebax, kind):
         if not os.path.isdir(directory):
             continue
         for name in sorted(os.listdir(directory)):
-            if name.endswith(".c") and name not in PROJECT_DEPENDENT[kind]:
+            if name.endswith(".c"):
                 found.append(os.path.join(directory, name))
     return found
 
