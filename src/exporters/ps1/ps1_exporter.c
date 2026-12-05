@@ -31,9 +31,9 @@
 
 #include <stdarg.h>
 
-#include "exporters/compiler/ps1/ps1_exporter.h"
-#include "exporters/compiler/ps1/ps1_build.h"
-#include "exporters/compiler/ps1/ps1_exe.h"
+#include "exporters/ps1/ps1_exporter.h"
+#include "exporters/ps1/ps1_build.h"
+#include "exporters/ps1/ps1_exe.h"
 #include "project/current_project.h"
 #include "filesystem/storage_paths.h"
 #include "filesystem/rebax_fs.h"

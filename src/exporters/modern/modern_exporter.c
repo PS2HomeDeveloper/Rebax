@@ -15,7 +15,7 @@
 
 #define _POSIX_C_SOURCE 200809L
 
-#include "exporters/compiler/modern/modern_internal.h"
+#include "exporters/modern/modern_internal.h"
 
 #include <ctype.h>
 #include <stdarg.h>
@@ -337,11 +337,6 @@ static void prepare_export(void) {
     }
     if (settings->type != PROJECT_TYPE_MODERN) {
         log_push("[modern] FAILED: the modern exporter only accepts projects whose project_type is modern.");
-        g_modern_status = MODERN_EXPORT_FAILED;
-        return;
-    }
-    if (settings->export_method != EXPORT_METHOD_COMPILER) {
-        log_push("[modern] FAILED: this project selects a non-compiler export_method; choose the compiler method in project settings.");
         g_modern_status = MODERN_EXPORT_FAILED;
         return;
     }

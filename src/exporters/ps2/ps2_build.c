@@ -30,7 +30,7 @@
 #define PS2_PATH_LIST_SEP ":"
 #endif
 
-#include "exporters/compiler/ps2/ps2_build.h"
+#include "exporters/ps2/ps2_build.h"
 #include "exporters/common/export_internal.h"
 #include "filesystem/rebax_fs.h"
 

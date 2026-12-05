@@ -23,7 +23,6 @@ static const char *const TYPE_LABELS[PROJECT_TYPE_COUNT] = {"Desktop and Mobile"
 static const char *const TYPE_HINTS[PROJECT_TYPE_COUNT] = {"Windows, Linux, macOS, Android and iOS", "", ""};
 static const char *const SYSTEM_IDS[DEV_SYSTEM_COUNT] = {"nodes", "native"};
 static const char *const SYSTEM_LABELS[DEV_SYSTEM_COUNT] = {"Nodes", "Near-Native"};
-static const char *const METHOD_IDS[EXPORT_METHOD_COUNT] = {"compiler", "template"};
 
 static const struct {
     const char *id;
@@ -50,9 +49,6 @@ const char *dev_system_id(dev_system_t system) { return (unsigned)system < DEV_S
 const char *dev_system_label(dev_system_t system) { return (unsigned)system < DEV_SYSTEM_COUNT ? SYSTEM_LABELS[system] : SYSTEM_LABELS[0]; }
 int dev_system_parse(const char *id, dev_system_t *out) { int v; if (!parse_id(SYSTEM_IDS, DEV_SYSTEM_COUNT, id, &v)) return 0; *out = (dev_system_t)v; return 1; }
 int dev_system_is_available(dev_system_t system) { return system == DEV_SYSTEM_NODES || system == DEV_SYSTEM_NATIVE; }
-
-const char *export_method_id(export_method_t method) { return (unsigned)method < EXPORT_METHOD_COUNT ? METHOD_IDS[method] : METHOD_IDS[0]; }
-int export_method_parse(const char *id, export_method_t *out) { int v; if (!parse_id(METHOD_IDS, EXPORT_METHOD_COUNT, id, &v)) return 0; *out = (export_method_t)v; return 1; }
 
 unsigned project_platforms_parse(const char *list) {
     unsigned bits = 0;

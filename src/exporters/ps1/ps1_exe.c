@@ -16,7 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "exporters/compiler/ps1/ps1_exe.h"
+#include "exporters/ps1/ps1_exe.h"
 
 #define PS1_EXE_HEADER 2048u
 #define PS1_EXE_SECTOR 2048u

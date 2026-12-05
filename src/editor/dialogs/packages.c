@@ -37,7 +37,6 @@
 #define ARROW_SIZE 16
 #define INDENT 34
 #define HEADER_H 118
-#define TEMPLATES_H 66
 #define PROGRESS_H 30
 #define FOOTER_H 46
 #define BTN_H 30
@@ -51,7 +50,7 @@ typedef struct {
 typedef struct {
     int x, y, w, h;
     int list_x, list_y, list_w, list_h;
-    int templates_y, progress_y;
+    int progress_y;
 } layout_t;
 
 typedef struct {
@@ -70,8 +69,8 @@ static int g_content_h;
 
 static window_texture_t *g_title_tex;
 static int g_title_w, g_title_h;
-static window_texture_t *g_section_tex, *g_templates_tex, *g_templates_empty_tex, *g_compiler_tex;
-static int g_section_w, g_section_h, g_templates_w, g_templates_h, g_templates_empty_w, g_templates_empty_h;
+static window_texture_t *g_section_tex, *g_compiler_tex;
+static int g_section_w, g_section_h;
 static int g_compiler_w, g_compiler_h;
 static window_texture_t *g_platform_tex[PKG_PLATFORM_COUNT];
 static int g_platform_w[PKG_PLATFORM_COUNT], g_platform_h[PKG_PLATFORM_COUNT];
@@ -91,9 +90,6 @@ static void ensure_ready(void) {
     font_init();
     g_title_tex = ui_make_text_texture("Export Packages", FONT_WEIGHT_BOLD, 18, &g_title_w, &g_title_h);
     g_section_tex = ui_make_text_texture("Compilers and SDKs", FONT_WEIGHT_BOLD, 15, &g_section_w, &g_section_h);
-    g_templates_tex = ui_make_text_texture("Export Templates", FONT_WEIGHT_BOLD, 15, &g_templates_w, &g_templates_h);
-    g_templates_empty_tex = ui_make_text_texture("No export templates are available yet.", FONT_WEIGHT_REGULAR, 12,
-                                                 &g_templates_empty_w, &g_templates_empty_h);
     g_compiler_tex = ui_make_text_texture("Compiler (clang) for this device", FONT_WEIGHT_REGULAR, 14,
                                           &g_compiler_w, &g_compiler_h);
     for (int p = 0; p < PKG_PLATFORM_COUNT; p++) {
@@ -145,8 +141,7 @@ static void compute_layout(int window_w, int window_h, layout_t *l, int interact
     l->list_w = l->w - PAD * 2;
     l->list_y = l->y + TITLEBAR_H + HEADER_H;
     l->progress_y = l->y + l->h - PAD - FOOTER_H - PROGRESS_H;
-    l->templates_y = l->progress_y - TEMPLATES_H - 8;
-    l->list_h = l->templates_y - 8 - l->list_y;
+    l->list_h = l->progress_y - 8 - l->list_y;
     if (l->list_h < ROW_H) l->list_h = ROW_H;
 }
 
@@ -461,10 +456,6 @@ void packages_dialog_draw(int window_w, int window_h) {
     window_clear_clip_rect();
     ui_scrollbar_draw(g_scroll, l.list_x, l.list_w, l.list_y, l.list_h, g_content_h);
 
-    if (g_templates_tex) window_draw_texture(g_templates_tex, l.list_x, l.templates_y, g_templates_w, g_templates_h);
-    if (g_templates_empty_tex) window_draw_texture_tinted(g_templates_empty_tex, l.list_x, l.templates_y + g_templates_h + 8,
-                                                          g_templates_empty_w, g_templates_empty_h, UI_RGB(UI_COLOR_TEXT_MUTED));
-
     pkg_status_t st;
     package_get_status(&st);
     cache_set(&g_message_line, st.message, 12);
@@ -480,7 +471,7 @@ void packages_dialog_draw(int window_w, int window_h) {
 }
 
 void packages_dialog_shutdown(void) {
-    window_texture_t **singles[] = { &g_title_tex, &g_section_tex, &g_templates_tex, &g_templates_empty_tex, &g_compiler_tex,
+    window_texture_t **singles[] = { &g_title_tex, &g_section_tex, &g_compiler_tex,
                                      &g_install_shape, &g_install_text, &g_remove_shape, &g_remove_text };
     for (size_t i = 0; i < sizeof(singles) / sizeof(singles[0]); i++) {
         if (*singles[i]) window_destroy_texture(*singles[i]);

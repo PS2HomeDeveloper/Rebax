@@ -15,7 +15,7 @@
 
 #define _POSIX_C_SOURCE 200809L
 
-#include "exporters/compiler/modern/modern_internal.h"
+#include "exporters/modern/modern_internal.h"
 
 #include <stdarg.h>
 #include <stdio.h>

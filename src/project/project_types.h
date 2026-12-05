@@ -29,12 +29,6 @@ typedef enum {
     DEV_SYSTEM_COUNT
 } dev_system_t;
 
-typedef enum {
-    EXPORT_METHOD_COMPILER = 0,
-    EXPORT_METHOD_TEMPLATE,
-    EXPORT_METHOD_COUNT
-} export_method_t;
-
 #define PROJECT_PLATFORM_ANDROID 1u
 #define PROJECT_PLATFORM_LINUX 2u
 #define PROJECT_PLATFORM_WINDOWS 4u
@@ -52,8 +46,6 @@ const char *dev_system_label(dev_system_t system);
 int dev_system_parse(const char *id, dev_system_t *out);
 int dev_system_is_available(dev_system_t system);
 
-const char *export_method_id(export_method_t method);
-int export_method_parse(const char *id, export_method_t *out);
 
 unsigned project_platforms_parse(const char *list);
 void project_platforms_format(unsigned platforms, char *out, int cap);

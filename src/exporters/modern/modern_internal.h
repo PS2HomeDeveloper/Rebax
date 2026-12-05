@@ -18,7 +18,7 @@
 
 #include <stddef.h>
 
-#include "exporters/compiler/modern/modern_exporter.h"
+#include "exporters/modern/modern_exporter.h"
 
 #define MODERN_PATH_CAP 2048
 #define MODERN_COMMAND_CAP 32768

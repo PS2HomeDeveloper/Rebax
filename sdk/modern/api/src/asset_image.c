@@ -19,12 +19,6 @@
 
 #include "image_decode.h"
 
-static int g_last_error;
-
-int asset_image_last_error(void) {
-    return g_last_error;
-}
-
 static unsigned char *read_file(const char *path, size_t *out_size) {
     SDL_RWops *file = SDL_RWFromFile(path, "rb");
     if (file == NULL) return NULL;
@@ -80,15 +74,12 @@ unsigned char *asset_image_load(const char *project_path, int *out_width, int *o
     }
     if (data == NULL) data = read_file(relative, &size);
     if (data == NULL && relative != project_path) data = read_file(project_path, &size);
-    g_last_error = 0;
     if (data == NULL) {
-        g_last_error = 1;
         SDL_Log("Rebax: asset not found: %s", project_path);
         return NULL;
     }
     unsigned char *pixels = rebax_image_decode(data, (int)size, out_width, out_height);
     free(data);
-    if (pixels == NULL) g_last_error = 2;
     if (pixels == NULL) SDL_Log("Rebax: image format not supported or file is damaged: %s", project_path);
     return pixels;
 }

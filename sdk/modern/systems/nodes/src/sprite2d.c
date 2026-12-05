@@ -30,9 +30,8 @@ void sprite2d_init(void *self) {
     sprite2d_instance_t *instance = (sprite2d_instance_t *)self;
     instance->texture = NULL;
     instance->texture_loaded = 0;
+    instance->load_failed = 0;
 }
-
-static int g_failure_stage;
 
 static void sprite2d_load_texture(sprite2d_instance_t *instance) {
     if (instance->texture_loaded || instance->load_failed || instance->image_path == NULL || instance->image_path[0] == '\0') return;
@@ -42,20 +41,17 @@ static void sprite2d_load_texture(sprite2d_instance_t *instance) {
     int width = 0, height = 0;
     unsigned char *pixels = asset_image_load(instance->image_path, &width, &height);
     if (pixels == NULL || width <= 0 || height <= 0) {
-        g_failure_stage = pixels == NULL && asset_image_last_error() == 1 ? 1 : 2;
         asset_image_free(pixels);
         return;
     }
     SDL_Texture *texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, width, height);
     if (texture == NULL) {
-        g_failure_stage = 3;
         SDL_Log("Rebax: could not create the texture: %s", SDL_GetError());
         asset_image_free(pixels);
         return;
     }
     if (SDL_UpdateTexture(texture, NULL, pixels, width * 4) != 0 ||
         SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND) != 0) {
-        g_failure_stage = 4;
         SDL_Log("Rebax: could not fill the texture: %s", SDL_GetError());
         SDL_DestroyTexture(texture);
         asset_image_free(pixels);
@@ -77,21 +73,7 @@ void sprite2d_draw(void *self) {
     sprite2d_load_texture(instance);
     SDL_Renderer *renderer = engine_context_get_renderer();
     if (renderer == NULL) return;
-    if (!instance->texture_loaded) {
-        if (instance->load_failed) {
-            float placeholder = 64.0f * engine_context_scale_x();
-            SDL_FRect box = { instance->position_x * engine_context_scale_x() - placeholder * 0.5f,
-                              instance->position_y * engine_context_scale_y() - placeholder * 0.5f, placeholder, placeholder };
-            switch (g_failure_stage) {
-                case 2: SDL_SetRenderDrawColor(renderer, 255, 255, 0, 255); break;
-                case 3: SDL_SetRenderDrawColor(renderer, 0, 255, 255, 255); break;
-                case 4: SDL_SetRenderDrawColor(renderer, 255, 0, 0, 255); break;
-                default: SDL_SetRenderDrawColor(renderer, 255, 0, 255, 255); break;
-            }
-            SDL_RenderFillRectF(renderer, &box);
-        }
-        return;
-    }
+    if (!instance->texture_loaded) return;
     int width = 0, height = 0;
     if (SDL_QueryTexture(instance->texture, NULL, NULL, &width, &height) != 0 || width <= 0 || height <= 0) return;
     float scale_x = engine_context_scale_x();

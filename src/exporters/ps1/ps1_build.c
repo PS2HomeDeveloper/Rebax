@@ -18,7 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include "exporters/compiler/ps1/ps1_build.h"
+#include "exporters/ps1/ps1_build.h"
 #include "exporters/common/export_internal.h"
 #include "filesystem/rebax_fs.h"
 

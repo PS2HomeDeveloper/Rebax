@@ -22,7 +22,7 @@
 #include <unistd.h>
 #include "editor/core/diagnostics.h"
 #include "exporters/common/native_discovery.h"
-#include "exporters/compiler/modern/modern_exporter.h"
+#include "exporters/modern/modern_exporter.h"
 #include "filesystem/rebax_fs.h"
 #include "filesystem/storage_paths.h"
 #include "platform/common/window.h"

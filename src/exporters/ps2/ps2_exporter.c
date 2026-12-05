@@ -31,8 +31,8 @@
 
 #include <stdarg.h>
 
-#include "exporters/compiler/ps2/ps2_exporter.h"
-#include "exporters/compiler/ps2/ps2_build.h"
+#include "exporters/ps2/ps2_exporter.h"
+#include "exporters/ps2/ps2_build.h"
 #include "project/current_project.h"
 #include "filesystem/storage_paths.h"
 #include "filesystem/rebax_fs.h"

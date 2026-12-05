@@ -19,7 +19,6 @@
 extern "C" {
 #endif
 
-int asset_image_last_error(void);
 unsigned char *asset_image_load(const char *project_path, int *out_width, int *out_height);
 void asset_image_free(unsigned char *pixels);
 

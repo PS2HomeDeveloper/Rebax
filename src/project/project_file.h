@@ -32,7 +32,6 @@ typedef struct {
     char engine_version[24];
     project_type_t type;
     dev_system_t dev_system;
-    export_method_t export_method;
     unsigned platforms;
     int display_width;
     int display_height;

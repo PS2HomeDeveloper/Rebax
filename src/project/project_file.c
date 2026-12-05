@@ -50,7 +50,6 @@ void project_settings_defaults(project_settings_t *settings, const char *name, p
     snprintf(settings->engine_version, sizeof(settings->engine_version), "%s", ENGINE_VERSION);
     settings->type = type;
     settings->dev_system = dev_system;
-    settings->export_method = EXPORT_METHOD_COMPILER;
     settings->platforms = project_type_default_platforms(type);
     default_display(type, &settings->display_width, &settings->display_height);
 }
@@ -106,9 +105,9 @@ int project_file_save(const char *root, const project_settings_t *s) {
     snprintf(path, sizeof(path), "%s/%s", root, PROJECT_FILE_NAME);
     project_platforms_format(s->platforms, platforms, sizeof(platforms));
     int n = snprintf(text, sizeof(text),
-                     "project_format=%d\nname=%s\ngame_name=%s\nengine_version=%s\nproject_type=%s\ndev_system=%s\nexport_method=%s\nplatforms=%s\ndisplay_width=%d\ndisplay_height=%d\n",
+                     "project_format=%d\nname=%s\ngame_name=%s\nengine_version=%s\nproject_type=%s\ndev_system=%s\nplatforms=%s\ndisplay_width=%d\ndisplay_height=%d\n",
                      s->format, s->name, s->game_name[0] ? s->game_name : s->name, s->engine_version, project_type_id(s->type), dev_system_id(s->dev_system),
-                     export_method_id(s->export_method), platforms, s->display_width, s->display_height);
+                     platforms, s->display_width, s->display_height);
     if (n < 0 || n >= (int)sizeof(text)) return 0;
     return rebax_fs_write_atomic(path, text, (size_t)n);
 }
@@ -149,7 +148,6 @@ int project_file_load(const char *root, project_settings_t *s, char *error, int 
         else if (strcmp(key, "engine_version") == 0) snprintf(s->engine_version, sizeof(s->engine_version), "%s", value);
         else if (strcmp(key, "project_type") == 0) { if (!project_type_parse(value, &s->type)) bad = 1; saw_type = 1; }
         else if (strcmp(key, "dev_system") == 0) { if (!dev_system_parse(value, &s->dev_system)) bad = 1; }
-        else if (strcmp(key, "export_method") == 0) { if (!export_method_parse(value, &s->export_method)) bad = 1; }
         else if (strcmp(key, "platforms") == 0) s->platforms = project_platforms_parse(value);
         else if (strcmp(key, "display_width") == 0) s->display_width = atoi(value);
         else if (strcmp(key, "display_height") == 0) s->display_height = atoi(value);
