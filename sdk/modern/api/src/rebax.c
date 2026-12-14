@@ -13,6 +13,7 @@
 struct rebax_image_t { unsigned char *pixels; int width, height; SDL_Texture *texture; };
 static int g_running;
 static Uint64 g_previous;
+static int g_frame_cap_ms;
 
 void rebax_log(const char *message) { if (message) SDL_Log("[rebax] %s", message); }
 float rebax_delta_time(void) { return engine_context_delta_time(); }
@@ -30,6 +31,13 @@ int rebax_init(void) {
     }
     g_running = 1;
     g_previous = SDL_GetPerformanceCounter();
+    {
+        SDL_RendererInfo info;
+        SDL_Renderer *renderer = engine_context_get_renderer();
+        g_frame_cap_ms = (renderer != NULL && SDL_GetRendererInfo(renderer, &info) == 0 &&
+                          ((info.flags & SDL_RENDERER_ACCELERATED) == 0 ||
+                           (info.flags & SDL_RENDERER_PRESENTVSYNC) == 0)) ? 16 : 0;
+    }
     return 1;
 }
 
@@ -58,6 +66,13 @@ int rebax_begin_frame(void) {
 void rebax_end_frame(void) {
     SDL_Renderer *renderer = engine_context_get_renderer();
     if (renderer != NULL) SDL_RenderPresent(renderer);
+    if (g_frame_cap_ms > 0) {
+        Uint64 frequency = SDL_GetPerformanceFrequency();
+        if (frequency != 0) {
+            Uint32 spent = (Uint32)(((SDL_GetPerformanceCounter() - g_previous) * 1000) / frequency);
+            if (spent < (Uint32)g_frame_cap_ms) SDL_Delay((Uint32)g_frame_cap_ms - spent);
+        }
+    }
 }
 
 void rebax_shutdown(void) { engine_context_shutdown(); }

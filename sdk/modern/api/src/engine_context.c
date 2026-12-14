@@ -43,6 +43,9 @@ int engine_context_init(const engine_context_config_t *config) {
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, window_flags);
     if (g_window == NULL) goto fail;
     g_renderer = SDL_CreateRenderer(g_window, -1, renderer_flags);
+    if (g_renderer == NULL && (renderer_flags & SDL_RENDERER_PRESENTVSYNC) != 0) {
+        g_renderer = SDL_CreateRenderer(g_window, -1, renderer_flags & ~SDL_RENDERER_PRESENTVSYNC);
+    }
     if (g_renderer == NULL && (renderer_flags & SDL_RENDERER_ACCELERATED) != 0) {
         g_renderer = SDL_CreateRenderer(g_window, -1, SDL_RENDERER_SOFTWARE);
     }

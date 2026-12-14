@@ -206,6 +206,29 @@ static int g_key_escape    = 0;
 #endif
 
 
+static int g_vsync_active = 1;
+
+static SDL_Renderer *create_renderer(SDL_Window *window) {
+    static const Uint32 attempts[] = {
+        SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC,
+        SDL_RENDERER_ACCELERATED,
+        SDL_RENDERER_SOFTWARE
+    };
+    SDL_Renderer *renderer = NULL;
+    for (size_t i = 0; i < sizeof(attempts) / sizeof(attempts[0]) && renderer == NULL; i++) {
+        renderer = SDL_CreateRenderer(window, -1, attempts[i]);
+    }
+    if (renderer != NULL) {
+        SDL_RendererInfo info;
+        if (SDL_GetRendererInfo(renderer, &info) == 0) {
+            g_vsync_active = (info.flags & SDL_RENDERER_ACCELERATED) != 0 && (info.flags & SDL_RENDERER_PRESENTVSYNC) != 0;
+            SDL_Log("Rebax: drawing with %s (%s)", info.name,
+                    (info.flags & SDL_RENDERER_ACCELERATED) ? "graphics card" : "processor");
+        }
+    }
+    return renderer;
+}
+
 int window_init(const char *title, int width, int height) {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) {
         fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
@@ -227,10 +250,7 @@ int window_init(const char *title, int width, int height) {
         return 0;
     }
 
-    g_renderer = SDL_CreateRenderer(
-        g_window, -1,
-        SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC
-    );
+    g_renderer = create_renderer(g_window);
     if (g_renderer == NULL) {
         fprintf(stderr, "SDL_CreateRenderer failed: %s\n", SDL_GetError());
         SDL_DestroyWindow(g_window);
@@ -751,6 +771,10 @@ void window_present(void) {
     draw_resize_fade();
     SDL_RenderPresent(g_renderer);
     if (g_refresh_frames > 0) g_refresh_frames--;
+    if (!g_vsync_active) {
+        Uint32 spent = SDL_GetTicks() - g_last_frame_ticks;
+        if (spent < 16) SDL_Delay(16 - spent);
+    }
 }
 
 int window_get_width(void)  { return g_width; }
