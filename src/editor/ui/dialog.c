@@ -20,6 +20,7 @@
 #include "editor/ui/shape_provider.h"
 #include "editor/ui/base.h"
 #include "editor/ui/theme.h"
+#include "editor/ui/draw_kit.h"
 #include "editor/ui/windows.h"
 
 static window_texture_t *g_backdrop_tex = NULL;
@@ -135,8 +136,17 @@ void ui_dialog_draw_backdrop(int window_w, int window_h) {
 #define FRAME_BORDER 2
 static window_texture_t *g_frame_tex = NULL;
 static int g_frame_w = 0, g_frame_h = 0;
+static int g_frame_x = 0, g_frame_y = 0;
+
+void ui_dialog_draw_titlebar(int x, int y, int w, int titlebar_height) {
+    if (w <= 0 || titlebar_height <= 2) return;
+    ui_kit_fill_corners(x, y, w, titlebar_height - 1, FRAME_RADIUS, 1, 0, UI_RGB(UI_COLOR_HEADER), 255);
+    window_fill_rect(x, y + titlebar_height - 1, w, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
+}
 
 void ui_dialog_draw_frame(int x, int y, int w, int h) {
+    g_frame_x = x;
+    g_frame_y = y;
     if (g_frame_tex == NULL || g_frame_w != w || g_frame_h != h) {
         if (g_frame_tex != NULL) window_destroy_texture(g_frame_tex);
         g_frame_tex = NULL;
@@ -176,25 +186,35 @@ void ui_dialog_draw_frame(int x, int y, int w, int h) {
 
 void ui_dialog_draw_title_left(window_texture_t *title, int title_w, int title_h,
                                int x, int y, int titlebar_height, int padding) {
+    if (g_frame_w > 0 && y == g_frame_y) ui_dialog_draw_titlebar(g_frame_x, g_frame_y, g_frame_w, titlebar_height);
     if (title != NULL) window_draw_texture(title, x + padding,
                                            y + (titlebar_height - title_h) / 2, title_w, title_h);
 }
 
 void ui_dialog_draw_title_centered(window_texture_t *title, int title_w, int title_h,
                                    int x, int y, int w, int titlebar_height) {
+    ui_dialog_draw_titlebar(x, y, w, titlebar_height);
     if (title != NULL) window_draw_texture(title, x + (w - title_w) / 2,
                                            y + (titlebar_height - title_h) / 2, title_w, title_h);
 }
 
+static window_texture_t *g_close_hot_tex = NULL;
+
 static void ensure_close_button(int size) {
-    if (g_close_size == size && g_close_bg_tex != NULL && g_close_x_tex != NULL) return;
+    if (g_close_size == size && g_close_bg_tex != NULL && g_close_x_tex != NULL && g_close_hot_tex != NULL) return;
     if (g_close_bg_tex != NULL) window_destroy_texture(g_close_bg_tex);
+    if (g_close_hot_tex != NULL) window_destroy_texture(g_close_hot_tex);
     if (g_close_x_tex != NULL) window_destroy_texture(g_close_x_tex);
-    g_close_bg_tex = g_close_x_tex = NULL;
+    g_close_bg_tex = g_close_hot_tex = g_close_x_tex = NULL;
     g_close_size = size;
-    shape_image_t shape = shape_provider_render_rect(size, size, 5, UI_RGB(UI_COLOR_DANGER_BG));
+    shape_image_t shape = shape_provider_render_rect(size, size, 5, UI_RGB(UI_COLOR_SURFACE_CONTROL));
     if (shape.pixels != NULL) {
         g_close_bg_tex = window_create_texture(shape.pixels, shape.px_w, shape.px_h);
+        shape_provider_free_image(&shape);
+    }
+    shape = shape_provider_render_rect(size, size, 5, 0xC8, 0x4B, 0x43);
+    if (shape.pixels != NULL) {
+        g_close_hot_tex = window_create_texture(shape.pixels, shape.px_w, shape.px_h);
         shape_provider_free_image(&shape);
     }
     g_close_x_tex = ui_make_text_texture("X", FONT_WEIGHT_BOLD, 14, &g_close_x_w, &g_close_x_h);
@@ -202,11 +222,14 @@ static void ensure_close_button(int size) {
 
 void ui_dialog_draw_close_button(int x, int y, int size) {
     ensure_close_button(size);
-    if (g_close_bg_tex != NULL) window_draw_texture(g_close_bg_tex, x, y, size, size);
-    if (g_close_x_tex != NULL) window_draw_texture(g_close_x_tex,
+    int hot = window_mouse_x() >= x && window_mouse_x() < x + size && window_mouse_y() >= y && window_mouse_y() < y + size;
+    window_texture_t *bg = hot ? g_close_hot_tex : g_close_bg_tex;
+    if (bg != NULL) window_draw_texture(bg, x, y, size, size);
+    unsigned char tint = hot ? 0xFF : 0xB4;
+    if (g_close_x_tex != NULL) window_draw_texture_tinted(g_close_x_tex,
                                                     x + (size - g_close_x_w) / 2,
                                                     y + (size - g_close_x_h) / 2,
-                                                    g_close_x_w, g_close_x_h);
+                                                    g_close_x_w, g_close_x_h, tint, tint, tint);
 }
 
 int ui_dialog_close_button_hit(int mouse_x, int mouse_y, int x, int y, int size) {
@@ -219,7 +242,8 @@ void ui_dialog_shutdown(void) {
     g_frame_tex = NULL;
     g_frame_w = g_frame_h = 0;
     if (g_close_bg_tex != NULL) window_destroy_texture(g_close_bg_tex);
+    if (g_close_hot_tex != NULL) window_destroy_texture(g_close_hot_tex);
     if (g_close_x_tex != NULL) window_destroy_texture(g_close_x_tex);
-    g_backdrop_tex = g_close_bg_tex = g_close_x_tex = NULL;
+    g_backdrop_tex = g_close_bg_tex = g_close_hot_tex = g_close_x_tex = NULL;
     g_close_size = g_close_x_w = g_close_x_h = 0;
 }

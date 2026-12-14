@@ -1129,7 +1129,7 @@ void code_editor_draw(int x, int y, int w, int h) {
                 int x1 = x + CODE_EDITOR_GUTTER_WIDTH + 8 + prefix_width(ls, from - ls) - g_scroll_x;
                 int x2 = x + CODE_EDITOR_GUTTER_WIDTH + 8 + prefix_width(ls, to - ls) - g_scroll_x;
                 if (sb > le) x2 += 6;
-                if (x2 > x1) window_fill_rect(x1, ly, x2 - x1, CODE_EDITOR_LINE_HEIGHT, 0x26, 0x4F, 0x78);
+                if (x2 > x1) window_fill_rect(x1, ly, x2 - x1, CODE_EDITOR_LINE_HEIGHT, 0x1D, 0x4F, 0x55);
             }
             if (g_matching_position >= 0 && g_matching_position >= (int)ls && g_matching_position <= (int)le) {
                 int mx0 = x + CODE_EDITOR_GUTTER_WIDTH + 8 + prefix_width(ls, (size_t)g_matching_position - ls) - g_scroll_x;
@@ -1148,7 +1148,7 @@ void code_editor_draw(int x, int y, int w, int h) {
             while (text[spaces] == ' ') spaces++;
             if (text[spaces] != '\0' && indent_w > 0)
                 for (int level = 0; level * 4 < spaces; level++)
-                    window_fill_rect(x + CODE_EDITOR_GUTTER_WIDTH + 8 + level * indent_w - g_scroll_x, ly, 1, CODE_EDITOR_LINE_HEIGHT, 0x2E, 0x37, 0x44);
+                    window_fill_rect(x + CODE_EDITOR_GUTTER_WIDTH + 8 + level * indent_w - g_scroll_x, ly, 1, CODE_EDITOR_LINE_HEIGHT, 0x32, 0x35, 0x3C);
         }
         if (g_line_text[line]) window_draw_texture(g_line_text[line], x + CODE_EDITOR_GUTTER_WIDTH + 8 - g_scroll_x, ly + (CODE_EDITOR_LINE_HEIGHT - g_line_height[line]) / 2,
                                                     g_line_width[line], g_line_height[line]);

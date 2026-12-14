@@ -1191,7 +1191,7 @@ void file_manager_draw(int window_w, int window_h) {
         fm_rect_t r = tool_rect(dx, toolbar_y, id);
         int en = tool_enabled(id);
         int hot = en && ui_kit_hover(r.x, r.y, r.w, r.h);
-        if (hot || (id == TB_MORE && g_menu_open)) ui_kit_rect(r.x, r.y, r.w, r.h, 7, 62, 64, 70);
+        if (hot || (id == TB_MORE && g_menu_open)) ui_kit_rect(r.x, r.y, r.w, r.h, 6, 52, 54, 61);
         int c = en ? 255 : 90;
         icon_atlas_draw_tinted(tool_icon(id), r.x + (r.w - 18) / 2, r.y + (r.h - 18) / 2, 18, c, c, c);
     }
@@ -1363,12 +1363,11 @@ void file_manager_draw(int window_w, int window_h) {
 
     if (g_menu_open) {
         fm_rect_t mr = menu_rect(dx, toolbar_y);
-        ui_kit_rect(mr.x - 1, mr.y - 1, mr.w + 2, mr.h + 2, 9, 90, 93, 100);
-        ui_kit_rect(mr.x, mr.y, mr.w, mr.h, 8, 38, 39, 44);
+        ui_kit_round_box(mr.x, mr.y, mr.w, mr.h, 8, 30, 31, 36, 70, 73, 81);
         for (int i = 0; i < 3; i++) {
             int ry = mr.y + 4 + i * MENU_ROW;
             int en = menu_enabled(i);
-            if (en && ui_kit_hover(mr.x, ry, mr.w, MENU_ROW)) ui_kit_rect(mr.x + 4, ry, mr.w - 8, MENU_ROW, 6, 62, 64, 70);
+            if (en && ui_kit_hover(mr.x, ry, mr.w, MENU_ROW)) ui_kit_rect(mr.x + 4, ry, mr.w - 8, MENU_ROW, 6, 52, 54, 61);
             int c = en ? 235 : 105;
             int th = ui_kit_text_height(menu_label(i), 13);
             ui_kit_text(menu_label(i), 13, mr.x + 14, ry + (MENU_ROW - th) / 2, c, c, c);
@@ -1377,8 +1376,7 @@ void file_manager_draw(int window_w, int window_h) {
 
     if (g_prompt != PROMPT_NONE) {
         fm_rect_t pr = prompt_rect(dx, dy);
-        ui_kit_rect(pr.x - 1, pr.y - 1, pr.w + 2, pr.h + 2, 11, 90, 93, 100);
-        ui_kit_rect(pr.x, pr.y, pr.w, pr.h, 10, 38, 39, 44);
+        ui_kit_round_box(pr.x, pr.y, pr.w, pr.h, 10, 30, 31, 36, 70, 73, 81);
         const char *title = g_prompt == PROMPT_NEW_FOLDER ? "New folder name" : (g_prompt == PROMPT_RENAME ? "New name" : "Delete this item?");
         ui_kit_text(title, 14, pr.x + 16, pr.y + 12, 235, 235, 235);
         if (g_prompt == PROMPT_DELETE) {

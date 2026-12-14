@@ -167,12 +167,13 @@ void ps2_network_dialog_draw(int window_w, int window_h) {
     compute(window_w, window_h, &l, &dx, &dy);
     ui_dialog_draw_backdrop(window_w, window_h);
     ui_dialog_draw_frame(dx, dy, DIALOG_W, DIALOG_H);
+    ui_dialog_draw_titlebar(dx, dy, DIALOG_W, TITLE_H);
     ui_kit_text("PlayStation 2 - network run", 17, dx + PAD, dy + (TITLE_H - ui_kit_text_height("PlayStation 2 - network run", 17)) / 2, 235, 235, 235);
     ui_dialog_draw_close_button(l.close.x, l.close.y, l.close.w);
 
     int card_x = dx + PAD, card_w = DIALOG_W - PAD * 2;
     int sy = dy + TITLE_H + 10;
-    ui_kit_rect(card_x, sy, card_w, 44, 9, 36, 37, 42);
+    ui_kit_round_box(card_x, sy, card_w, 44, 8, 34, 35, 41, 50, 52, 59);
     ps2link_probe_state_t st = ps2link_probe_state();
     int r = 120, g = 124, b = 132;
     const char *line = "Not tested yet";
@@ -189,7 +190,7 @@ void ps2_network_dialog_draw(int window_w, int window_h) {
     if (!run_settings_valid_address(g_address.text)) ui_kit_text("Invalid address", 12, l.field.x + l.field.w + 12, l.field.y + 8, 220, 90, 90);
 
     int py = dy + TITLE_H + 108;
-    ui_kit_rect(card_x, py, card_w, 148, 9, 36, 37, 42);
+    ui_kit_round_box(card_x, py, card_w, 148, 8, 34, 35, 41, 50, 52, 59);
     int ty = py + 10;
     for (int i = 0; i < 4; i++) {
         char num[8];

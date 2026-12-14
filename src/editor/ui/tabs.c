@@ -19,6 +19,7 @@
 #include "editor/ui/tabs.h"
 #include "editor/ui/base.h"
 #include "editor/ui/theme.h"
+#include "editor/ui/draw_kit.h"
 
 static void free_cache(ui_tab_cache_t *cache) {
     if (cache->label_tex != NULL) window_destroy_texture(cache->label_tex);
@@ -27,7 +28,7 @@ static void free_cache(ui_tab_cache_t *cache) {
 }
 
 ui_tabs_style_t ui_tabs_default_style(void) {
-    ui_tabs_style_t style = {20, 10, 8, 14, 13};
+    ui_tabs_style_t style = {26, 12, 8, 16, 13, 0};
     return style;
 }
 
@@ -37,6 +38,8 @@ void ui_tabs_init(ui_tabs_t *tabs, int capacity, const ui_tabs_style_t *style) {
     if (capacity < 1) capacity = 1;
     tabs->cache = calloc((size_t)capacity, sizeof(*tabs->cache));
     tabs->capacity = tabs->cache ? capacity : 0;
+    tabs->hover_anim = calloc((size_t)capacity, sizeof(float));
+    tabs->hovered_close = -1;
     tabs->style = style ? *style : ui_tabs_default_style();
     tabs->selected_index = -1;
     tabs->hovered_index = -1;
@@ -85,22 +88,27 @@ static void ensure_close_texture(ui_tabs_t *tabs) {
                                             &tabs->close_w, &tabs->close_h);
 }
 
+#define TABS_LEFT_PAD 6
+#define TABS_GAP 2
+
 void ui_tabs_update(ui_tabs_t *tabs, int x, int y, int w) {
     if (tabs == NULL || !tabs->ready) return;
     tabs->clicked_index = -1;
     tabs->close_clicked_index = -1;
     tabs->hovered_index = -1;
+    tabs->hovered_close = -1;
     int mx = window_mouse_x(), my = window_mouse_y();
-    int tab_x = x;
+    int tab_x = x + TABS_LEFT_PAD;
     for (int i = 0; i < tabs->item_count; i++) {
         int width = segment_width(tabs, i);
         if (tab_x >= x + w) break;
         if (ui_point_in_rect(mx, my, tab_x, y, width, tabs->style.height)) {
             tabs->hovered_index = i;
+            int close_x = tab_x + width - tabs->style.padding_x - tabs->style.close_size;
+            int on_close = tabs->cache[i].closable && ui_point_in_rect(mx, my, close_x - 3, y, tabs->style.close_size + 6, tabs->style.height);
+            if (on_close) tabs->hovered_close = i;
             if (window_mouse_left_just_pressed()) {
-                int close_x = tab_x + width - tabs->style.padding_x - tabs->style.close_size;
-                if (tabs->cache[i].closable && ui_point_in_rect(mx, my, close_x, y,
-                                                                  tabs->style.close_size, tabs->style.height)) {
+                if (on_close) {
                     tabs->close_clicked_index = i;
                 } else {
                     tabs->selected_index = i;
@@ -108,42 +116,55 @@ void ui_tabs_update(ui_tabs_t *tabs, int x, int y, int w) {
                 }
             }
         }
-        tab_x += width;
+        tab_x += width + TABS_GAP;
     }
 }
 
 void ui_tabs_draw(const ui_tabs_t *tabs, int x, int y, int w) {
     if (tabs == NULL || !tabs->ready || w <= 0) return;
-    int tab_x = x;
+    int tab_x = x + TABS_LEFT_PAD;
+    int height = tabs->style.height;
     for (int i = 0; i < tabs->item_count; i++) {
         const ui_tab_cache_t *cache = &tabs->cache[i];
         int width = segment_width(tabs, i);
         if (tab_x >= x + w) break;
         int selected = i == tabs->selected_index;
         int hovered = i == tabs->hovered_index;
-        unsigned char tint = selected ? 0xFF : (hovered ? 0xE0 : 0xA8);
-        if (selected) {
-            window_fill_rect(tab_x, y + tabs->style.height - 2, width, 2, UI_RGB(UI_COLOR_BUTTON_BLUE));
-        } else if (hovered) {
-            window_fill_rect(tab_x, y + tabs->style.height - 1, width, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
+        float *anim = tabs->hover_anim != NULL ? &tabs->hover_anim[i] : NULL;
+        float level = 0.0f;
+        if (anim != NULL) { *anim = ui_kit_approach(*anim, hovered ? 1.0f : 0.0f, 8.0f); level = *anim; }
+        else level = hovered ? 1.0f : 0.0f;
+        int tint = selected ? 0xF2 : (int)(0x92 + level * 0x4A);
+        if (tabs->style.flat) {
+            if (level > 0.01f && !selected) window_fill_rect_alpha(tab_x, y + 3, width, height - 6, UI_RGB(UI_COLOR_SURFACE_CONTROL), (unsigned char)(level * 150));
+            if (selected) window_fill_rect(tab_x + 4, y + height - 2, width - 8, 2, UI_RGB(UI_COLOR_ACCENT_BRIGHT));
+        } else if (selected) {
+            ui_kit_fill_corners(tab_x, y + 1, width, height - 1, 5, 1, 0, UI_RGB(UI_COLOR_PANEL_BG), 255);
+            window_fill_rect(tab_x + 5, y + 1, width - 10, 2, UI_RGB(UI_COLOR_ACCENT_BRIGHT));
+        } else if (level > 0.01f) {
+            ui_kit_fill_corners(tab_x, y + 3, width, height - 4, 5, 1, 0, UI_RGB(UI_COLOR_SURFACE_CONTROL), (int)(level * 170));
         }
         if (cache->label_tex != NULL) {
             window_draw_texture_tinted(cache->label_tex, tab_x + tabs->style.padding_x,
-                                       y + (tabs->style.height - cache->label_h) / 2 - 1,
-                                       cache->label_w, cache->label_h, tint, tint, tint);
+                                       y + (height - cache->label_h) / 2 + (tabs->style.flat ? -1 : 1),
+                                       cache->label_w, cache->label_h, (unsigned char)tint, (unsigned char)tint, (unsigned char)tint);
         }
         if (cache->closable) {
             ui_tabs_t *mutable_tabs = (ui_tabs_t *)tabs;
             ensure_close_texture(mutable_tabs);
             if (mutable_tabs->close_tex != NULL) {
                 int close_x = tab_x + width - tabs->style.padding_x - tabs->style.close_size;
-                window_draw_texture(mutable_tabs->close_tex,
-                                    close_x + (tabs->style.close_size - mutable_tabs->close_w) / 2,
-                                    y + (tabs->style.height - mutable_tabs->close_h) / 2,
-                                    mutable_tabs->close_w, mutable_tabs->close_h);
+                int close_y = y + (height - tabs->style.close_size) / 2 + 1;
+                int over = i == tabs->hovered_close;
+                if (over) ui_kit_fill_corners(close_x, close_y, tabs->style.close_size, tabs->style.close_size, 4, 1, 1, UI_RGB(UI_COLOR_SURFACE_BORDER), 255);
+                unsigned char t = over ? 0xFF : (selected ? 0xB8 : 0x78);
+                window_draw_texture_tinted(mutable_tabs->close_tex,
+                                           close_x + (tabs->style.close_size - mutable_tabs->close_w) / 2,
+                                           close_y + (tabs->style.close_size - mutable_tabs->close_h) / 2,
+                                           mutable_tabs->close_w, mutable_tabs->close_h, t, t, t);
             }
         }
-        tab_x += width;
+        tab_x += width + TABS_GAP;
     }
 }
 
@@ -154,6 +175,7 @@ void ui_tabs_shutdown(ui_tabs_t *tabs) {
     if (tabs == NULL) return;
     for (int i = 0; i < tabs->capacity; i++) free_cache(&tabs->cache[i]);
     free(tabs->cache);
+    free(tabs->hover_anim);
     if (tabs->close_tex != NULL) window_destroy_texture(tabs->close_tex);
     memset(tabs, 0, sizeof(*tabs));
 }

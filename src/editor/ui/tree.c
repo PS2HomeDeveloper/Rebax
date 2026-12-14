@@ -43,7 +43,7 @@ ui_tree_style_t ui_tree_default_style(void) {
     style.indent_step = UI_TREE_INDENT_STEP;
     style.arrow_icon_gap = UI_TREE_ARROW_ICON_GAP;
     style.highlight_indented = 1;
-    style.highlight_radius = 8;
+    style.highlight_radius = 5;
     style.font_pixel_size = 14;
     return style;
 }
@@ -278,7 +278,7 @@ void ui_tree_draw(const ui_tree_t *tree, int x, int y, int w, int h) {
             if (line_top < y) line_top = y;
             if (line_bottom > y + h) line_bottom = y + h;
             if (line_bottom > line_top) {
-                window_fill_rect(line_x, line_top, 1, line_bottom - line_top, UI_RGB(UI_COLOR_TEXT_BRIGHT));
+                window_fill_rect(line_x, line_top, 1, line_bottom - line_top, UI_RGB(UI_COLOR_SURFACE_BORDER));
             }
         }
     }
@@ -300,7 +300,7 @@ void ui_tree_draw(const ui_tree_t *tree, int x, int y, int w, int h) {
         if (item->depth > 0) {
             int parent_line_x = base_x - tree->style.indent_step + tree->style.icon_size / 2;
             int mid_y = row_y + row_h / 2;
-            window_fill_rect(parent_line_x, mid_y, base_x - parent_line_x, 1, UI_RGB(UI_COLOR_TEXT_BRIGHT));
+            window_fill_rect(parent_line_x, mid_y, base_x - parent_line_x, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
         }
 
         int icon_x = base_x + tree->style.icon_size + tree->style.arrow_icon_gap;

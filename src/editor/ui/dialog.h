@@ -33,6 +33,7 @@ void ui_dialog_place(ui_dialog_drag_t *drag, int interactive, int window_w, int 
 void ui_dialog_drag_reset(ui_dialog_drag_t *drag);
 void ui_dialog_draw_backdrop(int window_w, int window_h);
 void ui_dialog_draw_frame(int x, int y, int w, int h);
+void ui_dialog_draw_titlebar(int x, int y, int w, int titlebar_height);
 void ui_dialog_draw_title_left(window_texture_t *title, int title_w, int title_h,
                                int x, int y, int titlebar_height, int padding);
 void ui_dialog_draw_title_centered(window_texture_t *title, int title_w, int title_h,

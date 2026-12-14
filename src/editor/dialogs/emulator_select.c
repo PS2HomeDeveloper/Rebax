@@ -127,6 +127,7 @@ void emulator_select_dialog_draw(int window_w, int window_h) {
     ui_dialog_draw_backdrop(window_w, window_h);
     ui_dialog_draw_frame(dx, dy, DIALOG_W, DIALOG_H);
     const char *title = g_system == PROJECT_TYPE_PS1 ? "PlayStation 1 - choose emulator" : "PlayStation 2 - choose emulator";
+    ui_dialog_draw_titlebar(dx, dy, DIALOG_W, TITLE_H);
     ui_kit_text(title, 17, dx + PAD, dy + (TITLE_H - ui_kit_text_height(title, 17)) / 2, 235, 235, 235);
     ui_dialog_draw_close_button(dx + DIALOG_W - PAD - 24, dy + (TITLE_H - 24) / 2, 24);
 
@@ -140,7 +141,7 @@ void emulator_select_dialog_draw(int window_w, int window_h) {
         const emulator_info_t *e = g_rows[i];
         int found = emulator_catalog_is_installed(e);
         int chosen = strcmp(selected, e->id) == 0;
-        ui_kit_rect(row.x, row.y, row.w, row.h, 9, 36, 37, 42);
+        ui_kit_round_box(row.x, row.y, row.w, row.h, 8, 34, 35, 41, 50, 52, 59);
         if (chosen) ui_kit_outline(row.x, row.y, row.w, row.h, 9, UI_RGB(UI_COLOR_INFO));
         ui_kit_text(e->name, 16, row.x + 16, row.y + 14, 235, 238, 242);
         const char *state = chosen ? "Selected" : (found ? "Found" : (run_host_is_desktop() ? "Not found - press Locate" : "Press Select if it is installed"));

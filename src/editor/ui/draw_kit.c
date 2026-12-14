@@ -15,6 +15,7 @@
 
 #include "core/i18n.h"
 #include "editor/ui/theme.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -120,15 +121,92 @@ void ui_kit_outline(int x, int y, int w, int h, int radius, int r, int g, int b)
     if (t) window_draw_texture(t, x, y, w, h);
 }
 
+void ui_kit_fill_corners(int x, int y, int w, int h, int radius, int round_top, int round_bottom,
+                         int r, int g, int b, int a) {
+    if (w <= 0 || h <= 0) return;
+    if (radius * 2 > w) radius = w / 2;
+    if (radius * 2 > h) radius = h / 2;
+    if (radius < 0) radius = 0;
+    int top = round_top ? radius : 0;
+    int bottom = round_bottom ? radius : 0;
+    for (int i = 0; i < top; i++) {
+        double dy = radius - i - 0.5;
+        int inset = radius - (int)(sqrt((double)radius * radius - dy * dy) + 0.5);
+        if (a >= 255) window_fill_rect(x + inset, y + i, w - inset * 2, 1, (unsigned char)r, (unsigned char)g, (unsigned char)b);
+        else window_fill_rect_alpha(x + inset, y + i, w - inset * 2, 1, (unsigned char)r, (unsigned char)g, (unsigned char)b, (unsigned char)a);
+    }
+    for (int i = 0; i < bottom; i++) {
+        double dy = radius - i - 0.5;
+        int inset = radius - (int)(sqrt((double)radius * radius - dy * dy) + 0.5);
+        if (a >= 255) window_fill_rect(x + inset, y + h - 1 - i, w - inset * 2, 1, (unsigned char)r, (unsigned char)g, (unsigned char)b);
+        else window_fill_rect_alpha(x + inset, y + h - 1 - i, w - inset * 2, 1, (unsigned char)r, (unsigned char)g, (unsigned char)b, (unsigned char)a);
+    }
+    int mid_h = h - top - bottom;
+    if (mid_h <= 0) return;
+    if (a >= 255) window_fill_rect(x, y + top, w, mid_h, (unsigned char)r, (unsigned char)g, (unsigned char)b);
+    else window_fill_rect_alpha(x, y + top, w, mid_h, (unsigned char)r, (unsigned char)g, (unsigned char)b, (unsigned char)a);
+}
+
+void ui_kit_round_box(int x, int y, int w, int h, int radius,
+                      int fill_r, int fill_g, int fill_b, int border_r, int border_g, int border_b) {
+    ui_kit_fill_corners(x, y, w, h, radius, 1, 1, border_r, border_g, border_b, 255);
+    ui_kit_fill_corners(x + 1, y + 1, w - 2, h - 2, radius > 1 ? radius - 1 : 0, 1, 1, fill_r, fill_g, fill_b, 255);
+}
+
+void ui_kit_mask_bottom_corners(int x, int y, int w, int h, int radius) {
+    if (radius * 2 > w) radius = w / 2;
+    if (radius * 2 > h) radius = h / 2;
+    for (int j = 0; j < radius; j++) {
+        double dy = radius - j - 0.5;
+        int outer = radius - (int)(sqrt((double)radius * radius - dy * dy) + 0.5);
+        int row = y + h - 1 - j;
+        int inner_edge;
+        if (j == 0) inner_edge = (w - 2 * outer) / 2 + outer;
+        else {
+            int ri = radius - 1;
+            double dyi = ri - (j - 1) - 0.5;
+            int ii = ri - (int)(sqrt((double)ri * ri - dyi * dyi) + 0.5);
+            inner_edge = 1 + ii;
+        }
+        if (outer > 0) {
+            window_fill_rect(x, row, outer, 1, UI_RGB(UI_COLOR_BLACK_MUTED));
+            window_fill_rect(x + w - outer, row, outer, 1, UI_RGB(UI_COLOR_BLACK_MUTED));
+        }
+        if (inner_edge > outer) {
+            window_fill_rect(x + outer, row, inner_edge - outer, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
+            window_fill_rect(x + w - inner_edge, row, inner_edge - outer, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
+        }
+    }
+}
+
+float ui_kit_approach(float current, float target, float per_second) {
+    float dt = window_get_delta_time();
+    if (dt > 0.05f) dt = 0.05f;
+    float step = per_second * dt;
+    if (current < target) { current += step; if (current > target) current = target; }
+    else if (current > target) { current -= step; if (current < target) current = target; }
+    return current;
+}
+
 void ui_kit_button(const char *text, int x, int y, int w, int h, int enabled, int primary) {
     int hover = enabled && ui_kit_hover(x, y, w, h);
-    int r, g, b;
-    if (!enabled) { r = 44; g = 46; b = 50; }
-    else if (primary) { r = hover ? 0x4A : 0x3B; g = hover ? 0x70 : 0x5B; b = hover ? 0x90 : 0x74; }
-    else { r = hover ? 70 : 56; g = hover ? 72 : 58; b = hover ? 78 : 63; }
-    ui_kit_rect(x, y, w, h, 7, r, g, b);
+    int pressed = hover && window_mouse_left_down();
+    int fr, fg, fb, br, bg, bb;
+    if (!enabled) { fr = 0x23; fg = 0x24; fb = 0x29; br = 0x2C; bg = 0x2E; bb = 0x34; }
+    else if (primary) {
+        const ui_color_t *c = pressed ? &UI_COLOR_HOVER_BLUE : (hover ? &UI_COLOR_ACCENT_BRIGHT : &UI_COLOR_BUTTON_BLUE);
+        fr = c->r; fg = c->g; fb = c->b;
+        br = hover ? UI_COLOR_ACCENT_BRIGHT.r : UI_COLOR_HOVER_BLUE.r;
+        bg = hover ? UI_COLOR_ACCENT_BRIGHT.g : UI_COLOR_HOVER_BLUE.g;
+        bb = hover ? UI_COLOR_ACCENT_BRIGHT.b : UI_COLOR_HOVER_BLUE.b;
+        if (hover && !pressed) { fr = 0x2A; fg = 0xA8; fb = 0x9F; }
+    } else {
+        fr = pressed ? 0x25 : (hover ? 0x3A : 0x2E); fg = pressed ? 0x26 : (hover ? 0x3C : 0x30); fb = pressed ? 0x2B : (hover ? 0x44 : 0x37);
+        br = hover ? 0x5C : 0x40; bg = hover ? 0x60 : 0x43; bb = hover ? 0x6B : 0x4B;
+    }
+    ui_kit_round_box(x, y, w, h, 6, fr, fg, fb, br, bg, bb);
     int tw = ui_kit_text_width(text, 14), th = ui_kit_text_height(text, 14);
-    int c = enabled ? 240 : 115;
+    int c = enabled ? (primary ? 255 : 232) : 110;
     ui_kit_text(text, 14, x + (w - tw) / 2, y + (h - th) / 2, c, c, c);
 }
 

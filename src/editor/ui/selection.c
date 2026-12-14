@@ -18,12 +18,11 @@
 #include "editor/ui/selection.h"
 #include "editor/ui/base.h"
 
-#define UI_SELECTION_HOVER_ALPHA     0.25
-#define UI_SELECTION_SELECTED_ALPHA  0.55
+#define UI_SELECTION_HOVER_ALPHA     0.85
+#define UI_SELECTION_SELECTED_ALPHA   0.45
 
-static window_texture_t *make_tinted(int w, int h, int corner_radius, double alpha) {
-    shape_image_t img = shape_provider_render_rect(w, h, corner_radius,
-        UI_COLOR_BUTTON_BLUE.r, UI_COLOR_BUTTON_BLUE.g, UI_COLOR_BUTTON_BLUE.b);
+static window_texture_t *make_tinted(int w, int h, int corner_radius, const ui_color_t *color, double alpha) {
+    shape_image_t img = shape_provider_render_rect(w, h, corner_radius, color->r, color->g, color->b);
     if (img.pixels == NULL) return NULL;
     ui_dim_alpha(&img, alpha);
     window_texture_t *tex = window_create_texture(img.pixels, img.px_w, img.px_h);
@@ -32,9 +31,9 @@ static window_texture_t *make_tinted(int w, int h, int corner_radius, double alp
 }
 
 window_texture_t *ui_selection_make_hover(int w, int h, int corner_radius) {
-    return make_tinted(w, h, corner_radius, UI_SELECTION_HOVER_ALPHA);
+    return make_tinted(w, h, corner_radius, &UI_COLOR_SURFACE_CONTROL, UI_SELECTION_HOVER_ALPHA);
 }
 
 window_texture_t *ui_selection_make_selected(int w, int h, int corner_radius) {
-    return make_tinted(w, h, corner_radius, UI_SELECTION_SELECTED_ALPHA);
+    return make_tinted(w, h, corner_radius, &UI_COLOR_BUTTON_BLUE, UI_SELECTION_SELECTED_ALPHA);
 }

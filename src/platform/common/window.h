@@ -24,6 +24,9 @@ void window_poll_events(void);
 void window_clear(unsigned char r, unsigned char g, unsigned char b);
 void window_fill_rect(int x, int y, int w, int h,
                        unsigned char r, unsigned char g, unsigned char b);
+void window_fill_rect_alpha(int x, int y, int w, int h,
+                            unsigned char r, unsigned char g, unsigned char b, unsigned char a);
+void window_set_cursor(int kind);
 
 typedef struct window_texture window_texture_t;
 typedef struct window_render_target window_render_target_t;

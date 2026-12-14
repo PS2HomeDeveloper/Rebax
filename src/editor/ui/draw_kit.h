@@ -34,6 +34,13 @@ int ui_kit_hover(int x, int y, int w, int h);
 
 int ui_kit_clicked(int x, int y, int w, int h);
 
+void ui_kit_fill_corners(int x, int y, int w, int h, int radius, int round_top, int round_bottom,
+                         int r, int g, int b, int a);
+void ui_kit_round_box(int x, int y, int w, int h, int radius,
+                      int fill_r, int fill_g, int fill_b, int border_r, int border_g, int border_b);
+void ui_kit_mask_bottom_corners(int x, int y, int w, int h, int radius);
+float ui_kit_approach(float current, float target, float per_second);
+
 void ui_kit_shutdown(void);
 
 #endif

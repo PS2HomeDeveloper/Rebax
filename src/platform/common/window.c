@@ -45,6 +45,9 @@ static int g_frame_w = 0, g_frame_h = 0;
 static unsigned g_flip_start = 0;
 #define WINDOW_FLIP_MS 650
 static int g_background = 0;
+static int g_cursor_want = 0;
+static int g_cursor_have = 0;
+static SDL_Cursor *g_cursors[3];
 
 static int g_user_scale_percent = 0;
 static int g_refresh_frames = 0;
@@ -357,6 +360,7 @@ void window_poll_events(void) {
     g_delta_time = (float)(now_ticks - g_last_frame_ticks) / 1000.0f;
     g_last_frame_ticks = now_ticks;
 
+    g_cursor_want = 0;
     g_mouse_left_just_pressed = 0;
     g_mouse_right_just_pressed = 0;
     g_mouse_middle_just_pressed = 0;
@@ -535,6 +539,29 @@ void window_fill_rect(int x, int y, int w, int h,
     SDL_Rect rect = { x, y, w, h };
     SDL_SetRenderDrawColor(g_renderer, r, g, b, 255);
     SDL_RenderFillRect(g_renderer, &rect);
+}
+
+void window_fill_rect_alpha(int x, int y, int w, int h,
+                            unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
+    SDL_Rect rect = { x, y, w, h };
+    SDL_SetRenderDrawBlendMode(g_renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(g_renderer, r, g, b, a);
+    SDL_RenderFillRect(g_renderer, &rect);
+    SDL_SetRenderDrawBlendMode(g_renderer, SDL_BLENDMODE_NONE);
+}
+
+void window_set_cursor(int kind) {
+    if (kind >= 0 && kind < 3) g_cursor_want = kind;
+}
+
+static void apply_cursor(void) {
+#if !defined(__ANDROID__)
+    static const SDL_SystemCursor ids[3] = { SDL_SYSTEM_CURSOR_ARROW, SDL_SYSTEM_CURSOR_SIZEWE, SDL_SYSTEM_CURSOR_SIZENS };
+    if (g_cursor_want == g_cursor_have) return;
+    if (g_cursors[g_cursor_want] == NULL) g_cursors[g_cursor_want] = SDL_CreateSystemCursor(ids[g_cursor_want]);
+    if (g_cursors[g_cursor_want] != NULL) SDL_SetCursor(g_cursors[g_cursor_want]);
+    g_cursor_have = g_cursor_want;
+#endif
 }
 
 struct window_texture {
@@ -763,6 +790,7 @@ static void compose_frame(void) {
 
 void window_present(void) {
     if (g_background) return;
+    apply_cursor();
     if (g_hold_until != 0) {
         if (SDL_GetTicks() < g_hold_until) return;
         g_hold_until = 0;

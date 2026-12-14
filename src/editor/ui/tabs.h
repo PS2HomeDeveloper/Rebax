@@ -29,6 +29,7 @@ typedef struct {
     int label_gap;
     int close_size;
     int font_pixel_size;
+    int flat;
 } ui_tabs_style_t;
 
 typedef struct {
@@ -47,6 +48,8 @@ typedef struct {
     ui_tabs_style_t style;
     int selected_index;
     int hovered_index;
+    int hovered_close;
+    float *hover_anim;
     int clicked_index;
     int close_clicked_index;
     window_texture_t *close_tex;

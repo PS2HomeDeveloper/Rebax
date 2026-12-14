@@ -255,7 +255,7 @@ void text_field_draw(text_field_t *field, int x, int y, int w, int h,
     }
 
     if (field->focused) {
-        ui_kit_outline(x, y, w, h, TEXT_FIELD_CORNER_RADIUS, 90, 160, 235);
+        ui_kit_outline(x, y, w, h, TEXT_FIELD_CORNER_RADIUS, UI_RGB(UI_COLOR_ACCENT_BRIGHT));
         if ((window_ticks() / CARET_BLINK_MS) % 2 == 0) {
             int caret_x = x + TEXT_FIELD_PADDING - scroll +
                           measure_text_width_upto(field->text, field->cursor_pos, font_pixel_size);

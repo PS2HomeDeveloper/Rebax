@@ -17,6 +17,7 @@
 
 #include "editor/ui/theme.h"
 #include "editor/ui/scrollbar.h"
+#include "editor/ui/draw_kit.h"
 #include "platform/common/window.h"
 
 #define SCROLLBAR_MIN_THUMB  18
@@ -153,10 +154,18 @@ void ui_scrollbar_update(int *scroll_offset, int *dragging,
 void ui_scrollbar_draw(int scroll_offset, int x, int w,
                         int viewport_y, int viewport_h, int content_h) {
     int max_scroll = content_h - viewport_h;
-    if (max_scroll < 0) max_scroll = 0;
+    if (max_scroll <= 0) return;
     int thumb_y, thumb_h;
     compute_thumb(scroll_offset, viewport_y, viewport_h, content_h, max_scroll, &thumb_y, &thumb_h);
-    int lane = UI_SCROLLBAR_WIDTH - SCROLLBAR_EDGE_GAP;
-    window_fill_rect(x + w - UI_SCROLLBAR_WIDTH, viewport_y, lane, viewport_h, UI_RGB(UI_COLOR_SURFACE_CONTROL));
-    window_fill_rect(x + w - UI_SCROLLBAR_WIDTH, thumb_y, lane, thumb_h, UI_RGB(UI_COLOR_SCROLL_THUMB));
+    int lane_x = x + w - UI_SCROLLBAR_WIDTH;
+    int mx = window_mouse_x(), my = window_mouse_y();
+    int in_lane = mx >= lane_x - SCROLLBAR_GRAB_PAD && mx < x + w && my >= viewport_y && my < viewport_y + viewport_h;
+    int on_thumb = in_lane && my >= thumb_y && my < thumb_y + thumb_h;
+    int grabbed = on_thumb && window_mouse_left_down();
+    int bar_w = in_lane ? 6 : 4;
+    int bar_x = x + w - 3 - bar_w;
+    const ui_color_t *c = grabbed ? &UI_COLOR_ACCENT_BRIGHT : &UI_COLOR_SCROLL_THUMB;
+    int a = grabbed ? 255 : (on_thumb ? 235 : (in_lane ? 190 : 130));
+    if (in_lane) ui_kit_fill_corners(bar_x, viewport_y + 2, bar_w, viewport_h - 4, bar_w / 2, 1, 1, UI_RGB(UI_COLOR_SURFACE_CONTROL), 110);
+    ui_kit_fill_corners(bar_x, thumb_y + 1, bar_w, thumb_h - 2, bar_w / 2, 1, 1, UI_RGB(*c), a);
 }

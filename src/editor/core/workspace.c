@@ -25,6 +25,7 @@
 #include "editor/ui/base.h"
 #include "editor/ui/tabs.h"
 #include "editor/ui/layout.h"
+#include "editor/ui/draw_kit.h"
 #include "editor/ui/dialog.h"
 #include "editor/ui/windows.h"
 #include "editor/panels/settings_page.h"
@@ -59,8 +60,11 @@
 #include "project/current_project.h"
 #include "editor/core/project_session.h"
 
-#define TOOLBAR_HEIGHT 38
-#define TAB_BAR_HEIGHT 24
+#define TOOLBAR_HEIGHT 40
+#define STATUS_HEIGHT 22
+#define PANEL_PAD 2
+#define TAB_BAR_HEIGHT 28
+#define BOTTOM_MIN_H (TAB_BAR_HEIGHT + PANEL_PAD * 2 + 2)
 #define SCENE_TABS_BAR_HEIGHT TAB_BAR_HEIGHT
 #define CAMERA_TOP_BAR_HEIGHT TAB_BAR_HEIGHT
 #define SPLITTER_THICKNESS 6
@@ -153,6 +157,9 @@ static int g_ui_ready = 0;
 static window_texture_t *g_status_tex = NULL;
 static char g_status_cache[800];
 static int g_status_w, g_status_h;
+static window_texture_t *g_brand_tex = NULL;
+static int g_brand_w, g_brand_h;
+static float g_toolbar_anim[8];
 
 static void ensure_ui_ready(void) {
     if (g_ui_ready) return;
@@ -160,9 +167,13 @@ static void ensure_ui_ready(void) {
     ui_tabs_style_t tabs_style = ui_tabs_default_style();
     tabs_style.height = TAB_BAR_HEIGHT;
     ui_tabs_init(&g_scene_tabs, SCENE_TABS_MAX, &tabs_style);
-    ui_tabs_init(&g_camera_tabs, CAMERA_TAB_COUNT, &tabs_style);
+    ui_tabs_style_t camera_style = tabs_style;
+    camera_style.flat = 1;
+    camera_style.height = CAMERA_TOP_BAR_HEIGHT;
+    ui_tabs_init(&g_camera_tabs, CAMERA_TAB_COUNT, &camera_style);
     for (int i = 0; i < PANEL_REGION_COUNT; i++) ui_tabs_init(&g_region_tabs[i], PANEL_COUNT, &tabs_style);
 
+    g_brand_tex = ui_make_text_texture("Rebax", FONT_WEIGHT_BOLD, 16, &g_brand_w, &g_brand_h);
     for (int i = 0; i < TOOLBAR_MENU_ITEM_COUNT; i++) {
         g_toolbar_menu_tex[i] = ui_make_text_texture(g_toolbar_menu_labels[i], FONT_WEIGHT_REGULAR, 13,
                                                       &g_toolbar_menu_w[i], &g_toolbar_menu_h[i]);
@@ -275,6 +286,30 @@ static void layout_tick(void) {
     if (window_ticks() - g_layout_changed_tick > 800u) editor_workspace_layout_save();
 }
 
+static int column_height(int window_h) {
+    int h = window_h - TOOLBAR_HEIGHT - STATUS_HEIGHT;
+    return h > 0 ? h : 0;
+}
+
+typedef struct {
+    int x, w, top_y, top_h, scene_y, camera_y, view_y, view_h, bottom_y, bottom_h;
+} center_geo_t;
+
+static void center_geometry(int window_w, int window_h, center_geo_t *g) {
+    int col_h = column_height(window_h);
+    int camera_h = col_h - g_bottom_center_height;
+    g->x = g_left_width + PANEL_PAD;
+    g->w = window_w - g_left_width - g_right_width - PANEL_PAD * 2;
+    g->top_y = TOOLBAR_HEIGHT + PANEL_PAD;
+    g->top_h = camera_h - PANEL_PAD * 2;
+    g->scene_y = g->top_y;
+    g->camera_y = g->scene_y + SCENE_TABS_BAR_HEIGHT;
+    g->view_y = g->camera_y + CAMERA_TOP_BAR_HEIGHT;
+    g->view_h = g->top_y + g->top_h - 1 - g->view_y;
+    g->bottom_y = TOOLBAR_HEIGHT + camera_h + PANEL_PAD;
+    g->bottom_h = g_bottom_center_height - PANEL_PAD * 2;
+}
+
 static void toolbar_layout(int window_w, int out_x[TOOLBAR_MENU_ITEM_COUNT]) {
     int x = window_w - 16;
     for (int i = 0; i < TOOLBAR_MENU_ITEM_COUNT; i++) {
@@ -286,22 +321,24 @@ static void toolbar_layout(int window_w, int out_x[TOOLBAR_MENU_ITEM_COUNT]) {
 
 static void workspace_host_rect(panel_region_t region, int window_w, int window_h, workspace_rect_t *out) {
     int col_top = TOOLBAR_HEIGHT;
-    int col_h = window_h - TOOLBAR_HEIGHT;
+    int col_h = column_height(window_h);
     int right_x = window_w - g_right_width;
+    workspace_rect_t r;
     switch (region) {
         case PANEL_REGION_LEFT_TOP:
-            *out = (workspace_rect_t){0, col_top, g_left_width, g_left_split_y};
+            r = (workspace_rect_t){0, col_top, g_left_width, g_left_split_y};
             break;
         case PANEL_REGION_RIGHT_TOP:
-            *out = (workspace_rect_t){right_x, col_top, g_right_width, g_right_split_y};
+            r = (workspace_rect_t){right_x, col_top, g_right_width, g_right_split_y};
             break;
         case PANEL_REGION_LEFT_BOTTOM:
-            *out = (workspace_rect_t){0, col_top + g_left_split_y, g_left_width, col_h - g_left_split_y};
+            r = (workspace_rect_t){0, col_top + g_left_split_y, g_left_width, col_h - g_left_split_y};
             break;
         default:
-            *out = (workspace_rect_t){right_x, col_top + g_right_split_y, g_right_width, col_h - g_right_split_y};
+            r = (workspace_rect_t){right_x, col_top + g_right_split_y, g_right_width, col_h - g_right_split_y};
             break;
     }
+    *out = (workspace_rect_t){r.x + PANEL_PAD, r.y + PANEL_PAD, r.w - PANEL_PAD * 2, r.h - PANEL_PAD * 2};
 }
 
 static int first_panel_in_region(panel_region_t region) {
@@ -331,20 +368,22 @@ static void build_region_tabs(panel_region_t region) {
 
 static void update_active_panel(editor_panel_t panel, const workspace_rect_t *host) {
     int body_y = host->y + TAB_BAR_HEIGHT;
-    int body_h = host->h - TAB_BAR_HEIGHT;
-    if (body_h <= 0 || host->w <= 0) return;
-    if (panel == PANEL_SCENE) scene_tree_panel_update(host->x, body_y, host->w, body_h);
-    else if (panel == PANEL_FILES) file_system_panel_update(host->x, body_y, host->w, body_h);
-    else properties_panel_update(host->x, body_y, host->w, body_h);
+    int body_h = host->h - TAB_BAR_HEIGHT - 1;
+    int body_x = host->x + 1, body_w = host->w - 2;
+    if (body_h <= 0 || body_w <= 0) return;
+    if (panel == PANEL_SCENE) scene_tree_panel_update(body_x, body_y, body_w, body_h);
+    else if (panel == PANEL_FILES) file_system_panel_update(body_x, body_y, body_w, body_h);
+    else properties_panel_update(body_x, body_y, body_w, body_h);
 }
 
 static void draw_active_panel(editor_panel_t panel, const workspace_rect_t *host) {
     int body_y = host->y + TAB_BAR_HEIGHT;
-    int body_h = host->h - TAB_BAR_HEIGHT;
-    if (body_h <= 0 || host->w <= 0) return;
-    if (panel == PANEL_SCENE) scene_tree_panel_draw(host->x, body_y, host->w, body_h);
-    else if (panel == PANEL_FILES) file_system_panel_draw(host->x, body_y, host->w, body_h);
-    else properties_panel_draw(host->x, body_y, host->w, body_h);
+    int body_h = host->h - TAB_BAR_HEIGHT - 1;
+    int body_x = host->x + 1, body_w = host->w - 2;
+    if (body_h <= 0 || body_w <= 0) return;
+    if (panel == PANEL_SCENE) scene_tree_panel_draw(body_x, body_y, body_w, body_h);
+    else if (panel == PANEL_FILES) file_system_panel_draw(body_x, body_y, body_w, body_h);
+    else properties_panel_draw(body_x, body_y, body_w, body_h);
 }
 
 static int update_host_region(panel_region_t region, int window_w, int window_h) {
@@ -509,7 +548,7 @@ static void request_close_scene_tab(int index) {
 }
 
 static int clamp_split(int value, int col_h) {
-    int min_h = TAB_BAR_HEIGHT + SPLITTER_THICKNESS;
+    int min_h = TAB_BAR_HEIGHT + PANEL_PAD * 2 + 10;
     int max_value = col_h - min_h;
     if (max_value < min_h) return col_h / 2;
     if (value < min_h) return min_h;
@@ -518,11 +557,11 @@ static int clamp_split(int value, int col_h) {
 }
 
 static void fit_layout(int window_w, int window_h) {
-    int col_h = window_h - TOOLBAR_HEIGHT;
+    int col_h = column_height(window_h);
     int max_side = window_w - CAMERA_MIN_W;
     g_left_split_y = clamp_split(g_left_split_y, col_h);
     g_right_split_y = clamp_split(g_right_split_y, col_h);
-    if (g_bottom_center_height < TAB_BAR_HEIGHT + 2) g_bottom_center_height = TAB_BAR_HEIGHT + 2;
+    if (g_bottom_center_height < BOTTOM_MIN_H) g_bottom_center_height = BOTTOM_MIN_H;
     if (g_left_width + g_right_width > max_side && max_side > 0) {
         int excess = g_left_width + g_right_width - max_side;
         int from_left = excess / 2;
@@ -534,12 +573,12 @@ static void fit_layout(int window_w, int window_h) {
 }
 
 static void update_splitters(int window_w, int window_h, int mx, int my) {
-    int col_top = TOOLBAR_HEIGHT, col_h = window_h - TOOLBAR_HEIGHT;
+    int col_top = TOOLBAR_HEIGHT, col_h = column_height(window_h);
     int right_x = window_w - g_right_width;
     int center_x = g_left_width, center_w = window_w - g_left_width - g_right_width;
     int left_inner_y = col_top + g_left_split_y;
     int right_inner_y = col_top + g_right_split_y;
-    int camera_bottom_y = window_h - g_bottom_center_height;
+    int camera_bottom_y = col_top + col_h - g_bottom_center_height;
     if (g_dragging != SPLITTER_NONE) g_hovered_splitter = g_dragging;
     else {
         g_hovered_splitter = SPLITTER_NONE;
@@ -549,6 +588,8 @@ static void update_splitters(int window_w, int window_h, int mx, int my) {
         else if (ui_point_in_rect(mx, my, right_x + SPLITTER_THICKNESS / 2, right_inner_y - SPLITTER_THICKNESS / 2, g_right_width - SPLITTER_THICKNESS / 2, SPLITTER_THICKNESS)) g_hovered_splitter = SPLITTER_RIGHT_INNER;
         else if (ui_point_in_rect(mx, my, center_x + SPLITTER_THICKNESS / 2, camera_bottom_y - SPLITTER_THICKNESS / 2, center_w - SPLITTER_THICKNESS, SPLITTER_THICKNESS)) g_hovered_splitter = SPLITTER_CAMERA_BOTTOM;
     }
+    if (g_hovered_splitter == SPLITTER_LEFT_RIGHT_COL || g_hovered_splitter == SPLITTER_CENTER_RIGHT_COL) window_set_cursor(1);
+    else if (g_hovered_splitter != SPLITTER_NONE) window_set_cursor(2);
     if (g_dragging == SPLITTER_NONE && window_mouse_left_just_pressed()) g_dragging = g_hovered_splitter;
     if (!window_mouse_left_down()) g_dragging = SPLITTER_NONE;
     switch (g_dragging) {
@@ -564,7 +605,7 @@ static void update_splitters(int window_w, int window_h, int mx, int my) {
         case SPLITTER_RIGHT_INNER: g_right_split_y = clamp_split(my - col_top, col_h); break;
         case SPLITTER_CAMERA_BOTTOM: {
             int max_h = col_h - CAMERA_MIN_H - SCENE_TABS_BAR_HEIGHT - CAMERA_TOP_BAR_HEIGHT;
-            g_bottom_center_height = window_h - my; if (g_bottom_center_height < TAB_BAR_HEIGHT + 2) g_bottom_center_height = TAB_BAR_HEIGHT + 2;
+            g_bottom_center_height = col_top + col_h - my; if (g_bottom_center_height < BOTTOM_MIN_H) g_bottom_center_height = BOTTOM_MIN_H;
             if (g_bottom_center_height > max_h) g_bottom_center_height = max_h > 0 ? max_h : 0;
             break;
         }
@@ -588,8 +629,7 @@ void editor_workspace_update(int window_w, int window_h) {
     toolbar_layout(window_w, toolbar_x);
     g_toolbar_menu_hovered = -1;
     for (int i = 0; i < TOOLBAR_MENU_ITEM_COUNT; i++) {
-        int y = (TOOLBAR_HEIGHT - g_toolbar_menu_h[i]) / 2;
-        if (ui_point_in_rect(mx, my, toolbar_x[i], y, g_toolbar_menu_w[i], g_toolbar_menu_h[i])) {
+        if (ui_point_in_rect(mx, my, toolbar_x[i] - 10, 7, g_toolbar_menu_w[i] + 20, TOOLBAR_HEIGHT - 14)) {
             g_toolbar_menu_hovered = i;
             if (i == 0 && window_mouse_left_just_pressed()) { export_dialog_open(); return; }
             if (i == 1 && window_mouse_left_just_pressed()) { project_settings_dialog_open(); return; }
@@ -598,15 +638,16 @@ void editor_workspace_update(int window_w, int window_h) {
         }
     }
 
-    int center_x = g_left_width, center_w = window_w - g_left_width - g_right_width;
+    center_geo_t g;
+    center_geometry(window_w, window_h, &g);
     build_scene_tabs();
-    ui_tabs_update(&g_scene_tabs, center_x, TOOLBAR_HEIGHT, center_w - SCENE_TAB_PLUS_SIZE - SCENE_TAB_PLUS_MARGIN * 2);
+    ui_tabs_update(&g_scene_tabs, g.x, g.scene_y, g.w - SCENE_TAB_PLUS_SIZE - SCENE_TAB_PLUS_MARGIN * 2);
     int close_tab = ui_tabs_close_clicked_index(&g_scene_tabs);
     if (close_tab >= 0) { request_close_scene_tab(close_tab); return; }
     int clicked_tab = ui_tabs_clicked_index(&g_scene_tabs);
     if (clicked_tab >= 0 && clicked_tab != scene_tabs_active_index()) scene_tabs_switch_to(clicked_tab);
-    int plus_x = center_x + center_w - SCENE_TAB_PLUS_MARGIN - SCENE_TAB_PLUS_SIZE;
-    if (ui_point_in_rect(mx, my, plus_x - 3, TOOLBAR_HEIGHT + 3, SCENE_TAB_PLUS_SIZE + 6, SCENE_TAB_PLUS_SIZE + 6) &&
+    int plus_x = g.x + g.w - SCENE_TAB_PLUS_MARGIN - SCENE_TAB_PLUS_SIZE;
+    if (ui_point_in_rect(mx, my, plus_x - 3, g.scene_y + 3, SCENE_TAB_PLUS_SIZE + 6, SCENE_TAB_PLUS_SIZE + 6) &&
         window_mouse_left_just_pressed()) scene_tabs_new();
 
     if (g_camera_tab != CAMERA_TAB_SCRIPT) code_editor_set_active(0);
@@ -615,30 +656,26 @@ void editor_workspace_update(int window_w, int window_h) {
     if (update_host_region(PANEL_REGION_LEFT_BOTTOM, window_w, window_h)) return;
     if (update_host_region(PANEL_REGION_RIGHT_BOTTOM, window_w, window_h)) return;
 
-    int camera_bar_y = TOOLBAR_HEIGHT + SCENE_TABS_BAR_HEIGHT;
     ui_tabs_set_items(&g_camera_tabs, g_camera_tab_items, CAMERA_TAB_COUNT);
     ui_tabs_set_selected(&g_camera_tabs, g_camera_tab);
-    ui_tabs_update(&g_camera_tabs, center_x, camera_bar_y, center_w);
+    ui_tabs_update(&g_camera_tabs, g.x, g.camera_y, g.w);
     int camera_clicked = ui_tabs_clicked_index(&g_camera_tabs);
     if (camera_clicked >= 0) {
         g_camera_tab = (camera_tab_t)camera_clicked;
-            if (g_camera_tab == CAMERA_TAB_3D) g_camera_mode = EDITOR_CAMERA_MODE_3D;
+        if (g_camera_tab == CAMERA_TAB_3D) g_camera_mode = EDITOR_CAMERA_MODE_3D;
         else if (g_camera_tab == CAMERA_TAB_2D) g_camera_mode = EDITOR_CAMERA_MODE_2D;
         else code_editor_set_active(1);
     }
 
-    int col_h = window_h - TOOLBAR_HEIGHT;
-    int camera_h = col_h - g_bottom_center_height;
-    int viewport_y = TOOLBAR_HEIGHT + SCENE_TABS_BAR_HEIGHT + CAMERA_TOP_BAR_HEIGHT;
-    int viewport_h = camera_h - SCENE_TABS_BAR_HEIGHT - CAMERA_TOP_BAR_HEIGHT;
+    int vx = g.x + 1, vw = g.w - 2;
     if (g_camera_tab == CAMERA_TAB_SCRIPT) {
         code_editor_set_active(1);
-        code_editor_update(center_x, viewport_y, center_w, viewport_h);
+        code_editor_update(vx, g.view_y, vw, g.view_h);
     } else {
-        if (g_camera_mode == EDITOR_CAMERA_MODE_3D) viewport_3d_update(center_x, viewport_y, center_w, viewport_h);
-        else viewport_2d_update(center_x, viewport_y, center_w, viewport_h);
+        if (g_camera_mode == EDITOR_CAMERA_MODE_3D) viewport_3d_update(vx, g.view_y, vw, g.view_h);
+        else viewport_2d_update(vx, g.view_y, vw, g.view_h);
     }
-    problems_update(center_x, TOOLBAR_HEIGHT + camera_h, center_w, g_bottom_center_height, TAB_BAR_HEIGHT);
+    problems_update(g.x, g.bottom_y, g.w, g.bottom_h, TAB_BAR_HEIGHT);
     update_splitters(window_w, window_h, mx, my);
 }
 
@@ -651,17 +688,26 @@ static ui_splitter_visual_t splitter_visual(splitter_id_t id) {
 void editor_workspace_draw(int window_w, int window_h) {
     ensure_ui_ready();
     fit_layout(window_w, window_h);
-    int col_top = TOOLBAR_HEIGHT, col_h = window_h - TOOLBAR_HEIGHT;
+    int col_top = TOOLBAR_HEIGHT, col_h = column_height(window_h);
     int right_x = window_w - g_right_width;
     int center_x = g_left_width, center_w = window_w - g_left_width - g_right_width;
     int camera_h = col_h - g_bottom_center_height;
+    center_geo_t g;
+    center_geometry(window_w, window_h, &g);
 
-    window_clear(UI_COLOR_BLACK_MUTED.r, UI_COLOR_BLACK_MUTED.g, UI_COLOR_BLACK_MUTED.b);
-    window_fill_rect(0, 0, window_w, TOOLBAR_HEIGHT, UI_COLOR_BLACK_MUTED.r, UI_COLOR_BLACK_MUTED.g, UI_COLOR_BLACK_MUTED.b);
+    window_clear(UI_RGB(UI_COLOR_BLACK_MUTED));
+    window_fill_rect(0, 0, window_w, TOOLBAR_HEIGHT, UI_RGB(UI_COLOR_HEADER));
+    window_fill_rect(0, TOOLBAR_HEIGHT - 1, window_w, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
+    ui_kit_fill_corners(14, (TOOLBAR_HEIGHT - 14) / 2, 14, 14, 4, 1, 1, UI_RGB(UI_COLOR_ACCENT_BRIGHT), 255);
+    ui_kit_fill_corners(18, (TOOLBAR_HEIGHT - 14) / 2 + 4, 6, 6, 2, 1, 1, UI_RGB(UI_COLOR_HEADER), 255);
+    if (g_brand_tex != NULL) window_draw_texture_tinted(g_brand_tex, 36, (TOOLBAR_HEIGHT - g_brand_h) / 2, g_brand_w, g_brand_h, UI_RGB(UI_COLOR_TEXT_BRIGHT));
     int toolbar_x[TOOLBAR_MENU_ITEM_COUNT];
     toolbar_layout(window_w, toolbar_x);
     for (int i = 0; i < TOOLBAR_MENU_ITEM_COUNT; i++) if (g_toolbar_menu_tex[i] != NULL) {
-        unsigned char tint = (i == g_toolbar_menu_hovered) ? 0xF2 : 0x9A;
+        g_toolbar_anim[i] = ui_kit_approach(g_toolbar_anim[i], i == g_toolbar_menu_hovered ? 1.0f : 0.0f, 9.0f);
+        float level = g_toolbar_anim[i];
+        if (level > 0.01f) ui_kit_fill_corners(toolbar_x[i] - 10, 7, g_toolbar_menu_w[i] + 20, TOOLBAR_HEIGHT - 14, 6, 1, 1, UI_RGB(UI_COLOR_SURFACE_CONTROL), (int)(level * 255));
+        unsigned char tint = (unsigned char)(0x9C + level * 0x56);
         window_draw_texture_tinted(g_toolbar_menu_tex[i], toolbar_x[i],
                                    (TOOLBAR_HEIGHT - g_toolbar_menu_h[i]) / 2,
                                    g_toolbar_menu_w[i], g_toolbar_menu_h[i], tint, tint, tint);
@@ -672,30 +718,25 @@ void editor_workspace_draw(int window_w, int window_h) {
     draw_host_region(PANEL_REGION_RIGHT_TOP, window_w, window_h);
     draw_host_region(PANEL_REGION_LEFT_BOTTOM, window_w, window_h);
     draw_host_region(PANEL_REGION_RIGHT_BOTTOM, window_w, window_h);
-    ui_layout_draw_panel(center_x, col_top + camera_h, center_w, g_bottom_center_height, TAB_BAR_HEIGHT);
-    problems_draw(center_x, col_top + camera_h, center_w, g_bottom_center_height, TAB_BAR_HEIGHT);
+    ui_layout_draw_panel(g.x, g.bottom_y, g.w, g.bottom_h, TAB_BAR_HEIGHT);
+    problems_draw(g.x, g.bottom_y, g.w, g.bottom_h, TAB_BAR_HEIGHT);
 
-    int scene_tabs_y = col_top;
-    int camera_bar_y = scene_tabs_y + SCENE_TABS_BAR_HEIGHT;
-    ui_tabs_draw(&g_scene_tabs, center_x, scene_tabs_y, center_w - SCENE_TAB_PLUS_SIZE - SCENE_TAB_PLUS_MARGIN * 2);
-    int plus_x = center_x + center_w - SCENE_TAB_PLUS_MARGIN - SCENE_TAB_PLUS_SIZE;
-    icon_atlas_draw(ICON_add, plus_x, scene_tabs_y + (SCENE_TABS_BAR_HEIGHT - SCENE_TAB_PLUS_SIZE) / 2, SCENE_TAB_PLUS_SIZE);
-    window_fill_rect(center_x, camera_bar_y, center_w, CAMERA_TOP_BAR_HEIGHT,
-                     UI_COLOR_BLACK_MUTED.r, UI_COLOR_BLACK_MUTED.g, UI_COLOR_BLACK_MUTED.b);
-    ui_tabs_draw(&g_camera_tabs, center_x, camera_bar_y, center_w);
+    ui_layout_draw_panel(g.x, g.top_y, g.w, g.top_h, SCENE_TABS_BAR_HEIGHT);
+    ui_tabs_draw(&g_scene_tabs, g.x, g.scene_y, g.w - SCENE_TAB_PLUS_SIZE - SCENE_TAB_PLUS_MARGIN * 2);
+    int plus_x = g.x + g.w - SCENE_TAB_PLUS_MARGIN - SCENE_TAB_PLUS_SIZE;
+    int plus_y = g.scene_y + (SCENE_TABS_BAR_HEIGHT - SCENE_TAB_PLUS_SIZE) / 2;
+    if (ui_point_in_rect(window_mouse_x(), window_mouse_y(), plus_x - 3, g.scene_y + 3, SCENE_TAB_PLUS_SIZE + 6, SCENE_TAB_PLUS_SIZE + 6))
+        ui_kit_fill_corners(plus_x - 4, plus_y - 4, SCENE_TAB_PLUS_SIZE + 8, SCENE_TAB_PLUS_SIZE + 8, 5, 1, 1, UI_RGB(UI_COLOR_SURFACE_CONTROL), 255);
+    icon_atlas_draw(ICON_add, plus_x, plus_y, SCENE_TAB_PLUS_SIZE);
+    window_fill_rect(g.x + 1, g.camera_y + CAMERA_TOP_BAR_HEIGHT - 1, g.w - 2, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
+    ui_tabs_draw(&g_camera_tabs, g.x, g.camera_y, g.w);
 
-    int viewport_y = camera_bar_y + CAMERA_TOP_BAR_HEIGHT;
-    int viewport_h = camera_h - SCENE_TABS_BAR_HEIGHT - CAMERA_TOP_BAR_HEIGHT;
-    if (g_camera_tab == CAMERA_TAB_SCRIPT) code_editor_draw(center_x, viewport_y, center_w, viewport_h);
-    else if (g_camera_mode == EDITOR_CAMERA_MODE_3D) viewport_3d_draw(center_x, viewport_y, center_w, viewport_h);
-    else viewport_2d_draw(center_x, viewport_y, center_w, viewport_h);
+    int vx = g.x + 1, vw = g.w - 2;
+    if (g_camera_tab == CAMERA_TAB_SCRIPT) code_editor_draw(vx, g.view_y, vw, g.view_h);
+    else if (g_camera_mode == EDITOR_CAMERA_MODE_3D) viewport_3d_draw(vx, g.view_y, vw, g.view_h);
+    else viewport_2d_draw(vx, g.view_y, vw, g.view_h);
+    ui_kit_mask_bottom_corners(g.x, g.top_y, g.w, g.top_h, 6);
 
-    window_fill_rect(0, TOOLBAR_HEIGHT - 1, window_w, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
-    window_fill_rect(g_left_width, col_top, 1, col_h, UI_RGB(UI_COLOR_SURFACE_BORDER));
-    window_fill_rect(right_x, col_top, 1, col_h, UI_RGB(UI_COLOR_SURFACE_BORDER));
-    window_fill_rect(0, col_top + g_left_split_y, g_left_width, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
-    window_fill_rect(right_x, col_top + g_right_split_y, g_right_width, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
-    window_fill_rect(center_x, col_top + camera_h, center_w, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
     ui_layout_draw_splitter(g_left_width - SPLITTER_THICKNESS / 2, col_top, SPLITTER_THICKNESS, col_h, splitter_visual(SPLITTER_LEFT_RIGHT_COL));
     ui_layout_draw_splitter(right_x - SPLITTER_THICKNESS / 2, col_top, SPLITTER_THICKNESS, col_h, splitter_visual(SPLITTER_CENTER_RIGHT_COL));
     ui_layout_draw_splitter(0, col_top + g_left_split_y - SPLITTER_THICKNESS / 2, g_left_width - SPLITTER_THICKNESS / 2, SPLITTER_THICKNESS, splitter_visual(SPLITTER_LEFT_INNER));
@@ -716,9 +757,9 @@ void editor_workspace_draw(int window_w, int window_h) {
         g_status_tex = ui_make_text_texture(status, FONT_WEIGHT_REGULAR, 10, &g_status_w, &g_status_h);
         snprintf(g_status_cache, sizeof(g_status_cache), "%s", status);
     }
-    window_fill_rect(0, window_h - 20, window_w, 20, UI_RGB(UI_COLOR_SURFACE_BASE));
-    window_fill_rect(0, window_h - 20, window_w, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
-    if (g_status_tex) window_draw_texture_tinted(g_status_tex, 10, window_h - 15, g_status_w, g_status_h, UI_RGB(UI_COLOR_TEXT_MUTED));
+    window_fill_rect(0, window_h - STATUS_HEIGHT, window_w, STATUS_HEIGHT, UI_RGB(UI_COLOR_HEADER));
+    window_fill_rect(0, window_h - STATUS_HEIGHT, window_w, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
+    if (g_status_tex) window_draw_texture_tinted(g_status_tex, 12, window_h - STATUS_HEIGHT + (STATUS_HEIGHT - g_status_h) / 2, g_status_w, g_status_h, UI_RGB(UI_COLOR_TEXT_FAINT));
 
     run_controls_draw_menu(window_w);
 }
@@ -733,6 +774,8 @@ void editor_workspace_shutdown(void) {
     for (int i = 0; i < TOOLBAR_MENU_ITEM_COUNT; i++) if (g_toolbar_menu_tex[i] != NULL) window_destroy_texture(g_toolbar_menu_tex[i]);
     if (g_move_title_tex != NULL) window_destroy_texture(g_move_title_tex);
     if (g_status_tex != NULL) window_destroy_texture(g_status_tex);
+    if (g_brand_tex != NULL) window_destroy_texture(g_brand_tex);
+    g_brand_tex = NULL;
     for (int i = 0; i < PANEL_REGION_COUNT; i++) if (g_move_label_tex[i] != NULL) window_destroy_texture(g_move_label_tex[i]);
     ui_tabs_shutdown(&g_scene_tabs);
     ui_tabs_shutdown(&g_camera_tabs);

@@ -128,10 +128,9 @@ void run_controls_draw(int window_w) {
     layout_t l;
     layout(window_w, &l);
     int running = run_session_is_running();
-    ui_kit_rect(l.group_x, l.group_y, l.group_w, GROUP_H, 9, 46, 48, 54);
-    ui_kit_outline(l.group_x, l.group_y, l.group_w, GROUP_H, 9, 78, 81, 89);
-    if (ui_kit_hover(l.play_x, l.group_y, PLAY_W, GROUP_H)) ui_kit_rect(l.play_x, l.group_y + 2, PLAY_W, GROUP_H - 4, 7, 66, 69, 77);
-    if (!running && (g_menu_open || ui_kit_hover(l.more_x, l.group_y, MORE_W, GROUP_H))) ui_kit_rect(l.more_x, l.group_y + 2, MORE_W, GROUP_H - 4, 7, 66, 69, 77);
+    ui_kit_round_box(l.group_x, l.group_y, l.group_w, GROUP_H, 8, 38, 40, 46, 68, 71, 79);
+    if (ui_kit_hover(l.play_x, l.group_y, PLAY_W, GROUP_H)) ui_kit_rect(l.play_x, l.group_y + 2, PLAY_W, GROUP_H - 4, 6, 58, 61, 69);
+    if (!running && (g_menu_open || ui_kit_hover(l.more_x, l.group_y, MORE_W, GROUP_H))) ui_kit_rect(l.more_x, l.group_y + 2, MORE_W, GROUP_H - 4, 6, 58, 61, 69);
     window_fill_rect(l.more_x - 1, l.group_y + 7, 1, GROUP_H - 14, UI_RGB(UI_COLOR_SCROLL_TRACK));
     if (running) icon_atlas_draw_tinted(ICON_stop, l.play_x + (PLAY_W - ICON_PX) / 2, l.group_y + (GROUP_H - ICON_PX) / 2, ICON_PX, 240, 100, 100);
     else icon_atlas_draw_tinted(ICON_arrow_right, l.play_x + (PLAY_W - ICON_PX) / 2, l.group_y + (GROUP_H - ICON_PX) / 2, ICON_PX, 90, 205, 150);
@@ -150,13 +149,12 @@ void run_controls_draw_menu(int window_w) {
     int sel = selected_index(list, n);
     int mx = window_mouse_x(), my = window_mouse_y();
     int total_h = n * ITEM_H + ITEM_MARGIN * 2;
-    ui_kit_rect(l.menu_x - 1, l.menu_y - 1, MENU_W + 2, total_h + 2, 11, 84, 87, 95);
-    ui_kit_rect(l.menu_x, l.menu_y, MENU_W, total_h, 10, 32, 33, 38);
+    ui_kit_round_box(l.menu_x, l.menu_y, MENU_W, total_h, 10, 30, 31, 36, 70, 73, 81);
     for (int i = 0; i < n; i++) {
         int x = l.menu_x + ITEM_MARGIN, y = l.menu_y + ITEM_MARGIN + i * ITEM_H, w = MENU_W - ITEM_MARGIN * 2, h = ITEM_H - 4;
         int hover = ui_point_in_rect(mx, my, x, y, w, h);
         if (i == sel) ui_kit_rect(x, y, w, h, 8, UI_COLOR_BUTTON_BLUE.r, UI_COLOR_BUTTON_BLUE.g, UI_COLOR_BUTTON_BLUE.b);
-        else if (hover) ui_kit_rect(x, y, w, h, 8, 52, 54, 61);
+        else if (hover) ui_kit_rect(x, y, w, h, 7, 46, 48, 55);
         int c = list[i].available ? 238 : 112;
         ui_kit_text(list[i].label, 14, x + 14, y + (h - ui_kit_text_height(list[i].label, 14)) / 2, c, c, c);
         if (list[i].has_settings && list[i].available) {

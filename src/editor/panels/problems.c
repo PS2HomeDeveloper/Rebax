@@ -22,6 +22,7 @@
 #include "editor/core/workspace.h"
 #include "editor/dialogs/packages.h"
 #include "editor/ui/base.h"
+#include "editor/ui/draw_kit.h"
 #include "editor/ui/scrollbar.h"
 #include "editor/ui/theme.h"
 #include "core/i18n.h"
@@ -114,20 +115,25 @@ void problems_draw(int x, int y, int w, int h, int tab_height) {
         snprintf(g_tab_cache, sizeof(g_tab_cache), "%s", label);
     }
     if (g_out_tex == NULL) g_out_tex = ui_make_text_texture(tr("Output"), FONT_WEIGHT_REGULAR, 12, &g_out_w, &g_out_h);
-    int hx = x + 8;
+    int hx = x + 6;
     for (int t = 0; t < 2; t++) {
         window_texture_t *tex = t == 0 ? g_tab_tex : g_out_tex;
         int tw = t == 0 ? g_tab_w : g_out_w, th = t == 0 ? g_tab_h : g_out_h;
         int mx = window_mouse_x(), my = window_mouse_y();
-        int hot = ui_point_in_rect(mx, my, hx, y, tw + 20, tab_height);
+        int hot = ui_point_in_rect(mx, my, hx, y, tw + 24, tab_height);
         g_tab_x[t] = hx;
-        g_tab_wid[t] = tw + 20;
-        if (t == g_tab) window_fill_rect(hx, y + tab_height - 2, tw + 20, 2, UI_RGB(UI_COLOR_BUTTON_BLUE));
-        if (tex != NULL) {
-            unsigned char tint = t == g_tab ? 0xFF : (hot ? 0xE0 : 0x9C);
-            window_draw_texture_tinted(tex, hx + 10, y + (tab_height - th) / 2 - 1, tw, th, tint, tint, tint);
+        g_tab_wid[t] = tw + 24;
+        if (t == g_tab) {
+            ui_kit_fill_corners(hx, y + 1, tw + 24, tab_height - 1, 5, 1, 0, UI_RGB(UI_COLOR_PANEL_BG), 255);
+            window_fill_rect(hx + 5, y + 1, tw + 14, 2, UI_RGB(UI_COLOR_ACCENT_BRIGHT));
+        } else if (hot) {
+            ui_kit_fill_corners(hx, y + 3, tw + 24, tab_height - 4, 5, 1, 0, UI_RGB(UI_COLOR_SURFACE_CONTROL), 170);
         }
-        hx += tw + 24;
+        if (tex != NULL) {
+            unsigned char tint = t == g_tab ? 0xF2 : (hot ? 0xDC : 0x92);
+            window_draw_texture_tinted(tex, hx + 12, y + (tab_height - th) / 2 + 1, tw, th, tint, tint, tint);
+        }
+        hx += tw + 26;
     }
     g_clear_w = 0;
     if (g_tab == 1) {
@@ -136,7 +142,7 @@ void problems_draw(int x, int y, int w, int h, int tab_height) {
         if (ct != NULL) {
             g_clear_w = cw + 20;
             g_clear_x = x + w - UI_SCROLLBAR_WIDTH - g_clear_w - 6;
-            if (g_clear_hot) window_fill_rect(g_clear_x, y + 3, g_clear_w, tab_height - 6, UI_RGB(UI_COLOR_SURFACE_CONTROL));
+            if (g_clear_hot) ui_kit_fill_corners(g_clear_x, y + 4, g_clear_w, tab_height - 8, 5, 1, 1, UI_RGB(UI_COLOR_SURFACE_CONTROL), 255);
             unsigned char tint = g_clear_hot ? 0xFF : 0xB0;
             window_draw_texture_tinted(ct, g_clear_x + 10, y + (tab_height - ch) / 2, cw, ch, tint, tint, tint);
             window_destroy_texture(ct);
