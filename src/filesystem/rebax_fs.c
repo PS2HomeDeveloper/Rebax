@@ -157,6 +157,20 @@ int rebax_fs_remove_recursive(const char *path) {
     return RemoveDirectoryA(path) != 0;
 }
 
+void rebax_fs_list_dir(const char *dir_path, rebax_fs_list_callback_t callback, void *user_data) {
+    char search[1600];
+    WIN32_FIND_DATAA fd;
+    HANDLE h;
+    snprintf(search, sizeof(search), "%s\\*", dir_path);
+    h = FindFirstFileA(search, &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if (strcmp(fd.cFileName, ".") == 0 || strcmp(fd.cFileName, "..") == 0) continue;
+        callback(fd.cFileName, (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0, user_data);
+    } while (FindNextFileA(h, &fd) != 0);
+    FindClose(h);
+}
+
 void rebax_fs_walk_files(const char *dir_path, rebax_fs_walk_callback_t callback, void *user_data) {
     char search[1600];
     snprintf(search, sizeof(search), "%s\\*", dir_path);
@@ -203,6 +217,19 @@ int rebax_fs_remove_recursive(const char *path) {
 
     if (!ok) return 0;
     return rmdir(path) == 0;
+}
+
+void rebax_fs_list_dir(const char *dir_path, rebax_fs_list_callback_t callback, void *user_data) {
+    DIR *dir = opendir(dir_path);
+    struct dirent *entry;
+    if (dir == NULL) return;
+    while ((entry = readdir(dir)) != NULL) {
+        char child[1600];
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
+        snprintf(child, sizeof(child), "%s/%s", dir_path, entry->d_name);
+        callback(entry->d_name, rebax_fs_is_dir(child), user_data);
+    }
+    closedir(dir);
 }
 
 void rebax_fs_walk_files(const char *dir_path, rebax_fs_walk_callback_t callback, void *user_data) {

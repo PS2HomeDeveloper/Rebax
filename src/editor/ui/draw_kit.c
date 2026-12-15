@@ -25,7 +25,7 @@
 #include "editor/ui/shape_provider.h"
 #include "platform/common/window.h"
 
-#define TEXT_CACHE 48
+#define TEXT_CACHE 160
 #define SHAPE_CACHE 48
 
 typedef struct {

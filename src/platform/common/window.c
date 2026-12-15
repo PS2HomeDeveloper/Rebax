@@ -47,7 +47,7 @@ static unsigned g_flip_start = 0;
 static int g_background = 0;
 static int g_cursor_want = 0;
 static int g_cursor_have = 0;
-static SDL_Cursor *g_cursors[3];
+static SDL_Cursor *g_cursors[5];
 
 static int g_user_scale_percent = 0;
 static int g_refresh_frames = 0;
@@ -201,6 +201,7 @@ static int g_key_comment   = 0;
 static int g_key_undo = 0, g_key_redo = 0, g_key_select_all = 0;
 static int g_key_f         = 0;
 static int g_key_escape    = 0;
+static unsigned char g_key_events[64];
 
 #if defined(__ANDROID__)
 #define REBAX_WINDOW_EXTRA_FLAGS SDL_WINDOW_FULLSCREEN_DESKTOP
@@ -374,6 +375,7 @@ void window_poll_events(void) {
     g_key_undo = g_key_redo = g_key_select_all = 0;
     g_key_f = 0;
     g_key_escape = 0;
+    memset(g_key_events, 0, sizeof(g_key_events));
 
     if (g_window != NULL) {
         int w = 0, h = 0;
@@ -479,6 +481,39 @@ void window_poll_events(void) {
                     sizeof(g_text_input_buffer) - strlen(g_text_input_buffer) - 1);
         } else if (event.type == SDL_KEYDOWN) {
             int ctrl = (event.key.keysym.mod & (KMOD_LCTRL | KMOD_RCTRL)) != 0;
+            {
+                int slot = 0;
+                SDL_Keycode sym = event.key.keysym.sym;
+                switch (sym) {
+                    case SDLK_PAGEUP: slot = WINDOW_KEY_PAGE_UP; break;
+                    case SDLK_PAGEDOWN: slot = WINDOW_KEY_PAGE_DOWN; break;
+                    case SDLK_HOME: slot = WINDOW_KEY_HOME; break;
+                    case SDLK_END: slot = WINDOW_KEY_END; break;
+                    case SDLK_UP: slot = WINDOW_KEY_UP; break;
+                    case SDLK_DOWN: slot = WINDOW_KEY_DOWN; break;
+                    case SDLK_LEFT: slot = WINDOW_KEY_LEFT; break;
+                    case SDLK_RIGHT: slot = WINDOW_KEY_RIGHT; break;
+                    case SDLK_RETURN: case SDLK_KP_ENTER: slot = WINDOW_KEY_ENTER; break;
+                    case SDLK_ESCAPE: slot = WINDOW_KEY_ESCAPE; break;
+                    case SDLK_TAB: slot = WINDOW_KEY_TAB; break;
+                    case SDLK_SPACE: slot = WINDOW_KEY_SPACE; break;
+                    case SDLK_F3: slot = WINDOW_KEY_F3; break;
+                    case SDLK_EQUALS: case SDLK_PLUS: case SDLK_KP_PLUS: slot = WINDOW_KEY_EQUALS; break;
+                    case SDLK_MINUS: case SDLK_KP_MINUS: slot = WINDOW_KEY_MINUS; break;
+                    case SDLK_0: case SDLK_KP_0: slot = WINDOW_KEY_ZERO; break;
+                    case SDLK_BACKSPACE: slot = WINDOW_KEY_BACKSPACE; break;
+                    case SDLK_DELETE: slot = WINDOW_KEY_DELETE; break;
+                    default:
+                        if (sym >= 'a' && sym <= 'z') slot = WINDOW_KEY_LETTER((int)sym);
+                        break;
+                }
+                if (slot > 0 && slot < (int)sizeof(g_key_events)) {
+                    unsigned mods = event.key.keysym.mod;
+                    g_key_events[slot] = (unsigned char)(1 | ((mods & (KMOD_CTRL | KMOD_GUI)) ? WINDOW_MOD_CTRL : 0) |
+                                                         ((mods & KMOD_SHIFT) ? WINDOW_MOD_SHIFT : 0) |
+                                                         ((mods & KMOD_ALT) ? WINDOW_MOD_ALT : 0));
+                }
+            }
             switch (event.key.keysym.sym) {
                 case SDLK_BACKSPACE: g_key_backspace = 1; break;
                 case SDLK_RETURN: case SDLK_KP_ENTER: g_key_enter = 1; break;
@@ -551,12 +586,12 @@ void window_fill_rect_alpha(int x, int y, int w, int h,
 }
 
 void window_set_cursor(int kind) {
-    if (kind >= 0 && kind < 3) g_cursor_want = kind;
+    if (kind >= 0 && kind < 5) g_cursor_want = kind;
 }
 
 static void apply_cursor(void) {
 #if !defined(__ANDROID__)
-    static const SDL_SystemCursor ids[3] = { SDL_SYSTEM_CURSOR_ARROW, SDL_SYSTEM_CURSOR_SIZEWE, SDL_SYSTEM_CURSOR_SIZENS };
+    static const SDL_SystemCursor ids[5] = { SDL_SYSTEM_CURSOR_ARROW, SDL_SYSTEM_CURSOR_SIZEWE, SDL_SYSTEM_CURSOR_SIZENS, SDL_SYSTEM_CURSOR_IBEAM, SDL_SYSTEM_CURSOR_HAND };
     if (g_cursor_want == g_cursor_have) return;
     if (g_cursors[g_cursor_want] == NULL) g_cursors[g_cursor_want] = SDL_CreateSystemCursor(ids[g_cursor_want]);
     if (g_cursors[g_cursor_want] != NULL) SDL_SetCursor(g_cursors[g_cursor_want]);
@@ -876,6 +911,8 @@ int window_key_just_pressed_tab(void)        { return g_key_tab; }
 int window_key_just_pressed_comment(void)    { return g_key_comment; }
 int window_shift_held(void)                  { return (SDL_GetModState() & KMOD_SHIFT) != 0; }
 int window_ctrl_held(void)                   { return (SDL_GetModState() & KMOD_CTRL) != 0; }
+int window_alt_held(void)                    { return (SDL_GetModState() & KMOD_ALT) != 0; }
+int window_key_event(int key)                { return key > 0 && key < (int)sizeof(g_key_events) ? g_key_events[key] : 0; }
 int window_key_just_pressed_save(void)       { return g_key_save; }
 int window_key_just_pressed_save_all(void)   { return g_key_save_all; }
 int window_key_just_pressed_undo(void)       { return g_key_undo; }

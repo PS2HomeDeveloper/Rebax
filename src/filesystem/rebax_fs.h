@@ -32,6 +32,9 @@ int rebax_fs_is_dir(const char *path);
 typedef void (*rebax_fs_walk_callback_t)(const char *file_path, void *user_data);
 void rebax_fs_walk_files(const char *dir_path, rebax_fs_walk_callback_t callback, void *user_data);
 
+typedef void (*rebax_fs_list_callback_t)(const char *name, int is_dir, void *user_data);
+void rebax_fs_list_dir(const char *dir_path, rebax_fs_list_callback_t callback, void *user_data);
+
 void rebax_fs_basename(const char *path, char *out, int out_size);
 
 void rebax_fs_basename_no_ext(const char *path, char *out, int out_size);

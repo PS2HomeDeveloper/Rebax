@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include "editor/core/workspace.h"
+#include "editor/panels/code_editor.h"
 #include "editor/panels/file_system.h"
 #include "editor/panels/scene_tabs.h"
 #include "project/current_project.h"
@@ -47,10 +48,17 @@ int project_session_open(const char *root, char *error, int error_cap) {
         }
     }
 
+    code_editor_save_current(0);
+    if (code_editor_is_dirty()) {
+        set_error(error, error_cap, "Save or close modified scripts before switching projects.");
+        return 0;
+    }
+
     char last_scene[1200];
     int has_last = editor_state_load_last_scene(root, last_scene, sizeof(last_scene));
 
     editor_workspace_layout_save();
+    code_editor_close_all();
     current_project_set(root, &settings);
     scene_tabs_shutdown();
     scene_tabs_init();
@@ -62,6 +70,8 @@ int project_session_open(const char *root, char *error, int error_cap) {
 
 void project_session_close(void) {
     editor_workspace_layout_save();
+    code_editor_save_current(0);
+    code_editor_close_all();
     scene_tabs_shutdown();
     scene_tabs_init();
     current_project_clear();

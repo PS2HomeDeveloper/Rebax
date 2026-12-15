@@ -32,8 +32,9 @@ static void save_and_quit(const char *text, void *unused) {
     (void)text;
     (void)unused;
     scene_tabs_save_all();
-    if (code_editor_is_dirty() && !code_editor_save_current(0)) {
-        prompt_confirm_open("Script not saved", "The open script has no file yet. Save it first, then close the engine.", "OK", 0, NULL, NULL);
+    code_editor_save_current(0);
+    if (code_editor_is_dirty()) {
+        prompt_confirm_open("Script not saved", "A script has no file yet. Save it first, then close the engine.", "OK", 0, NULL, NULL);
         return;
     }
     editor_workspace_layout_save();

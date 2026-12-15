@@ -105,6 +105,21 @@ int window_key_just_pressed_tab(void);
 int window_key_just_pressed_comment(void);
 int window_shift_held(void);
 int window_ctrl_held(void);
+int window_alt_held(void);
+
+enum {
+    WINDOW_KEY_PAGE_UP = 1, WINDOW_KEY_PAGE_DOWN, WINDOW_KEY_HOME, WINDOW_KEY_END,
+    WINDOW_KEY_UP, WINDOW_KEY_DOWN, WINDOW_KEY_LEFT, WINDOW_KEY_RIGHT,
+    WINDOW_KEY_ENTER, WINDOW_KEY_ESCAPE, WINDOW_KEY_TAB, WINDOW_KEY_SPACE,
+    WINDOW_KEY_F3, WINDOW_KEY_EQUALS, WINDOW_KEY_MINUS, WINDOW_KEY_ZERO,
+    WINDOW_KEY_BACKSPACE, WINDOW_KEY_DELETE,
+    WINDOW_KEY_A = 32
+};
+#define WINDOW_KEY_LETTER(c) (WINDOW_KEY_A + ((c) - 'a'))
+#define WINDOW_MOD_CTRL  2
+#define WINDOW_MOD_SHIFT 4
+#define WINDOW_MOD_ALT   8
+int window_key_event(int key);
 int window_key_just_pressed_save(void);
 int window_key_just_pressed_save_all(void);
 int window_key_just_pressed_undo(void);
