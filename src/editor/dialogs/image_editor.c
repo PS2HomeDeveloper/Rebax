@@ -753,10 +753,10 @@ void image_editor_draw(int window_w, int window_h) {
     top_row_rects(&sx, &cx, &hx, &bx);
     for (int i = 0; i < 16; i++) {
         window_fill_rect(sx + i * 22, g_ry + 7, 20, 20, PALETTE[i][0], PALETTE[i][1], PALETTE[i][2]);
-        if (PALETTE[i][3] == 0) ui_kit_text("x", 12, sx + i * 22 + 6, g_ry + 9, 220, 220, 220);
+        if (PALETTE[i][3] == 0) ui_kit_text("x", 12, sx + i * 22 + 6, g_ry + 9, UI_RGB(UI_COLOR_TEXT_PRIMARY));
         if (memcmp(PALETTE[i], g_color, 4) == 0) ui_kit_outline(sx + i * 22 - 1, g_ry + 6, 22, 22, 0, 255, 255, 255);
     }
-    window_fill_rect(cx, g_ry + 4, 32, 26, 0x46, 0x4D, 0x58);
+    window_fill_rect(cx, g_ry + 4, 32, 26, UI_RGB(UI_COLOR_SURFACE_CONTROL));
     window_fill_rect(cx + 2, g_ry + 6, 28, 22, g_color[0], g_color[1], g_color[2]);
     ui_kit_button("#", hx, g_ry + 4, 30, 26, 1, 0);
     static const int sizes[4] = {1, 2, 4, 8};
@@ -767,7 +767,7 @@ void image_editor_draw(int window_w, int window_h) {
     }
 
     window_fill_rect(g_cx - 1, g_cy - 1, g_cw + 2, g_ch + 2, UI_RGB(UI_COLOR_SURFACE_BORDER));
-    window_fill_rect(g_cx, g_cy, g_cw, g_ch, 0x1C, 0x21, 0x29);
+    window_fill_rect(g_cx, g_cy, g_cw, g_ch, UI_RGB(UI_COLOR_SURFACE_BASE));
     window_set_clip_rect(g_cx, g_cy, g_cw, g_ch);
     if (g_pix != NULL) draw_checker_and_image();
     int mx = window_mouse_x(), my = window_mouse_y();

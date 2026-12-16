@@ -110,11 +110,15 @@ static int g_label_name_w = 0, g_label_name_h = 0;
 static window_texture_t *g_label_path_tex = NULL;
 static int g_label_path_w = 0, g_label_path_h = 0;
 
+static unsigned g_theme_seen;
+
 static void ensure_ready(void) {
+    if (g_ready && g_theme_seen != ui_theme_revision()) project_dialog_shutdown();
     if (g_ready) {
         return;
     }
     g_ready = 1;
+    g_theme_seen = ui_theme_revision();
 
     if (!font_init()) {
         return;

@@ -41,6 +41,7 @@ void text_field_init(text_field_t *field) {
     field->_cache_text_w = 0;
     field->_cache_text_h = 0;
     field->_cache_valid = 0;
+    field->_cache_theme = 0;
     field->_font_size = 14;
     field->_cache_focus = 0;
 }
@@ -195,7 +196,8 @@ void text_field_update(text_field_t *field, int x, int y, int w, int h,
 
 void text_field_draw(text_field_t *field, int x, int y, int w, int h,
                       int font_pixel_size) {
-    if (!field->_cache_valid || field->_cache_w != w || field->_cache_h != h) {
+    if (!field->_cache_valid || field->_cache_w != w || field->_cache_h != h || field->_cache_theme != ui_theme_revision()) {
+        field->_cache_theme = ui_theme_revision();
         if (field->_cache_bg_tex != NULL) {
             window_destroy_texture((window_texture_t *)field->_cache_bg_tex);
             field->_cache_bg_tex = NULL;
@@ -262,7 +264,7 @@ void text_field_draw(text_field_t *field, int x, int y, int w, int h,
             int caret_h = font_pixel_size + 4;
             if (caret_h > h - 6) caret_h = h - 6;
             if (caret_x >= x + 2 && caret_x < x + w - 2) {
-                window_fill_rect(caret_x, y + (h - caret_h) / 2, 2, caret_h, 235, 235, 235);
+                window_fill_rect(caret_x, y + (h - caret_h) / 2, 2, caret_h, UI_RGB(UI_COLOR_TEXT_BRIGHT));
             }
         }
     }

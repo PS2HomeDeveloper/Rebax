@@ -181,8 +181,8 @@ void problems_draw(int x, int y, int w, int h, int tab_height) {
             const diagnostic_t *item = diagnostics_get(i);
             char where[200];
             if (i == g_hovered) window_fill_rect(x, ry, w, PROBLEM_ROW_HEIGHT, UI_RGB(UI_COLOR_SURFACE_CONTROL));
-            if (item->severity == DIAGNOSTIC_ERROR) window_fill_rect(x + 12, ry + 7, 8, 8, 0xF1, 0x4C, 0x4C);
-            else window_fill_rect(x + 12, ry + 7, 8, 8, 0xCC, 0xA7, 0x00);
+            if (item->severity == DIAGNOSTIC_ERROR) window_fill_rect(x + 12, ry + 7, 8, 8, UI_RGB(UI_COLOR_DANGER));
+            else window_fill_rect(x + 12, ry + 7, 8, 8, UI_RGB(UI_COLOR_WARNING));
             draw_line(item->message, x + 30, ry, 0xE6);
             snprintf(where, sizeof(where), "%s:%d:%d", item->file, item->line, item->column);
             int tw = 0, th = 0;
@@ -190,7 +190,7 @@ void problems_draw(int x, int y, int w, int h, int tab_height) {
             if (tex != NULL) {
                 int tx = x + w - UI_SCROLLBAR_WIDTH - tw - 14;
                 window_fill_rect(tx - 10, ry, tw + 24, PROBLEM_ROW_HEIGHT, i == g_hovered ? UI_COLOR_SURFACE_CONTROL.r : UI_COLOR_PANEL_BG.r, i == g_hovered ? UI_COLOR_SURFACE_CONTROL.g : UI_COLOR_PANEL_BG.g, i == g_hovered ? UI_COLOR_SURFACE_CONTROL.b : UI_COLOR_PANEL_BG.b);
-                window_draw_texture_tinted(tex, tx, ry + (PROBLEM_ROW_HEIGHT - th) / 2, tw, th, 0x80, 0x88, 0x96);
+                window_draw_texture_tinted(tex, tx, ry + (PROBLEM_ROW_HEIGHT - th) / 2, tw, th, UI_RGB(UI_COLOR_TEXT_MUTED));
                 window_destroy_texture(tex);
             }
         }

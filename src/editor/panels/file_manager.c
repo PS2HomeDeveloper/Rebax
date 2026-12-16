@@ -693,8 +693,12 @@ static void poll_directory(void) {
     if (stamp != g_dir_stamp) refresh_keep_selection();
 }
 
+static unsigned g_theme_seen;
+
 static void ensure_ready(void) {
+    if (g_ready && g_theme_seen != ui_theme_revision()) file_manager_shutdown();
     if (g_ready) return;
+    g_theme_seen = ui_theme_revision();
     g_ready = 1;
 
     font_init();
@@ -1191,7 +1195,7 @@ void file_manager_draw(int window_w, int window_h) {
         fm_rect_t r = tool_rect(dx, toolbar_y, id);
         int en = tool_enabled(id);
         int hot = en && ui_kit_hover(r.x, r.y, r.w, r.h);
-        if (hot || (id == TB_MORE && g_menu_open)) ui_kit_rect(r.x, r.y, r.w, r.h, 6, 52, 54, 61);
+        if (hot || (id == TB_MORE && g_menu_open)) ui_kit_rect(r.x, r.y, r.w, r.h, 6, UI_RGB(UI_COLOR_SURFACE_BORDER));
         int c = en ? 255 : 90;
         icon_atlas_draw_tinted(tool_icon(id), r.x + (r.w - 18) / 2, r.y + (r.h - 18) / 2, 18, c, c, c);
     }
@@ -1240,9 +1244,9 @@ void file_manager_draw(int window_w, int window_h) {
         if (g_pick_mode == FILE_MANAGER_MODE_PICK_MULTI && !g_in_devices) {
             int chosen = multi_find(e->full_path) >= 0;
             int bx = cell_x + CELL_W - BADGE_SIZE - 4, by = cell_y + 4;
-            ui_kit_rect(bx, by, BADGE_SIZE, BADGE_SIZE, BADGE_SIZE / 2, 30, 31, 35);
-            if (chosen) icon_atlas_draw_tinted(ICON_minus, bx + 3, by + 3, BADGE_SIZE - 6, 232, 84, 84);
-            else icon_atlas_draw_tinted(ICON_add, bx + 3, by + 3, BADGE_SIZE - 6, 90, 205, 120);
+            ui_kit_rect(bx, by, BADGE_SIZE, BADGE_SIZE, BADGE_SIZE / 2, UI_RGB(UI_COLOR_SURFACE_PANEL));
+            if (chosen) icon_atlas_draw_tinted(ICON_minus, bx + 3, by + 3, BADGE_SIZE - 6, UI_RGB(UI_COLOR_DANGER));
+            else icon_atlas_draw_tinted(ICON_add, bx + 3, by + 3, BADGE_SIZE - 6, UI_RGB(UI_COLOR_SUCCESS));
         }
 
         int icon_area_x = cell_x + (CELL_W - GRID_ICON_SIZE) / 2;
@@ -1296,7 +1300,7 @@ void file_manager_draw(int window_w, int window_h) {
     ui_scrollbar_draw(g_scroll_offset, grid_x, grid_w, grid_y, grid_h,
                       ((shown_count + columns - 1) / columns) * CELL_H);
     if (g_inline_error[0] != '\0') {
-        ui_kit_text(g_inline_error, 12, grid_x, grid_y + grid_h + 2, 225, 100, 100);
+        ui_kit_text(g_inline_error, 12, grid_x, grid_y + grid_h + 2, UI_RGB(UI_COLOR_DANGER_SOFT));
     }
 
     int can_select = 0;
@@ -1358,16 +1362,16 @@ void file_manager_draw(int window_w, int window_h) {
         }
         if (g_pick_mode == FILE_MANAGER_MODE_PICK_MULTI) snprintf(info, sizeof(info), "%d selected", g_multi_count);
         int th = ui_kit_text_height(info, 13);
-        ui_kit_text(info, 13, grid_x, buttons_y + (g_cancel_btn.height - th) / 2, 140, 143, 150);
+        ui_kit_text(info, 13, grid_x, buttons_y + (g_cancel_btn.height - th) / 2, UI_RGB(UI_COLOR_TEXT_MUTED));
     }
 
     if (g_menu_open) {
         fm_rect_t mr = menu_rect(dx, toolbar_y);
-        ui_kit_round_box(mr.x, mr.y, mr.w, mr.h, 8, 30, 31, 36, 70, 73, 81);
+        ui_kit_round_box(mr.x, mr.y, mr.w, mr.h, 8, UI_RGB(UI_COLOR_SURFACE_PANEL), UI_RGB(UI_COLOR_SURFACE_BORDER));
         for (int i = 0; i < 3; i++) {
             int ry = mr.y + 4 + i * MENU_ROW;
             int en = menu_enabled(i);
-            if (en && ui_kit_hover(mr.x, ry, mr.w, MENU_ROW)) ui_kit_rect(mr.x + 4, ry, mr.w - 8, MENU_ROW, 6, 52, 54, 61);
+            if (en && ui_kit_hover(mr.x, ry, mr.w, MENU_ROW)) ui_kit_rect(mr.x + 4, ry, mr.w - 8, MENU_ROW, 6, UI_RGB(UI_COLOR_SURFACE_BORDER));
             int c = en ? 235 : 105;
             int th = ui_kit_text_height(menu_label(i), 13);
             ui_kit_text(menu_label(i), 13, mr.x + 14, ry + (MENU_ROW - th) / 2, c, c, c);
@@ -1376,16 +1380,16 @@ void file_manager_draw(int window_w, int window_h) {
 
     if (g_prompt != PROMPT_NONE) {
         fm_rect_t pr = prompt_rect(dx, dy);
-        ui_kit_round_box(pr.x, pr.y, pr.w, pr.h, 10, 30, 31, 36, 70, 73, 81);
+        ui_kit_round_box(pr.x, pr.y, pr.w, pr.h, 10, UI_RGB(UI_COLOR_SURFACE_PANEL), UI_RGB(UI_COLOR_SURFACE_BORDER));
         const char *title = g_prompt == PROMPT_NEW_FOLDER ? "New folder name" : (g_prompt == PROMPT_RENAME ? "New name" : "Delete this item?");
-        ui_kit_text(title, 14, pr.x + 16, pr.y + 12, 235, 235, 235);
+        ui_kit_text(title, 14, pr.x + 16, pr.y + 12, UI_RGB(UI_COLOR_TEXT_BRIGHT));
         if (g_prompt == PROMPT_DELETE) {
             const char *nm = (g_selected_index >= 0 && g_selected_index < g_entry_count) ? g_entries[g_selected_index].display_name : "";
-            ui_kit_text(nm, 13, pr.x + 16, pr.y + 44, 200, 204, 210);
+            ui_kit_text(nm, 13, pr.x + 16, pr.y + 44, UI_RGB(UI_COLOR_TEXT_PRIMARY));
         } else {
             text_field_draw(&g_prompt_field, pr.x + 16, pr.y + 40, pr.w - 32, 30, 14);
         }
-        if (g_prompt_error[0]) ui_kit_text(g_prompt_error, 12, pr.x + 16, pr.y + 78, 225, 100, 100);
+        if (g_prompt_error[0]) ui_kit_text(g_prompt_error, 12, pr.x + 16, pr.y + 78, UI_RGB(UI_COLOR_DANGER_SOFT));
         int ok_x = pr.x + pr.w - 16 - 100, btn_y = pr.y + pr.h - 16 - 34;
         ui_kit_button("Cancel", ok_x - 10 - 100, btn_y, 100, 34, 1, 0);
         ui_kit_button(g_prompt == PROMPT_DELETE ? "Delete" : "OK", ok_x, btn_y, 100, 34, 1, 1);

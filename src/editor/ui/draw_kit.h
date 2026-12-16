@@ -16,6 +16,11 @@
 #ifndef DRAW_KIT_H
 #define DRAW_KIT_H
 
+#include "editor/ui/theme.h"
+
+float ui_kit_anim_value(unsigned key, int target);
+ui_color_t ui_kit_blend(ui_color_t a, ui_color_t b, float t);
+
 int ui_kit_text_width(const char *text, int size);
 int ui_kit_text_height(const char *text, int size);
 

@@ -26,7 +26,7 @@
 #include "platform/common/window.h"
 
 #define TEXT_CACHE 160
-#define SHAPE_CACHE 48
+#define SHAPE_CACHE 96
 
 typedef struct {
     char text[200];
@@ -188,26 +188,58 @@ float ui_kit_approach(float current, float target, float per_second) {
     return current;
 }
 
+typedef struct { unsigned key; float value; unsigned frame; } button_anim_t;
+static button_anim_t g_button_anim[96];
+static unsigned g_anim_frame;
+
+float ui_kit_anim_value(unsigned key, int target) {
+    button_anim_t *slot = NULL, *oldest = &g_button_anim[0];
+    unsigned now = window_ticks();
+    for (int i = 0; i < 96; i++) {
+        if (g_button_anim[i].key == key) { slot = &g_button_anim[i]; break; }
+        if (g_button_anim[i].frame < oldest->frame) oldest = &g_button_anim[i];
+    }
+    if (slot == NULL) { slot = oldest; slot->key = key; slot->value = (float)target; }
+    slot->frame = now;
+    slot->value = ui_kit_approach(slot->value, (float)target, 9.0f);
+    return slot->value;
+}
+
+ui_color_t ui_kit_blend(ui_color_t a, ui_color_t b, float t) {
+    ui_color_t c;
+    c.r = (unsigned char)(a.r + (b.r - a.r) * t);
+    c.g = (unsigned char)(a.g + (b.g - a.g) * t);
+    c.b = (unsigned char)(a.b + (b.b - a.b) * t);
+    c.a = 0xFF;
+    return c;
+}
+
 void ui_kit_button(const char *text, int x, int y, int w, int h, int enabled, int primary) {
     int hover = enabled && ui_kit_hover(x, y, w, h);
     int pressed = hover && window_mouse_left_down();
-    int fr, fg, fb, br, bg, bb;
-    if (!enabled) { fr = 0x23; fg = 0x24; fb = 0x29; br = 0x2C; bg = 0x2E; bb = 0x34; }
-    else if (primary) {
-        const ui_color_t *c = pressed ? &UI_COLOR_HOVER_BLUE : (hover ? &UI_COLOR_ACCENT_BRIGHT : &UI_COLOR_BUTTON_BLUE);
-        fr = c->r; fg = c->g; fb = c->b;
-        br = hover ? UI_COLOR_ACCENT_BRIGHT.r : UI_COLOR_HOVER_BLUE.r;
-        bg = hover ? UI_COLOR_ACCENT_BRIGHT.g : UI_COLOR_HOVER_BLUE.g;
-        bb = hover ? UI_COLOR_ACCENT_BRIGHT.b : UI_COLOR_HOVER_BLUE.b;
-        if (hover && !pressed) { fr = 0x2A; fg = 0xA8; fb = 0x9F; }
+    unsigned key = ((unsigned)x * 73856093u) ^ ((unsigned)y * 19349663u) ^ ((unsigned)w * 83492791u) ^ ((unsigned)h * 2654435761u) ^ (primary ? 0x9E3779B9u : 0u);
+    float a = ui_kit_anim_value(key | 1u, hover);
+    ui_color_t fill, border;
+    ui_color_t text_color;
+    (void)g_anim_frame;
+    if (!enabled) {
+        fill = UI_COLOR_SURFACE_PANEL;
+        border = UI_COLOR_SURFACE_RAISED;
+        text_color = UI_COLOR_TEXT_DISABLED;
+    } else if (primary) {
+        ui_color_t lit = ui_kit_blend(UI_COLOR_BUTTON_BLUE, UI_COLOR_ACCENT_BRIGHT, 0.45f);
+        fill = pressed ? UI_COLOR_HOVER_BLUE : ui_kit_blend(UI_COLOR_BUTTON_BLUE, lit, a);
+        border = ui_kit_blend(UI_COLOR_HOVER_BLUE, UI_COLOR_ACCENT_BRIGHT, a);
+        text_color = (ui_color_t){255, 255, 255, 255};
     } else {
-        fr = pressed ? 0x25 : (hover ? 0x3A : 0x2E); fg = pressed ? 0x26 : (hover ? 0x3C : 0x30); fb = pressed ? 0x2B : (hover ? 0x44 : 0x37);
-        br = hover ? 0x5C : 0x40; bg = hover ? 0x60 : 0x43; bb = hover ? 0x6B : 0x4B;
+        ui_color_t lit = UI_COLOR_SURFACE_BORDER;
+        fill = pressed ? UI_COLOR_SURFACE_RAISED : ui_kit_blend(UI_COLOR_SURFACE_CONTROL, lit, a);
+        border = ui_kit_blend(UI_COLOR_BORDER_STRONG, UI_COLOR_SCROLL_THUMB, a);
+        text_color = UI_COLOR_TEXT_PRIMARY;
     }
-    ui_kit_round_box(x, y, w, h, 6, fr, fg, fb, br, bg, bb);
+    ui_kit_round_box(x, y, w, h, 6, UI_RGB(fill), UI_RGB(border));
     int tw = ui_kit_text_width(text, 14), th = ui_kit_text_height(text, 14);
-    int c = enabled ? (primary ? 255 : 232) : 110;
-    ui_kit_text(text, 14, x + (w - tw) / 2, y + (h - th) / 2, c, c, c);
+    ui_kit_text(text, 14, x + (w - tw) / 2, y + (h - th) / 2 + (pressed ? 1 : 0), UI_RGB(text_color));
 }
 
 static int utf8_prev_boundary(const char *text, int index) {

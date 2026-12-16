@@ -73,8 +73,12 @@ static int g_name_w[MAX_NODE_TYPES], g_name_h[MAX_NODE_TYPES];
 
 static int g_ready = 0;
 
+static unsigned g_theme_seen;
+
 static void ensure_ready(void) {
+    if (g_ready && g_theme_seen != ui_theme_revision()) add_node_dialog_shutdown();
     if (g_ready) return;
+    g_theme_seen = ui_theme_revision();
     g_ready = 1;
 
     text_field_init(&g_search_field);

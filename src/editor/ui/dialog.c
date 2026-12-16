@@ -135,6 +135,7 @@ void ui_dialog_draw_backdrop(int window_w, int window_h) {
 #define FRAME_RADIUS 8
 #define FRAME_BORDER 2
 static window_texture_t *g_frame_tex = NULL;
+static unsigned g_frame_theme = 0, g_close_theme = 0;
 static int g_frame_w = 0, g_frame_h = 0;
 static int g_frame_x = 0, g_frame_y = 0;
 
@@ -147,7 +148,8 @@ void ui_dialog_draw_titlebar(int x, int y, int w, int titlebar_height) {
 void ui_dialog_draw_frame(int x, int y, int w, int h) {
     g_frame_x = x;
     g_frame_y = y;
-    if (g_frame_tex == NULL || g_frame_w != w || g_frame_h != h) {
+    if (g_frame_tex == NULL || g_frame_w != w || g_frame_h != h || g_frame_theme != ui_theme_revision()) {
+        g_frame_theme = ui_theme_revision();
         if (g_frame_tex != NULL) window_destroy_texture(g_frame_tex);
         g_frame_tex = NULL;
         g_frame_w = w;
@@ -201,7 +203,8 @@ void ui_dialog_draw_title_centered(window_texture_t *title, int title_w, int tit
 static window_texture_t *g_close_hot_tex = NULL;
 
 static void ensure_close_button(int size) {
-    if (g_close_size == size && g_close_bg_tex != NULL && g_close_x_tex != NULL && g_close_hot_tex != NULL) return;
+    if (g_close_size == size && g_close_theme == ui_theme_revision() && g_close_bg_tex != NULL && g_close_x_tex != NULL && g_close_hot_tex != NULL) return;
+    g_close_theme = ui_theme_revision();
     if (g_close_bg_tex != NULL) window_destroy_texture(g_close_bg_tex);
     if (g_close_hot_tex != NULL) window_destroy_texture(g_close_hot_tex);
     if (g_close_x_tex != NULL) window_destroy_texture(g_close_x_tex);

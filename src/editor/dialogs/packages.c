@@ -84,8 +84,12 @@ static cached_text_t g_title_line, g_message_line, g_percent_line, g_host_cache;
 
 static const char *STATE_TEXT[4] = { "Not installed", "Partially installed", "Installed", "Not available on iOS" };
 
+static unsigned g_theme_seen;
+
 static void ensure_ready(void) {
+    if (g_ready && g_theme_seen != ui_theme_revision()) packages_dialog_shutdown();
     if (g_ready) return;
+    g_theme_seen = ui_theme_revision();
     g_ready = 1;
     font_init();
     g_title_tex = ui_make_text_texture("Export Packages", FONT_WEIGHT_BOLD, 18, &g_title_w, &g_title_h);
@@ -221,7 +225,7 @@ static void draw_request(const pkg_row_t *rs, int right_edge, int cy) {
     char text[48];
     request_text(rs, text, sizeof(text));
     int th = ui_kit_text_height(text, 12);
-    ui_kit_text(text, 12, c.text_right - ui_kit_text_width(text, 12), cy - th / 2, 170, 175, 182);
+    ui_kit_text(text, 12, c.text_right - ui_kit_text_width(text, 12), cy - th / 2, UI_RGB(UI_COLOR_TEXT_MUTED));
 }
 
 static int request_click(const pkg_row_t *rs, int platform, int arch, int right_edge, int cy, int mx, int my) {
@@ -495,7 +499,6 @@ void packages_dialog_shutdown(void) {
     cache_free(&g_message_line);
     cache_free(&g_percent_line);
     cache_free(&g_host_cache);
-    package_manager_shutdown();
     g_open = 0;
     g_ready = 0;
 }

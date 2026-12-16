@@ -33,6 +33,7 @@
 #include "core/engine_settings.h"
 #include "core/i18n.h"
 #include "editor/panels/settings_page.h"
+#include "editor/ui/theme.h"
 #include "platform/android/storage.h"
 #include "project/project_file.h"
 #include "project/current_project.h"
@@ -116,6 +117,7 @@ int main(int argc, char **argv) {
     printf("Rebax_Engine started successfully.\n");
 
     window_set_ui_scale_percent(engine_settings_get()->ui_scale_percent);
+    ui_theme_set_by_id(engine_settings_get()->theme);
     i18n_init();
 
     android_storage_request_if_needed();
@@ -180,6 +182,7 @@ int main(int argc, char **argv) {
     }
 
     editor_workspace_shutdown();
+    package_manager_shutdown();
     project_dialog_shutdown();
     packages_dialog_shutdown();
     ui_project_center_shutdown();

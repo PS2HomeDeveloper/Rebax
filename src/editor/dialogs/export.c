@@ -188,8 +188,12 @@ static void close_export(void) {
 static void on_browse_result(const char *path, void *user_data) {
     (void)user_data; if (!path) return; snprintf(g_path.text, sizeof(g_path.text), "%s", path); g_path.cursor_pos = (int)strlen(g_path.text); g_path.scroll_offset = 0;
 }
+static unsigned g_theme_seen;
+
 static void ensure_ready(void) {
+    if (g_ready && g_theme_seen != ui_theme_revision()) export_dialog_shutdown();
     if (g_ready) return;
+    g_theme_seen = ui_theme_revision();
     g_ready = 1; text_field_init(&g_name); text_field_init(&g_path);
     snprintf(g_name.text, sizeof(g_name.text), "MyGame"); g_name.cursor_pos = 6;
     g_title = ui_make_text_texture("Export Project", FONT_WEIGHT_BOLD, 20, &g_title_w, &g_title_h);
@@ -353,5 +357,5 @@ void export_dialog_shutdown(void) {
     if (g_title) window_destroy_texture(g_title);
     g_title = NULL; text_field_free(&g_name); text_field_free(&g_path);
     for (int i = 0; i < B_COUNT; i++) btn_free(&g_btn[i]);
-    g_open = 0; g_ready = 0; g_started = 0; g_details = 0; g_log_count = 0; package_manager_shutdown();
+    g_open = 0; g_ready = 0; g_started = 0; g_details = 0; g_log_count = 0; 
 }

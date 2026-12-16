@@ -168,12 +168,12 @@ void ps2_network_dialog_draw(int window_w, int window_h) {
     ui_dialog_draw_backdrop(window_w, window_h);
     ui_dialog_draw_frame(dx, dy, DIALOG_W, DIALOG_H);
     ui_dialog_draw_titlebar(dx, dy, DIALOG_W, TITLE_H);
-    ui_kit_text("PlayStation 2 - network run", 17, dx + PAD, dy + (TITLE_H - ui_kit_text_height("PlayStation 2 - network run", 17)) / 2, 235, 235, 235);
+    ui_kit_text("PlayStation 2 - network run", 17, dx + PAD, dy + (TITLE_H - ui_kit_text_height("PlayStation 2 - network run", 17)) / 2, UI_RGB(UI_COLOR_TEXT_BRIGHT));
     ui_dialog_draw_close_button(l.close.x, l.close.y, l.close.w);
 
     int card_x = dx + PAD, card_w = DIALOG_W - PAD * 2;
     int sy = dy + TITLE_H + 10;
-    ui_kit_round_box(card_x, sy, card_w, 44, 8, 34, 35, 41, 50, 52, 59);
+    ui_kit_round_box(card_x, sy, card_w, 44, 8, UI_RGB(UI_COLOR_SURFACE_RAISED), UI_RGB(UI_COLOR_SURFACE_BORDER));
     ps2link_probe_state_t st = ps2link_probe_state();
     int r = 120, g = 124, b = 132;
     const char *line = "Not tested yet";
@@ -182,26 +182,26 @@ void ps2_network_dialog_draw(int window_w, int window_h) {
     else if (st == PS2LINK_PROBE_REACHABLE) { r = 80; g = 200; b = 110; snprintf(buf, sizeof(buf), tr("Connected - PlayStation 2 found at %s"), g_tested_address); line = buf; }
     else if (st == PS2LINK_PROBE_UNREACHABLE) { r = 220; g = 80; b = 80; snprintf(buf, sizeof(buf), tr("Not connected - no answer from %s"), g_tested_address); line = buf; }
     ui_kit_rect(card_x + 16, sy + 15, 14, 14, 7, r, g, b);
-    ui_kit_text(line, 14, card_x + 40, sy + (44 - ui_kit_text_height(line, 14)) / 2, 225, 228, 232);
+    ui_kit_text(line, 14, card_x + 40, sy + (44 - ui_kit_text_height(line, 14)) / 2, UI_RGB(UI_COLOR_TEXT_PRIMARY));
     ui_kit_button("Test connection", l.test.x, l.test.y, l.test.w, l.test.h, run_settings_valid_address(g_address.text) && st != PS2LINK_PROBE_CHECKING, 0);
 
-    ui_kit_text("PlayStation 2 address", 14, card_x, l.field.y + 8, 190, 195, 202);
+    ui_kit_text("PlayStation 2 address", 14, card_x, l.field.y + 8, UI_RGB(UI_COLOR_TEXT_PRIMARY));
     text_field_draw(&g_address, l.field.x, l.field.y, l.field.w, l.field.h, 14);
-    if (!run_settings_valid_address(g_address.text)) ui_kit_text("Invalid address", 12, l.field.x + l.field.w + 12, l.field.y + 8, 220, 90, 90);
+    if (!run_settings_valid_address(g_address.text)) ui_kit_text("Invalid address", 12, l.field.x + l.field.w + 12, l.field.y + 8, UI_RGB(UI_COLOR_DANGER));
 
     int py = dy + TITLE_H + 108;
-    ui_kit_round_box(card_x, py, card_w, 148, 8, 34, 35, 41, 50, 52, 59);
+    ui_kit_round_box(card_x, py, card_w, 148, 8, UI_RGB(UI_COLOR_SURFACE_RAISED), UI_RGB(UI_COLOR_SURFACE_BORDER));
     int ty = py + 10;
     for (int i = 0; i < 4; i++) {
         char num[8];
         snprintf(num, sizeof(num), "%d", i + 1);
         ui_kit_rect(card_x + 14, ty + 1, 20, 20, 10, UI_RGB(UI_COLOR_BUTTON_BLUE));
-        ui_kit_text(num, 12, card_x + 14 + (20 - ui_kit_text_width(num, 12)) / 2, ty + 3, 240, 240, 240);
-        ui_kit_text(step_text(i), 13, card_x + 44, ty + 2, 210, 214, 220);
+        ui_kit_text(num, 12, card_x + 14 + (20 - ui_kit_text_width(num, 12)) / 2, ty + 3, UI_RGB(UI_COLOR_TEXT_BRIGHT));
+        ui_kit_text(step_text(i), 13, card_x + 44, ty + 2, UI_RGB(UI_COLOR_TEXT_PRIMARY));
         ty += 24;
     }
-    ui_kit_text("Android / iPhone: use a USB-C to Ethernet (RJ45) adapter (OTG).", 12, card_x + 14, ty + 2, 150, 156, 165);
-    ui_kit_text("Set this device's Ethernet address to the same network, e.g. 192.168.0.20.", 12, card_x + 14, ty + 18, 150, 156, 165);
+    ui_kit_text("Android / iPhone: use a USB-C to Ethernet (RJ45) adapter (OTG).", 12, card_x + 14, ty + 2, UI_RGB(UI_COLOR_TEXT_MUTED));
+    ui_kit_text("Set this device's Ethernet address to the same network, e.g. 192.168.0.20.", 12, card_x + 14, ty + 18, UI_RGB(UI_COLOR_TEXT_MUTED));
 
     int valid = run_settings_valid_address(g_address.text);
     ui_kit_button("Export ps2link.elf", l.export_elf.x, l.export_elf.y, l.export_elf.w, l.export_elf.h, 1, 0);

@@ -22,7 +22,7 @@
 #include "filesystem/rebax_fs.h"
 #include "filesystem/storage_paths.h"
 
-static engine_settings_t g_settings = {0, "en", 60};
+static engine_settings_t g_settings = {0, "en", 60, "rebax"};
 static int g_loaded;
 
 static void settings_path(char *out, size_t size) {
@@ -34,6 +34,7 @@ void engine_settings_load(void) {
     g_settings.ui_scale_percent = 0;
     snprintf(g_settings.language, sizeof(g_settings.language), "en");
     g_settings.autosave_seconds = 60;
+    snprintf(g_settings.theme, sizeof(g_settings.theme), "rebax");
     g_loaded = 1;
     settings_path(path, sizeof(path));
     FILE *f = fopen(path, "rb");
@@ -51,6 +52,8 @@ void engine_settings_load(void) {
         } else if (strcmp(line, "autosave") == 0) {
             int v = atoi(value);
             g_settings.autosave_seconds = (v >= 10 && v <= 3600) ? v : 0;
+        } else if (strcmp(line, "theme") == 0 && value[0] != '\0') {
+            snprintf(g_settings.theme, sizeof(g_settings.theme), "%s", value);
         } else if (strcmp(line, "language") == 0 && value[0] != '\0') {
             snprintf(g_settings.language, sizeof(g_settings.language), "%s", value);
         }
@@ -61,7 +64,7 @@ void engine_settings_load(void) {
 void engine_settings_save(void) {
     char path[1024], data[256];
     settings_path(path, sizeof(path));
-    int n = snprintf(data, sizeof(data), "ui_scale=%d\nlanguage=%s\nautosave=%d\n", g_settings.ui_scale_percent, g_settings.language, g_settings.autosave_seconds);
+    int n = snprintf(data, sizeof(data), "ui_scale=%d\nlanguage=%s\nautosave=%d\ntheme=%s\n", g_settings.ui_scale_percent, g_settings.language, g_settings.autosave_seconds, g_settings.theme);
     rebax_fs_mkdir_p(rebax_root_dir());
     rebax_fs_write_atomic(path, data, (size_t)n);
 }
@@ -86,5 +89,11 @@ void engine_settings_set_language(const char *code) {
 void engine_settings_set_autosave(int seconds) {
     engine_settings_get();
     g_settings.autosave_seconds = seconds;
+    engine_settings_save();
+}
+
+void engine_settings_set_theme(const char *id) {
+    engine_settings_get();
+    snprintf(g_settings.theme, sizeof(g_settings.theme), "%s", id);
     engine_settings_save();
 }

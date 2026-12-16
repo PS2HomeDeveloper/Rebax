@@ -128,15 +128,15 @@ void run_controls_draw(int window_w) {
     layout_t l;
     layout(window_w, &l);
     int running = run_session_is_running();
-    ui_kit_round_box(l.group_x, l.group_y, l.group_w, GROUP_H, 8, 38, 40, 46, 68, 71, 79);
-    if (ui_kit_hover(l.play_x, l.group_y, PLAY_W, GROUP_H)) ui_kit_rect(l.play_x, l.group_y + 2, PLAY_W, GROUP_H - 4, 6, 58, 61, 69);
-    if (!running && (g_menu_open || ui_kit_hover(l.more_x, l.group_y, MORE_W, GROUP_H))) ui_kit_rect(l.more_x, l.group_y + 2, MORE_W, GROUP_H - 4, 6, 58, 61, 69);
+    ui_kit_round_box(l.group_x, l.group_y, l.group_w, GROUP_H, 8, UI_RGB(UI_COLOR_SURFACE_RAISED), UI_RGB(UI_COLOR_SURFACE_BORDER));
+    if (ui_kit_hover(l.play_x, l.group_y, PLAY_W, GROUP_H)) ui_kit_rect(l.play_x, l.group_y + 2, PLAY_W, GROUP_H - 4, 6, UI_RGB(UI_COLOR_SURFACE_BORDER));
+    if (!running && (g_menu_open || ui_kit_hover(l.more_x, l.group_y, MORE_W, GROUP_H))) ui_kit_rect(l.more_x, l.group_y + 2, MORE_W, GROUP_H - 4, 6, UI_RGB(UI_COLOR_SURFACE_BORDER));
     window_fill_rect(l.more_x - 1, l.group_y + 7, 1, GROUP_H - 14, UI_RGB(UI_COLOR_SCROLL_TRACK));
-    if (running) icon_atlas_draw_tinted(ICON_stop, l.play_x + (PLAY_W - ICON_PX) / 2, l.group_y + (GROUP_H - ICON_PX) / 2, ICON_PX, 240, 100, 100);
-    else icon_atlas_draw_tinted(ICON_arrow_right, l.play_x + (PLAY_W - ICON_PX) / 2, l.group_y + (GROUP_H - ICON_PX) / 2, ICON_PX, 90, 205, 150);
+    if (running) icon_atlas_draw_tinted(ICON_stop, l.play_x + (PLAY_W - ICON_PX) / 2, l.group_y + (GROUP_H - ICON_PX) / 2, ICON_PX, UI_RGB(UI_COLOR_DANGER));
+    else icon_atlas_draw_tinted(ICON_arrow_right, l.play_x + (PLAY_W - ICON_PX) / 2, l.group_y + (GROUP_H - ICON_PX) / 2, ICON_PX, UI_RGB(UI_COLOR_SUCCESS));
     if (!running) icon_atlas_draw(ICON_more, l.more_x + (MORE_W - ICON_PX) / 2, l.group_y + (GROUP_H - ICON_PX) / 2, ICON_PX);
     const char *msg = run_session_message()[0] ? run_session_message() : g_notice;
-    if (msg[0]) ui_kit_text(msg, 12, l.group_x + l.group_w + 12, (RUN_CONTROLS_HEIGHT - ui_kit_text_height(msg, 12)) / 2, 165, 170, 178);
+    if (msg[0]) ui_kit_text(msg, 12, l.group_x + l.group_w + 12, (RUN_CONTROLS_HEIGHT - ui_kit_text_height(msg, 12)) / 2, UI_RGB(UI_COLOR_TEXT_MUTED));
 }
 
 void run_controls_draw_menu(int window_w) {
@@ -149,17 +149,17 @@ void run_controls_draw_menu(int window_w) {
     int sel = selected_index(list, n);
     int mx = window_mouse_x(), my = window_mouse_y();
     int total_h = n * ITEM_H + ITEM_MARGIN * 2;
-    ui_kit_round_box(l.menu_x, l.menu_y, MENU_W, total_h, 10, 30, 31, 36, 70, 73, 81);
+    ui_kit_round_box(l.menu_x, l.menu_y, MENU_W, total_h, 10, UI_RGB(UI_COLOR_SURFACE_PANEL), UI_RGB(UI_COLOR_SURFACE_BORDER));
     for (int i = 0; i < n; i++) {
         int x = l.menu_x + ITEM_MARGIN, y = l.menu_y + ITEM_MARGIN + i * ITEM_H, w = MENU_W - ITEM_MARGIN * 2, h = ITEM_H - 4;
         int hover = ui_point_in_rect(mx, my, x, y, w, h);
         if (i == sel) ui_kit_rect(x, y, w, h, 8, UI_COLOR_BUTTON_BLUE.r, UI_COLOR_BUTTON_BLUE.g, UI_COLOR_BUTTON_BLUE.b);
-        else if (hover) ui_kit_rect(x, y, w, h, 7, 46, 48, 55);
+        else if (hover) ui_kit_rect(x, y, w, h, 7, UI_RGB(UI_COLOR_SURFACE_CONTROL));
         int c = list[i].available ? 238 : 112;
         ui_kit_text(list[i].label, 14, x + 14, y + (h - ui_kit_text_height(list[i].label, 14)) / 2, c, c, c);
         if (list[i].has_settings && list[i].available) {
             int sx = x + w - SETTINGS_W;
-            if (hover && mx >= sx) ui_kit_rect(sx, y + 3, SETTINGS_W - 3, h - 6, 7, 70, 90, 110);
+            if (hover && mx >= sx) ui_kit_rect(sx, y + 3, SETTINGS_W - 3, h - 6, 7, UI_RGB(UI_COLOR_HOVER_BLUE));
             window_fill_rect(sx - 1, y + 8, 1, h - 16, UI_RGB(UI_COLOR_TEXT_DISABLED));
             icon_atlas_draw(ICON_more, sx + (SETTINGS_W - 3 - 20) / 2, y + (h - 20) / 2, 20);
         }

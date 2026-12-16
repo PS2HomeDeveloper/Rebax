@@ -128,7 +128,7 @@ void emulator_select_dialog_draw(int window_w, int window_h) {
     ui_dialog_draw_frame(dx, dy, DIALOG_W, DIALOG_H);
     const char *title = g_system == PROJECT_TYPE_PS1 ? "PlayStation 1 - choose emulator" : "PlayStation 2 - choose emulator";
     ui_dialog_draw_titlebar(dx, dy, DIALOG_W, TITLE_H);
-    ui_kit_text(title, 17, dx + PAD, dy + (TITLE_H - ui_kit_text_height(title, 17)) / 2, 235, 235, 235);
+    ui_kit_text(title, 17, dx + PAD, dy + (TITLE_H - ui_kit_text_height(title, 17)) / 2, UI_RGB(UI_COLOR_TEXT_BRIGHT));
     ui_dialog_draw_close_button(dx + DIALOG_W - PAD - 24, dy + (TITLE_H - 24) / 2, 24);
 
     const char *hint = g_notice[0] ? g_notice : "Rebax opens the selected emulator directly and gives it your game.";
@@ -141,15 +141,15 @@ void emulator_select_dialog_draw(int window_w, int window_h) {
         const emulator_info_t *e = g_rows[i];
         int found = emulator_catalog_is_installed(e);
         int chosen = strcmp(selected, e->id) == 0;
-        ui_kit_round_box(row.x, row.y, row.w, row.h, 8, 34, 35, 41, 50, 52, 59);
+        ui_kit_round_box(row.x, row.y, row.w, row.h, 8, UI_RGB(UI_COLOR_SURFACE_RAISED), UI_RGB(UI_COLOR_SURFACE_BORDER));
         if (chosen) ui_kit_outline(row.x, row.y, row.w, row.h, 9, UI_RGB(UI_COLOR_INFO));
-        ui_kit_text(e->name, 16, row.x + 16, row.y + 14, 235, 238, 242);
+        ui_kit_text(e->name, 16, row.x + 16, row.y + 14, UI_RGB(UI_COLOR_TEXT_BRIGHT));
         const char *state = chosen ? "Selected" : (found ? "Found" : (run_host_is_desktop() ? "Not found - press Locate" : "Press Select if it is installed"));
         ui_kit_text(state, 12, row.x + 16, row.y + 44, chosen ? 110 : 150, chosen ? 190 : 156, chosen ? 235 : 165);
         if (run_host_is_desktop()) ui_kit_button("Locate", locate.x, locate.y, locate.w, locate.h, 1, 0);
         ui_kit_button(chosen ? "Selected" : "Select", select.x, select.y, select.w, select.h, !chosen && (found || !run_host_is_desktop()), 1);
     }
-    if (g_row_count == 0) ui_kit_text("No supported emulator for this system on this device.", 14, dx + PAD, dy + TITLE_H + 70, 200, 204, 210);
+    if (g_row_count == 0) ui_kit_text("No supported emulator for this system on this device.", 14, dx + PAD, dy + TITLE_H + 70, UI_RGB(UI_COLOR_TEXT_PRIMARY));
     ui_kit_button("Close", dx + DIALOG_W - PAD - 120, dy + DIALOG_H - PAD - 36, 120, 36, 1, 0);
 }
 

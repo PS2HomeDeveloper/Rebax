@@ -163,7 +163,8 @@ int ui_tree_toggled_index(const ui_tree_t *tree) {
 }
 
 static void ui_tree_update_highlights(ui_tree_t *tree, int width) {
-    if (width <= 0 || tree->highlight_width == width) return;
+    if (width <= 0 || (tree->highlight_width == width && tree->theme_seen == ui_theme_revision())) return;
+    tree->theme_seen = ui_theme_revision();
     if (tree->hover_tex != NULL) window_destroy_texture(tree->hover_tex);
     if (tree->selected_tex != NULL) window_destroy_texture(tree->selected_tex);
     tree->hover_tex = ui_selection_make_hover(width, tree->style.row_height, tree->style.highlight_radius);

@@ -21,6 +21,8 @@
 #include "editor/panels/settings_page.h"
 #include "editor/ui/base.h"
 #include "editor/ui/draw_kit.h"
+#include "editor/ui/icon_atlas.h"
+#include "editor/ui/theme.h"
 #include "editor/ui/scrollbar.h"
 #include "packages/package_manager.h"
 #include "platform/common/window.h"
@@ -28,11 +30,11 @@
 #define SIDEBAR_W 190
 #define TOP_H 56
 #define ROW_H 44
-#define CATEGORY_COUNT 5
+#define CATEGORY_COUNT 6
 
-typedef enum { CAT_GENERAL, CAT_INTERFACE, CAT_EDITOR, CAT_PACKAGES, CAT_ABOUT } category_t;
+typedef enum { CAT_GENERAL, CAT_INTERFACE, CAT_THEME, CAT_EDITOR, CAT_PACKAGES, CAT_ABOUT } category_t;
 
-static const char *g_categories[CATEGORY_COUNT] = {"General", "Interface", "Editor", "Packages", "About"};
+static const char *g_categories[CATEGORY_COUNT] = {"General", "Interface", "Theme", "Editor", "Packages", "About"};
 static const int g_scale_options[] = {75, 100, 125, 150, 175, 200};
 #define SCALE_OPTION_COUNT 6
 
@@ -41,11 +43,16 @@ static int g_close;
 static int g_scroll;
 static int g_scroll_drag;
 static int g_content_h;
+static float g_fade = 0.0f;
+static float g_indicator_y = -1.0f;
+static float g_swatch_anim[32];
 
 void settings_page_open(void) {
     g_category = CAT_GENERAL;
     g_close = 0;
     g_scroll = 0;
+    g_fade = 1.0f;
+    g_indicator_y = -1.0f;
     package_refresh_states();
 }
 
@@ -68,10 +75,14 @@ static int draw_section_title(const char *s, int x, int y) {
 static int choice_button(const char *label, int x, int y, int w, int selected) {
     int h = 34;
     int hover = ui_kit_hover(x, y, w, h);
-    if (selected) ui_kit_rect(x, y, w, h, 7, UI_RGB(UI_COLOR_BUTTON_BLUE));
-    else ui_kit_rect(x, y, w, h, 7, UI_RGB(hover ? UI_COLOR_SURFACE_BORDER : UI_COLOR_SURFACE_CONTROL));
+    int pressed = hover && window_mouse_left_down();
+    float a = ui_kit_anim_value(((unsigned)x * 73856093u) ^ ((unsigned)y * 19349663u) ^ 0x51u, hover);
+    ui_color_t fill = selected ? UI_COLOR_BUTTON_BLUE : ui_kit_blend(UI_COLOR_SURFACE_CONTROL, UI_COLOR_SURFACE_BORDER, a);
+    ui_color_t border = selected ? UI_COLOR_ACCENT_BRIGHT : ui_kit_blend(UI_COLOR_SURFACE_BORDER, UI_COLOR_SCROLL_THUMB, a);
+    if (pressed) fill = selected ? UI_COLOR_HOVER_BLUE : UI_COLOR_SURFACE_RAISED;
+    ui_kit_round_box(x, y, w, h, 7, UI_RGB(fill), UI_RGB(border));
     int tw = ui_kit_text_width(label, 14), th = ui_kit_text_height(label, 14);
-    ui_kit_text(label, 14, x + (w - tw) / 2, y + (h - th) / 2, UI_RGB(UI_COLOR_TEXT_BRIGHT));
+    ui_kit_text(label, 14, x + (w - tw) / 2, y + (h - th) / 2 + (pressed ? 1 : 0), UI_RGB(UI_COLOR_TEXT_BRIGHT));
     return ui_kit_clicked(x, y, w, h);
 }
 
@@ -124,6 +135,64 @@ static int draw_interface(int x, int y, int w) {
         cx += bw + 10;
     }
     return y + 52;
+}
+
+static int draw_theme(int x, int y, int w) {
+    ui_color_t muted = UI_COLOR_TEXT_MUTED;
+    int count = ui_theme_count(), gap = 12, cols, cell_w, cell_h = 78, label_h = 22;
+    y = draw_section_title("Theme", x, y);
+    text_c("Pick the colours of the whole engine. The change applies immediately.", 14, x, y, &muted);
+    y += 34;
+    cols = (w + gap) / (104 + gap);
+    if (cols < 2) cols = 2;
+    if (cols > 5) cols = 5;
+    cell_w = (w - gap * (cols - 1)) / cols;
+    if (cell_w > 132) cell_w = 132;
+    for (int i = 0; i < count; i++) {
+        int col = i % cols, row = i / cols;
+        int cx = x + col * (cell_w + gap), cy = y + row * (cell_h + label_h + gap);
+        int hover = ui_kit_hover(cx, cy, cell_w, cell_h + label_h);
+        int selected = i == ui_theme_current();
+        ui_color_t base, panel, header, accent;
+        float a;
+        int lift, inner_x, inner_y, inner_w;
+        ui_theme_preview(i, &base, &panel, &header, &accent);
+        g_swatch_anim[i] = ui_kit_approach(g_swatch_anim[i], hover ? 1.0f : 0.0f, 8.0f);
+        a = g_swatch_anim[i];
+        lift = (int)(a * 3.0f + 0.5f);
+        cy -= lift;
+        {
+            ui_color_t border = selected ? accent : ui_kit_blend(UI_COLOR_SURFACE_BORDER, UI_COLOR_SCROLL_THUMB, a);
+            ui_kit_round_box(cx, cy, cell_w, cell_h, 10, UI_RGB(base), UI_RGB(border));
+            if (selected) ui_kit_round_box(cx + 1, cy + 1, cell_w - 2, cell_h - 2, 9, UI_RGB(base), UI_RGB(accent));
+        }
+        inner_x = cx + 8; inner_y = cy + 8; inner_w = cell_w - 16;
+        ui_kit_fill_corners(inner_x, inner_y, inner_w, 12, 4, 1, 1, header.r, header.g, header.b, 255);
+        ui_kit_fill_corners(inner_x + 4, inner_y + 4, 14, 4, 2, 1, 1, accent.r, accent.g, accent.b, 255);
+        ui_kit_fill_corners(inner_x, inner_y + 17, inner_w * 32 / 100, cell_h - 16 - 17 - 4, 4, 1, 1, panel.r, panel.g, panel.b, 255);
+        ui_kit_fill_corners(inner_x + inner_w * 32 / 100 + 6, inner_y + 17, inner_w - inner_w * 32 / 100 - 6, 14, 4, 1, 1, panel.r, panel.g, panel.b, 255);
+        ui_kit_fill_corners(inner_x + inner_w * 32 / 100 + 6, inner_y + 35, (inner_w - inner_w * 32 / 100 - 6) * 60 / 100, 8, 4, 1, 1, accent.r, accent.g, accent.b, 255);
+        if (selected) {
+            int d = 20;
+            ui_kit_fill_corners(cx + cell_w - d - 6, cy + cell_h - d - 6, d, d, d / 2, 1, 1, accent.r, accent.g, accent.b, 255);
+            icon_atlas_draw_tinted(ICON_check, cx + cell_w - d - 6 + 4, cy + cell_h - d - 6 + 4, d - 8, 16, 18, 22);
+        }
+        {
+            const char *name = tr(ui_theme_name(i));
+            int tw = ui_kit_text_width(name, 12);
+            ui_color_t nc = selected ? UI_COLOR_TEXT_BRIGHT : ui_kit_blend(UI_COLOR_TEXT_MUTED, UI_COLOR_TEXT_BRIGHT, a);
+            ui_kit_text(name, 12, cx + (cell_w - tw) / 2, cy + cell_h + 5 + lift, UI_RGB(nc));
+        }
+        if (ui_kit_clicked(cx, cy, cell_w, cell_h + label_h)) {
+            ui_theme_set(i);
+            engine_settings_set_theme(ui_theme_id(i));
+        }
+    }
+    {
+        int rows = (count + cols - 1) / cols;
+        y += rows * (cell_h + label_h + gap);
+    }
+    return y + 20;
 }
 
 static int draw_editor(int x, int y, int w) {
@@ -200,6 +269,7 @@ void settings_page_update_and_draw(int window_w, int window_h) {
     switch (g_category) {
         case CAT_GENERAL: end = draw_general(cx, y, cw); break;
         case CAT_INTERFACE: end = draw_interface(cx, y, cw); break;
+        case CAT_THEME: end = draw_theme(cx, y, cw); break;
         case CAT_EDITOR: end = draw_editor(cx, y, cw); break;
         case CAT_PACKAGES: end = draw_packages(cx, y, cw); break;
         default: end = draw_about(cx, y, cw); break;
@@ -210,23 +280,43 @@ void settings_page_update_and_draw(int window_w, int window_h) {
     if (g_scroll > max_scroll) g_scroll = max_scroll;
 
     ui_scrollbar_draw(g_scroll, SIDEBAR_W, window_w - SIDEBAR_W, TOP_H, view_h, content_h);
-    ui_kit_rect(0, 0, SIDEBAR_W, window_h, 0, UI_RGB(UI_COLOR_SURFACE_PANEL));
-    ui_kit_rect(0, 0, window_w, TOP_H, 0, UI_RGB(UI_COLOR_SURFACE_RAISED));
+    if (g_fade > 0.0f) {
+        g_fade = ui_kit_approach(g_fade, 0.0f, 6.0f);
+        window_fill_rect_alpha(SIDEBAR_W, TOP_H, window_w - SIDEBAR_W, view_h, UI_RGB(UI_COLOR_BLACK_MUTED), (unsigned char)(g_fade * 255.0f));
+    }
+    window_fill_rect(0, 0, SIDEBAR_W, window_h, UI_RGB(UI_COLOR_SURFACE_PANEL));
+    window_fill_rect(SIDEBAR_W - 1, TOP_H, 1, window_h - TOP_H, UI_RGB(UI_COLOR_SURFACE_BORDER));
+    window_fill_rect(0, 0, window_w, TOP_H, UI_RGB(UI_COLOR_SURFACE_RAISED));
+    window_fill_rect(0, TOP_H - 1, window_w, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
 
     ui_kit_button(tr("Back"), 12, 11, 90, 34, 1, 0);
     if (ui_kit_clicked(12, 11, 90, 34)) g_close = 1;
     const char *title = tr("Settings");
     ui_kit_text(title, 20, (window_w - ui_kit_text_width(title, 20)) / 2, (TOP_H - 24) / 2, UI_RGB(UI_COLOR_TEXT_BRIGHT));
 
-    int cy = TOP_H + 12;
+    static const int icons[CATEGORY_COUNT] = {ICON_settings, ICON_menu, ICON_palette, ICON_code, ICON_storage, ICON_file};
+    int base_y = TOP_H + 12;
+    float target_y = (float)(base_y + g_category * 46);
+    if (g_indicator_y < 0.0f) g_indicator_y = target_y;
+    {
+        float dt = window_get_delta_time();
+        if (dt > 0.05f) dt = 0.05f;
+        g_indicator_y += (target_y - g_indicator_y) * (dt * 16.0f > 1.0f ? 1.0f : dt * 16.0f);
+    }
+    ui_kit_round_box(8, (int)(g_indicator_y + 0.5f), SIDEBAR_W - 16, 40, 7, UI_RGB(UI_COLOR_BUTTON_BLUE), UI_RGB(UI_COLOR_BUTTON_BLUE));
+    int cy = base_y;
     for (int i = 0; i < CATEGORY_COUNT; i++) {
         int sel = (g_category == i);
         int hover = ui_kit_hover(8, cy, SIDEBAR_W - 16, 40);
-        if (sel) ui_kit_rect(8, cy, SIDEBAR_W - 16, 40, 7, UI_RGB(UI_COLOR_BUTTON_BLUE));
-        else if (hover) ui_kit_rect(8, cy, SIDEBAR_W - 16, 40, 7, UI_RGB(UI_COLOR_SURFACE_CONTROL));
-        const char *label = tr(g_categories[i]);
-        ui_kit_text(label, 15, 24, cy + (40 - ui_kit_text_height(label, 15)) / 2, UI_RGB(UI_COLOR_TEXT_BRIGHT));
-        if (ui_kit_clicked(8, cy, SIDEBAR_W - 16, 40)) { g_category = i; g_scroll = 0; }
+        float a = ui_kit_anim_value(0xC0DE0000u + (unsigned)i, hover && !sel);
+        if (a > 0.01f && !sel) ui_kit_fill_corners(8, cy, SIDEBAR_W - 16, 40, 7, 1, 1, UI_COLOR_SURFACE_CONTROL.r, UI_COLOR_SURFACE_CONTROL.g, UI_COLOR_SURFACE_CONTROL.b, (int)(a * 255.0f));
+        {
+            ui_color_t ic = sel ? UI_COLOR_TEXT_BRIGHT : ui_kit_blend(UI_COLOR_TEXT_MUTED, UI_COLOR_TEXT_BRIGHT, a);
+            icon_atlas_draw_tinted(icons[i], 20, cy + 11, 18, ic.r, ic.g, ic.b);
+            const char *label = tr(g_categories[i]);
+            ui_kit_text(label, 15, 48, cy + (40 - ui_kit_text_height(label, 15)) / 2, UI_RGB(ic));
+        }
+        if (ui_kit_clicked(8, cy, SIDEBAR_W - 16, 40) && g_category != i) { g_category = i; g_scroll = 0; g_fade = 1.0f; }
         cy += 46;
     }
 }

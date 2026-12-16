@@ -68,6 +68,7 @@ typedef struct {
     int toggled_index;
     int scroll_offset;
     int scroll_dragging;
+    unsigned theme_seen;
     window_texture_t *hover_tex;
     window_texture_t *selected_tex;
     int highlight_width;

@@ -107,8 +107,12 @@ static void refresh_fields(void) {
     g_game.scroll_offset = 0;
     set_field(&g_width, s->display_width); set_field(&g_height, s->display_height);
 }
+static unsigned g_theme_seen;
+
 static void ensure_ready(void) {
+    if (g_ready && g_theme_seen != ui_theme_revision()) project_settings_dialog_shutdown();
     if (g_ready) return;
+    g_theme_seen = ui_theme_revision();
     g_ready = 1;
     text_field_init(&g_name); text_field_init(&g_game); text_field_init(&g_width); text_field_init(&g_height);
     g_title = make("Project Settings", 20, &g_tw, &g_th);
