@@ -14,7 +14,6 @@
  */
 
 #include <stdio.h>
-#include "core/engine_settings.h"
 #include "editor/core/autosave.h"
 #include "editor/core/output_log.h"
 #include "editor/panels/code_editor.h"
@@ -52,7 +51,8 @@ void autosave_update(void) {
         g_last_tick = window_ticks();
         return;
     }
-    int seconds = engine_settings_get()->autosave_seconds;
+    const project_settings_t *project = current_project_get_settings();
+    int seconds = project != NULL ? project->autosave_seconds : 0;
     if (seconds <= 0) { g_last_tick = window_ticks(); return; }
     if (window_ticks() - g_last_tick < (unsigned int)seconds * 1000u) return;
     g_last_tick = window_ticks();

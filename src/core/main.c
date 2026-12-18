@@ -118,6 +118,7 @@ int main(int argc, char **argv) {
 
     window_set_ui_scale_percent(engine_settings_get()->ui_scale_percent);
     ui_theme_set_by_id(engine_settings_get()->theme);
+    ui_theme_set_mode_by_id(engine_settings_get()->mode);
     i18n_init();
 
     android_storage_request_if_needed();
@@ -132,6 +133,7 @@ int main(int argc, char **argv) {
     int packages_started = 0;
     while (!window_should_close()) {
         window_poll_events();
+        ui_theme_update_system();
         exit_guard_update();
 
         if (rebax_setup_needed && !rebax_paths_setup_done()) {

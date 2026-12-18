@@ -18,10 +18,12 @@
 #include "stb/image.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "icon_atlas_pages.h"
 #include "filesystem/resources.h"
 #include "editor/ui/icon_atlas.h"
 #include "platform/common/window.h"
+#include "editor/ui/theme.h"
 
 #define ATLAS_COLS 16
 #define LARGE_CELL 64
@@ -72,6 +74,12 @@ typedef struct {
     int sx, sy, cell;
 } icon_source_t;
 
+static void tint_for_page(window_texture_t *tex, int icon_id) {
+    int page = ICON_ATLAS_ICON_PAGE[icon_id];
+    if (strcmp(ICON_ATLAS_PAGE_NAMES[page], "files") == 0) window_texture_set_modulate(tex, 255, 255, 255);
+    else window_texture_set_modulate(tex, UI_COLOR_ICON.r, UI_COLOR_ICON.g, UI_COLOR_ICON.b);
+}
+
 static int resolve_icon(int icon_id, int size, icon_source_t *out) {
     if (icon_id < 0 || icon_id >= ICON_ATLAS_ICON_COUNT) return 0;
     int page = ICON_ATLAS_ICON_PAGE[icon_id];
@@ -88,12 +96,14 @@ static int resolve_icon(int icon_id, int size, icon_source_t *out) {
 void icon_atlas_draw(int icon_id, int x, int y, int size) {
     icon_source_t src;
     if (!g_initialized || !resolve_icon(icon_id, size, &src)) return;
+    tint_for_page(src.tex, icon_id);
     window_draw_texture_region(src.tex, src.sx, src.sy, src.cell, src.cell, x, y, size, size);
 }
 
 void icon_atlas_draw_rotated(int icon_id, int x, int y, int size, double angle_degrees) {
     icon_source_t src;
     if (!g_initialized || !resolve_icon(icon_id, size, &src)) return;
+    tint_for_page(src.tex, icon_id);
     window_draw_texture_region_rotated(src.tex, src.sx, src.sy, src.cell, src.cell,
                                        x, y, size, size, angle_degrees);
 }

@@ -42,6 +42,14 @@ font_text_image_t font_render_text_colored(const char *text, font_weight_t weigh
 
 int font_measure_text(const char *text, font_weight_t weight, int pixel_size);
 
+int font_line_height(font_weight_t weight, int pixel_size);
+
+int font_caret_x(const char *text, font_weight_t weight, int pixel_size, int byte_index);
+
+int font_caret_from_x(const char *text, font_weight_t weight, int pixel_size, int x);
+
+int font_text_is_rtl(const char *text);
+
 void font_free_text_image(font_text_image_t *img);
 
 void font_shutdown(void);

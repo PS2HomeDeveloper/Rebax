@@ -22,4 +22,10 @@ const char *path_utils_basename(const char *path);
 int path_utils_has_suffix(const char *path, const char *suffix);
 int path_utils_has_suffix_ci(const char *path, const char *suffix);
 
+int path_utils_is_absolute(const char *path);
+int path_utils_is_drive_root(const char *path);
+void path_utils_normalize(char *path);
+int path_utils_join(char *out, int size, const char *dir, const char *name);
+int path_utils_parent(const char *path, char *out, int size);
+
 #endif

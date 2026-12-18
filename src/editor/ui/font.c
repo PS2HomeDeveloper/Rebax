@@ -13,6 +13,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -79,14 +80,17 @@ typedef struct {
     int face;
     int glyph;
     int src;
-    int advance;
-    int kern;
+    float advance;
+    float kern;
+    int rtl;
+    int cp;
 } glyph_t;
 
 typedef struct {
     glyph_t *glyphs;
     int count;
     int width;
+    float fwidth;
     int ascent;
     int descent;
     int fallback_used;
@@ -121,6 +125,12 @@ static int layout_build(const char *text, font_weight_t weight, int pixel_size, 
     stbtt_GetFontVMetrics(pinfo, &pa, &pd, &pg);
     out->ascent = (int)(pa * pscale);
     out->descent = (int)(-pd * pscale);
+    if (ff >= 0) {
+        int a, d, lg;
+        stbtt_GetFontVMetrics(&g_faces[ff].info, &a, &d, &lg);
+        if ((int)(a * fscale) > out->ascent) out->ascent = (int)(a * fscale);
+        if ((int)(-d * fscale) > out->descent) out->descent = (int)(-d * fscale);
+    }
 
     for (int i = 0; i < n; i++) {
         int cp = cps[i].cp;
@@ -136,19 +146,15 @@ static int layout_build(const char *text, font_weight_t weight, int pixel_size, 
         out->glyphs[i].face = face;
         out->glyphs[i].glyph = g;
         out->glyphs[i].src = cps[i].src;
-        out->glyphs[i].advance = (int)(adv * sc);
-        if (face != pf) {
-            int a, d, lg;
-            stbtt_GetFontVMetrics(&g_faces[face].info, &a, &d, &lg);
-            if ((int)(a * fscale) > out->ascent) out->ascent = (int)(a * fscale);
-            if ((int)(-d * fscale) > out->descent) out->descent = (int)(-d * fscale);
-            out->fallback_used = 1;
-        }
+        out->glyphs[i].cp = cp;
+        out->glyphs[i].advance = adv * sc;
+        if (face != pf) out->fallback_used = 1;
         if (i > 0 && out->glyphs[i - 1].face == face && face == pf && cp < 0x0590) {
-            out->glyphs[i - 1].kern = (int)(stbtt_GetGlyphKernAdvance(pinfo, out->glyphs[i - 1].glyph, g) * pscale);
+            out->glyphs[i - 1].kern = stbtt_GetGlyphKernAdvance(pinfo, out->glyphs[i - 1].glyph, g) * pscale;
         }
-        out->width += out->glyphs[i].advance + out->glyphs[i].kern;
+        out->fwidth += out->glyphs[i].advance + out->glyphs[i].kern;
     }
+    out->width = (int)ceilf(out->fwidth);
     out->count = n;
     if (cps != stack_cps) free(cps);
     return 1;
@@ -176,16 +182,8 @@ static font_text_image_t font_render_text_internal(const char *text, font_weight
     float em_px = pscale / stbtt_ScaleForMappingEmToPixels(pinfo, 1.0f);
     float fscale = ff >= 0 ? stbtt_ScaleForMappingEmToPixels(&g_faces[ff].info, em_px) : 0.0f;
 
-    int baseline, total_height;
-    if (layout.fallback_used) {
-        baseline = layout.ascent;
-        total_height = layout.ascent + layout.descent + 1;
-    } else {
-        int a, d, g;
-        stbtt_GetFontVMetrics(pinfo, &a, &d, &g);
-        baseline = (int)(a * pscale);
-        total_height = (int)((a - d) * pscale) + 1;
-    }
+    int baseline = layout.ascent;
+    int total_height = layout.ascent + layout.descent + 1;
     int total_width = layout.width > 0 ? layout.width : 1;
 
     out.width = total_width;
@@ -197,14 +195,15 @@ static font_text_image_t font_render_text_internal(const char *text, font_weight
         return out;
     }
 
-    int pen_x = 0;
+    float pen = 0.0f;
     for (int i = 0; i < layout.count; i++) {
         glyph_t *g = &layout.glyphs[i];
         float sc = face_scale(&layout, g->face, pf, pscale, fscale);
         int gw, gh, gx, gy;
-        unsigned char *bitmap = stbtt_GetGlyphBitmap(&g_faces[g->face].info, sc, sc, g->glyph, &gw, &gh, &gx, &gy);
+        int pen_i = (int)floorf(pen);
+        unsigned char *bitmap = stbtt_GetGlyphBitmapSubpixel(&g_faces[g->face].info, sc, sc, pen - (float)pen_i, 0.0f, g->glyph, &gw, &gh, &gx, &gy);
         if (bitmap != NULL) {
-            int draw_x = pen_x + gx;
+            int draw_x = pen_i + gx;
             int draw_y = baseline + gy;
             for (int y = 0; y < gh; y++) {
                 for (int x = 0; x < gw; x++) {
@@ -222,7 +221,7 @@ static font_text_image_t font_render_text_internal(const char *text, font_weight
             }
             stbtt_FreeBitmap(bitmap, NULL);
         }
-        pen_x += g->advance + g->kern;
+        pen += g->advance + g->kern;
     }
     layout_free(&layout);
 
@@ -249,6 +248,109 @@ int font_measure_text(const char *text, font_weight_t weight, int pixel_size) {
     int total = layout.width;
     layout_free(&layout);
     return (int)(total / g_scale + 0.5f);
+}
+
+int font_line_height(font_weight_t weight, int pixel_size) {
+    if (!g_initialized || pixel_size <= 0) return 0;
+    int px = scaled_px(pixel_size);
+    int pf = primary_face(weight);
+    int ff = fallback_face(weight);
+    stbtt_fontinfo *pinfo = &g_faces[pf].info;
+    float pscale = stbtt_ScaleForPixelHeight(pinfo, (float)px);
+    float em_px = pscale / stbtt_ScaleForMappingEmToPixels(pinfo, 1.0f);
+    int a, d, g;
+    stbtt_GetFontVMetrics(pinfo, &a, &d, &g);
+    int asc = (int)(a * pscale), desc = (int)(-d * pscale);
+    if (ff >= 0) {
+        float fscale = stbtt_ScaleForMappingEmToPixels(&g_faces[ff].info, em_px);
+        stbtt_GetFontVMetrics(&g_faces[ff].info, &a, &d, &g);
+        if ((int)(a * fscale) > asc) asc = (int)(a * fscale);
+        if ((int)(-d * fscale) > desc) desc = (int)(-d * fscale);
+    }
+    return (int)((asc + desc + 1) / g_scale + 0.999f);
+}
+
+static void glyph_edges(const layout_t *l, float *left, float *right) {
+    float x = 0.0f;
+    for (int i = 0; i < l->count; i++) {
+        left[i] = x;
+        x += l->glyphs[i].advance + l->glyphs[i].kern;
+        right[i] = x;
+    }
+    for (int i = 0; i < l->count; i++) {
+        int rtl = 0;
+        if (i + 1 < l->count && l->glyphs[i + 1].src < l->glyphs[i].src) rtl = 1;
+        else if (i > 0 && l->glyphs[i - 1].src > l->glyphs[i].src) rtl = 1;
+        if (!rtl) { int c = l->glyphs[i].cp; rtl = (c >= 0x0590 && c <= 0x08FF) || (c >= 0xFB1D && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFF); }
+        l->glyphs[i].rtl = rtl;
+    }
+}
+
+static float layout_caret(const layout_t *l, const float *left, const float *right, int byte_index) {
+    int next = -1, last = -1;
+    for (int i = 0; i < l->count; i++) {
+        int s = l->glyphs[i].src;
+        if (s >= byte_index && (next < 0 || s < l->glyphs[next].src)) next = i;
+        if (last < 0 || s > l->glyphs[last].src) last = i;
+    }
+    if (l->count == 0) return 0.0f;
+    if (next >= 0) return l->glyphs[next].rtl ? right[next] : left[next];
+    return l->glyphs[last].rtl ? left[last] : right[last];
+}
+
+int font_caret_x(const char *text, font_weight_t weight, int pixel_size, int byte_index) {
+    if (!g_initialized || text == NULL || pixel_size <= 0) return 0;
+    layout_t layout;
+    if (!layout_build(text, weight, scaled_px(pixel_size), &layout)) return 0;
+    float *edges = (float *)malloc((size_t)(layout.count + 1) * 2 * sizeof(float));
+    int result = 0;
+    if (edges != NULL) {
+        float *left = edges, *right = edges + layout.count + 1;
+        glyph_edges(&layout, left, right);
+        result = (int)(layout_caret(&layout, left, right, byte_index) / g_scale + 0.5f);
+        free(edges);
+    }
+    layout_free(&layout);
+    return result;
+}
+
+int font_caret_from_x(const char *text, font_weight_t weight, int pixel_size, int x) {
+    if (!g_initialized || text == NULL || pixel_size <= 0) return 0;
+    int len = (int)strlen(text);
+    layout_t layout;
+    if (!layout_build(text, weight, scaled_px(pixel_size), &layout)) return len;
+    float *edges = (float *)malloc((size_t)(layout.count + 1) * 2 * sizeof(float));
+    int best = len;
+    if (edges != NULL) {
+        float *left = edges, *right = edges + layout.count + 1;
+        float target = (float)x * g_scale, best_d = 1e30f;
+        glyph_edges(&layout, left, right);
+        for (int i = 0; i <= len;) {
+            float d = layout_caret(&layout, left, right, i) - target;
+            if (d < 0) d = -d;
+            if (d < best_d) { best_d = d; best = i; }
+            if (i == len) break;
+            i++;
+            while (i < len && ((unsigned char)text[i] & 0xC0) == 0x80) i++;
+        }
+        free(edges);
+    }
+    layout_free(&layout);
+    return best;
+}
+
+int font_text_is_rtl(const char *text) {
+    if (text == NULL) return 0;
+    int len = (int)strlen(text);
+    text_cp_t stack_cps[256];
+    if (len > 256) len = 256;
+    int n = text_decode_utf8(text, len, stack_cps);
+    for (int i = 0; i < n; i++) {
+        int c = stack_cps[i].cp;
+        if ((c >= 0x0590 && c <= 0x08FF) || (c >= 0xFB1D && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFF)) return 1;
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) return 0;
+    }
+    return 0;
 }
 
 void font_free_text_image(font_text_image_t *img) {

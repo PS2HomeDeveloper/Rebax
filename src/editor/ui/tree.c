@@ -95,7 +95,7 @@ static void ui_tree_build_name_texture(const ui_tree_t *tree, int index, int max
     cached->name_tex = NULL;
     ui_kit_fit_text(cached->name, tree->style.font_pixel_size, max_w, fitted, (int)sizeof(fitted));
     font_text_image_t text = font_render_text(fitted, FONT_WEIGHT_REGULAR, tree->style.font_pixel_size);
-    cached->name_tex = (text.pixels != NULL) ? window_create_texture(text.pixels, text.px_w, text.px_h) : NULL;
+    cached->name_tex = (text.pixels != NULL) ? window_create_text_texture(text.pixels, text.px_w, text.px_h) : NULL;
     cached->name_w = text.width;
     cached->name_h = text.height;
     cached->fit_w = max_w;

@@ -260,7 +260,7 @@ static void prepare_entry_visuals(ab_entry_t *e, unsigned int started) {
         ui_kit_fit_text(e->display_name, LABEL_FONT_SIZE, CELL_W - 8, fitted, (int)sizeof(fitted));
         font_text_image_t txt = font_render_text(fitted, FONT_WEIGHT_REGULAR, LABEL_FONT_SIZE);
         if (txt.pixels != NULL) {
-            e->label_tex = window_create_texture(txt.pixels, txt.px_w, txt.px_h);
+            e->label_tex = window_create_text_texture(txt.pixels, txt.px_w, txt.px_h);
             e->label_w = txt.width;
             e->label_h = txt.height;
             font_free_text_image(&txt);
@@ -290,41 +290,56 @@ static void free_crumb_textures(void) {
     }
 }
 
+static void add_crumb(const char *label, const char *path) {
+    if (g_crumb_count >= AB_MAX_CRUMBS) return;
+    snprintf(g_crumb_label[g_crumb_count], sizeof(g_crumb_label[0]), "%s", label);
+    snprintf(g_crumb_path[g_crumb_count], sizeof(g_crumb_path[0]), "%s", path);
+    g_crumb_count++;
+}
+
+static void add_crumb_parts(const char *base, const char *relative) {
+    char rel_copy[AB_MAX_PATH], accum[AB_MAX_PATH], next[AB_MAX_PATH];
+    char *save = NULL, *tok;
+    snprintf(rel_copy, sizeof(rel_copy), "%s", relative);
+    snprintf(accum, sizeof(accum), "%s", base);
+    for (tok = strtok_r(rel_copy, "/", &save); tok != NULL; tok = strtok_r(NULL, "/", &save)) {
+        path_utils_join(next, (int)sizeof(next), accum, tok);
+        snprintf(accum, sizeof(accum), "%s", next);
+        add_crumb(tok, accum);
+    }
+}
+
+static int has_drive_letter(const char *path) {
+#if defined(_WIN32)
+    return path[0] != '\0' && path[1] == ':';
+#else
+    (void)path;
+    return 0;
+#endif
+}
+
 static void rebuild_breadcrumb(void) {
     free_crumb_textures();
     g_crumb_count = 0;
 
-    strncpy(g_crumb_label[0], g_root_label, sizeof(g_crumb_label[0]) - 1);
-    g_crumb_label[0][sizeof(g_crumb_label[0]) - 1] = '\0';
-    strncpy(g_crumb_path[0], g_root_path, sizeof(g_crumb_path[0]) - 1);
-    g_crumb_path[0][sizeof(g_crumb_path[0]) - 1] = '\0';
-    g_crumb_count = 1;
-
-    size_t root_len = strlen(g_root_path);
-    if (strncmp(g_current_path, g_root_path, root_len) == 0
-        && strlen(g_current_path) > root_len) {
-        char rel_copy[AB_MAX_PATH];
-        strncpy(rel_copy, g_current_path + root_len, sizeof(rel_copy) - 1);
-        rel_copy[sizeof(rel_copy) - 1] = '\0';
-
-        char accum[AB_MAX_PATH];
-        strncpy(accum, g_root_path, sizeof(accum) - 1);
-        accum[sizeof(accum) - 1] = '\0';
-
-        char *save = NULL;
-        char *tok = strtok_r(rel_copy, "/", &save);
-        while (tok != NULL && g_crumb_count < AB_MAX_CRUMBS) {
-            size_t len = strlen(accum);
-            snprintf(accum + len, sizeof(accum) - len, "/%s", tok);
-
-            strncpy(g_crumb_label[g_crumb_count], tok, sizeof(g_crumb_label[0]) - 1);
-            g_crumb_label[g_crumb_count][sizeof(g_crumb_label[0]) - 1] = '\0';
-            strncpy(g_crumb_path[g_crumb_count], accum, sizeof(g_crumb_path[0]) - 1);
-            g_crumb_path[g_crumb_count][sizeof(g_crumb_path[0]) - 1] = '\0';
-            g_crumb_count++;
-
-            tok = strtok_r(NULL, "/", &save);
+    if (g_root_mode == FILE_MANAGER_ROOT_DEVICE) {
+#if defined(_WIN32)
+        add_crumb("Devices", "");
+#endif
+        if (has_drive_letter(g_current_path)) {
+            char drive[4] = { g_current_path[0], ':', '\0', '\0' }, drive_root[8];
+            snprintf(drive_root, sizeof(drive_root), "%s/", drive);
+            add_crumb(drive, drive_root);
+            add_crumb_parts(drive_root, g_current_path + 2);
+        } else {
+            add_crumb("/", "/");
+            add_crumb_parts("/", g_current_path);
         }
+    } else {
+        size_t root_len = strlen(g_root_path);
+        add_crumb(g_root_label, g_root_path);
+        if (strncmp(g_current_path, g_root_path, root_len) == 0 && strlen(g_current_path) > root_len)
+            add_crumb_parts(g_root_path, g_current_path + root_len);
     }
 
     for (int i = 0; i < g_crumb_count; i++) {
@@ -333,7 +348,12 @@ static void rebuild_breadcrumb(void) {
     }
 }
 
-static void load_directory(const char *path) {
+static void load_devices(void);
+
+static void load_directory(const char *raw_path) {
+    char path[AB_MAX_PATH];
+    snprintf(path, sizeof(path), "%s", raw_path);
+    path_utils_normalize(path);
     g_in_devices = 0;
     free_entries();
     g_selected_index = -1;
@@ -362,7 +382,7 @@ static void load_directory(const char *path) {
         if (entry->d_name[0] == '.') continue;
 
         char full[AB_MAX_PATH];
-        snprintf(full, sizeof(full), "%s/%s", path, entry->d_name);
+        path_utils_join(full, (int)sizeof(full), path, entry->d_name);
 
         int is_dir = -1;
 #if defined(DT_DIR) && defined(DT_REG)
@@ -392,13 +412,13 @@ static void load_directory(const char *path) {
 
     for (int i = 0; i < dir_count; i++) {
         char full[AB_MAX_PATH];
-        snprintf(full, sizeof(full), "%s/%s", path, dir_names[i]);
+        path_utils_join(full, (int)sizeof(full), path, dir_names[i]);
         add_entry(full, dir_names[i], 1);
         free(dir_names[i]);
     }
     for (int i = 0; i < file_count; i++) {
         char full[AB_MAX_PATH];
-        snprintf(full, sizeof(full), "%s/%s", path, file_names[i]);
+        path_utils_join(full, (int)sizeof(full), path, file_names[i]);
         add_entry(full, file_names[i], 0);
         free(file_names[i]);
     }
@@ -447,7 +467,7 @@ static void run_prompt_action(void) {
         }
     } else {
         if (!valid_entry_name(name)) { snprintf(g_prompt_error, sizeof(g_prompt_error), "This name is not valid"); return; }
-        snprintf(target, sizeof(target), "%s/%s", g_current_path, name);
+        path_utils_join(target, (int)sizeof(target), g_current_path, name);
         if (rebax_fs_exists(target)) { snprintf(g_prompt_error, sizeof(g_prompt_error), "This name already exists"); return; }
         if (g_prompt == PROMPT_NEW_FOLDER) {
             if (!rebax_fs_mkdir_p(target)) { snprintf(g_prompt_error, sizeof(g_prompt_error), "Could not create the folder"); return; }
@@ -483,6 +503,7 @@ static void begin_rename(int index, int is_new) {
 
 static void reload_current(void) {
     char here[AB_MAX_PATH];
+    if (g_in_devices) { load_devices(); return; }
     snprintf(here, sizeof(here), "%s", g_current_path);
     load_directory(here);
 }
@@ -505,7 +526,7 @@ static void commit_rename(void) {
         snprintf(g_inline_error, sizeof(g_inline_error), "This name is not valid");
         return;
     }
-    snprintf(target, sizeof(target), "%s/%s", g_current_path, name);
+    path_utils_join(target, (int)sizeof(target), g_current_path, name);
     if (rebax_fs_exists(target)) {
         snprintf(g_inline_error, sizeof(g_inline_error), "This name already exists");
         return;
@@ -528,7 +549,7 @@ static void begin_new_folder(void) {
     char target[AB_MAX_PATH];
     snprintf(name, sizeof(name), "%s", tr("New folder"));
     for (int n = 2;; n++) {
-        snprintf(target, sizeof(target), "%s/%s", g_current_path, name);
+        path_utils_join(target, (int)sizeof(target), g_current_path, name);
         if (!rebax_fs_exists(target)) break;
         if (n > 999) return;
         snprintf(name, sizeof(name), "%s %d", tr("New folder"), n);
@@ -603,7 +624,29 @@ static fm_rect_t tool_rect(int dx, int toolbar_y, int id) {
 }
 
 static int path_is_root(void) {
+    if (g_root_mode == FILE_MANAGER_ROOT_DEVICE) {
+#if defined(_WIN32)
+        return 0;
+#else
+        return strcmp(g_current_path, "/") == 0;
+#endif
+    }
     return strcmp(g_current_path, g_root_path) == 0 || g_current_path[0] == '\0';
+}
+
+static void device_home_path(char *out, int size) {
+    const char *base = NULL;
+#if defined(__ANDROID__)
+    base = "/storage/emulated/0";
+#elif defined(_WIN32)
+    base = getenv("USERPROFILE");
+    if (base == NULL || !rebax_fs_is_dir(base)) base = "C:/";
+#else
+    base = getenv("HOME");
+    if (base == NULL || !rebax_fs_is_dir(base)) base = "/";
+#endif
+    snprintf(out, (size_t)size, "%s", base);
+    path_utils_normalize(out);
 }
 
 static int tool_enabled(int id) {
@@ -612,7 +655,7 @@ static int tool_enabled(int id) {
     switch (id) {
         case TB_DEVICES: return g_root_mode == FILE_MANAGER_ROOT_DEVICE && !g_in_devices;
         case TB_UP: return !g_in_devices && !path_is_root();
-        case TB_HOME: return !g_in_devices && strcmp(g_current_path, g_default_path) != 0;
+        case TB_HOME: return g_in_devices || strcmp(g_current_path, g_default_path) != 0;
         case TB_NEWDIR: return !g_in_devices;
         default: return !g_in_devices;
     }
@@ -661,10 +704,14 @@ static void layout_crumbs(int dx) {
 
 static void go_up(void) {
     char parent[AB_MAX_PATH];
-    snprintf(parent, sizeof(parent), "%s", g_current_path);
-    char *slash = strrchr(parent, '/');
-    if (slash == NULL) return;
-    if (slash == parent) parent[1] = '\0'; else *slash = '\0';
+    if (g_root_mode == FILE_MANAGER_ROOT_DEVICE) {
+        if (path_utils_parent(g_current_path, parent, (int)sizeof(parent))) load_directory(parent);
+#if defined(_WIN32)
+        else load_devices();
+#endif
+        return;
+    }
+    if (!path_utils_parent(g_current_path, parent, (int)sizeof(parent))) return;
     if (strlen(parent) < strlen(g_root_path)) snprintf(parent, sizeof(parent), "%s", g_root_path);
     load_directory(parent);
 }
@@ -740,16 +787,14 @@ static int open_common(file_manager_root_t root, file_manager_callback_t callbac
             return 0;
         }
         const char *dir_name = root == FILE_MANAGER_ROOT_SOURCE ? "source" : (root == FILE_MANAGER_ROOT_SCENES ? "scenes" : "assets");
-        snprintf(g_root_path, sizeof(g_root_path), "%s/%s", project_path, dir_name);
+        path_utils_join(g_root_path, (int)sizeof(g_root_path), project_path, dir_name);
         struct stat st;
         if (stat(g_root_path, &st) != 0) REBAX_MKDIR(g_root_path, 0755);
         strncpy(g_root_label, root == FILE_MANAGER_ROOT_SOURCE ? "Source://" : (root == FILE_MANAGER_ROOT_SCENES ? "Scenes://" : "Assets://"), sizeof(g_root_label) - 1);
         g_root_label[sizeof(g_root_label) - 1] = '\0';
     } else {
-        strncpy(g_root_path, "/", sizeof(g_root_path) - 1);
-        g_root_path[sizeof(g_root_path) - 1] = '\0';
-        strncpy(g_root_label, "/", sizeof(g_root_label) - 1);
-        g_root_label[sizeof(g_root_label) - 1] = '\0';
+        snprintf(g_root_path, sizeof(g_root_path), "/");
+        snprintf(g_root_label, sizeof(g_root_label), "/");
     }
 
     g_search_field.text[0] = '\0';
@@ -757,24 +802,17 @@ static int open_common(file_manager_root_t root, file_manager_callback_t callbac
     g_search_field.scroll_offset = 0;
 
     if (root == FILE_MANAGER_ROOT_DEVICE) {
-#if defined(__ANDROID__)
-        load_directory("/storage/emulated/0");
+        device_home_path(g_default_path, (int)sizeof(g_default_path));
+#if defined(_WIN32)
+        load_devices();
 #else
-        struct stat st;
-        const char *home = getenv("HOME");
-        if (stat("/storage/emulated/0", &st) == 0 && S_ISDIR(st.st_mode)) {
-            load_directory("/storage/emulated/0");
-        } else if (home != NULL && stat(home, &st) == 0 && S_ISDIR(st.st_mode)) {
-            load_directory(home);
-        } else {
-            load_directory(g_root_path);
-        }
+        load_directory(g_default_path);
 #endif
     } else {
         load_directory(g_root_path);
+        snprintf(g_default_path, sizeof(g_default_path), "%s", g_current_path);
     }
 
-    snprintf(g_default_path, sizeof(g_default_path), "%s", g_current_path);
     g_menu_open = 0;
     g_prompt = PROMPT_NONE;
     g_skip_input_frames = 2;
@@ -945,7 +983,8 @@ void file_manager_update(int window_w, int window_h) {
         if (g_prompt != PROMPT_DELETE) {
             int was = g_prompt_field.focused;
             text_field_update(&g_prompt_field, pr.x + 16, pr.y + 40, pr.w - 32, 30, pr.w - 32);
-            if (g_prompt_field.focused != was) { if (g_prompt_field.focused) window_start_text_input(); else window_stop_text_input(); }
+            (void)was;
+            if (g_prompt_field.focused) window_start_text_input(); else window_stop_text_input();
         }
         if (window_mouse_left_just_pressed()) {
             if (ui_kit_clicked(ok_x, btn_y, 100, 34)) run_prompt_action();
@@ -991,6 +1030,7 @@ void file_manager_update(int window_w, int window_h) {
         for (int i = 0; i < g_crumb_count - 1; i++) {
             if (mx >= g_crumb_x[i] && mx < g_crumb_x[i] + g_crumb_w_click[i]) {
                 if (g_crumb_path[i][0] != '\0') load_directory(g_crumb_path[i]);
+                else if (g_root_mode == FILE_MANAGER_ROOT_DEVICE) load_devices();
                 break;
             }
         }
@@ -1078,6 +1118,8 @@ void file_manager_update(int window_w, int window_h) {
             g_press_index = -1;
         }
     }
+    if (!touch && pressed && activate < 0 && mx >= grid_x && mx < grid_x + grid_w - UI_SCROLLBAR_WIDTH
+        && my >= grid_y && my < grid_y + grid_h) g_selected_index = -1;
     if (activate >= 0 && activate < g_entry_count) activate_entry(activate);
 
     if (g_rename_index >= 0) {
@@ -1108,22 +1150,22 @@ void file_manager_update(int window_w, int window_h) {
 
         int was_focused = g_filename_field.focused;
         text_field_update(&g_filename_field, field_x, field_y, field_w, 22, field_w);
-        if (g_filename_field.focused != was_focused) {
-            if (g_filename_field.focused) window_start_text_input(); else window_stop_text_input();
-        }
+        (void)was_focused;
+        if (g_filename_field.focused) window_start_text_input(); else window_stop_text_input();
 
         if (g_filename_field.text[0] != '\0') {
             can_select = 1;
-            int written = snprintf(final_path, sizeof(final_path), "%s/%s", g_current_path, g_filename_field.text);
-            if (written < 0 || written >= (int)sizeof(final_path)) {
-                final_path[sizeof(final_path) - 1] = '\0';
-            }
+            path_utils_join(final_path, (int)sizeof(final_path), g_current_path, g_filename_field.text);
         }
     } else if (g_pick_mode == FILE_MANAGER_MODE_PICK_MULTI) {
         can_select = g_multi_count > 0;
     } else if (g_pick_mode == FILE_MANAGER_MODE_PICK_FOLDER) {
         can_select = 1;
-        strncpy(final_path, g_current_path, sizeof(final_path) - 1);
+        if (g_selected_index >= 0 && g_selected_index < g_entry_count && g_entries[g_selected_index].is_dir)
+            snprintf(final_path, sizeof(final_path), "%s", g_entries[g_selected_index].full_path);
+        else
+            snprintf(final_path, sizeof(final_path), "%s", g_current_path);
+        path_utils_normalize(final_path);
     } else if (g_selected_index >= 0 && g_selected_index < g_entry_count
                && !g_entries[g_selected_index].is_dir) {
         can_select = 1;
@@ -1197,7 +1239,7 @@ void file_manager_draw(int window_w, int window_h) {
         int hot = en && ui_kit_hover(r.x, r.y, r.w, r.h);
         if (hot || (id == TB_MORE && g_menu_open)) ui_kit_rect(r.x, r.y, r.w, r.h, 6, UI_RGB(UI_COLOR_SURFACE_BORDER));
         int c = en ? 255 : 90;
-        icon_atlas_draw_tinted(tool_icon(id), r.x + (r.w - 18) / 2, r.y + (r.h - 18) / 2, 18, c, c, c);
+        icon_atlas_draw_tinted(tool_icon(id), r.x + (r.w - 18) / 2, r.y + (r.h - 18) / 2, 18, UI_RGB(ui_theme_grey(c)));
     }
 
     int grid_x = dx + DIALOG_PADDING;
@@ -1357,6 +1399,9 @@ void file_manager_draw(int window_w, int window_h) {
             char fit[120];
             ui_kit_fit_text(g_entries[g_selected_index].display_name, 13, cancel_x - grid_x - 16, fit, (int)sizeof(fit));
             snprintf(info, sizeof(info), "%s", fit);
+        } else if (g_pick_mode == FILE_MANAGER_MODE_PICK_FOLDER && !g_in_devices) {
+            const char *name = path_utils_basename(g_current_path);
+            ui_kit_fit_text(name[0] ? name : g_current_path, 13, cancel_x - grid_x - 16, info, (int)sizeof(info));
         } else {
             snprintf(info, sizeof(info), "%d items", g_entry_count);
         }
@@ -1374,7 +1419,7 @@ void file_manager_draw(int window_w, int window_h) {
             if (en && ui_kit_hover(mr.x, ry, mr.w, MENU_ROW)) ui_kit_rect(mr.x + 4, ry, mr.w - 8, MENU_ROW, 6, UI_RGB(UI_COLOR_SURFACE_BORDER));
             int c = en ? 235 : 105;
             int th = ui_kit_text_height(menu_label(i), 13);
-            ui_kit_text(menu_label(i), 13, mr.x + 14, ry + (MENU_ROW - th) / 2, c, c, c);
+            ui_kit_text(menu_label(i), 13, mr.x + 14, ry + (MENU_ROW - th) / 2, UI_RGB(ui_theme_grey(c)));
         }
     }
 

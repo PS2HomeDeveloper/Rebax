@@ -66,9 +66,9 @@ static void make_visuals(const char *title, const char *ok_label, int danger) {
     g_ok = labeled_button_create(ok_label, FONT_WEIGHT_REGULAR, 13, 18, 8, 4, UI_RGB(main));
     g_cancel = labeled_button_create(tr("Cancel"), FONT_WEIGHT_REGULAR, 13, 18, 8, 4, UI_RGB(UI_COLOR_GRAY_MUTED));
     g_ok_bg = window_create_texture(g_ok.shape_img.pixels, g_ok.shape_img.px_w, g_ok.shape_img.px_h);
-    g_ok_txt = window_create_texture(g_ok.text_img.pixels, g_ok.text_img.px_w, g_ok.text_img.px_h);
+    g_ok_txt = labeled_button_text_texture(&g_ok);
     g_cancel_bg = window_create_texture(g_cancel.shape_img.pixels, g_cancel.shape_img.px_w, g_cancel.shape_img.px_h);
-    g_cancel_txt = window_create_texture(g_cancel.text_img.pixels, g_cancel.text_img.px_w, g_cancel.text_img.px_h);
+    g_cancel_txt = labeled_button_text_texture(&g_cancel);
     g_buttons_ready = 1;
 }
 

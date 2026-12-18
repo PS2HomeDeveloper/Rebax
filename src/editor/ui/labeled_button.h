@@ -18,6 +18,7 @@
 
 #include "editor/ui/shape_provider.h"
 #include "editor/ui/font.h"
+#include "platform/common/window.h"
 
 typedef struct {
     shape_image_t      shape_img;
@@ -26,6 +27,7 @@ typedef struct {
     int height;
     int text_offset_x;
     int text_offset_y;
+    unsigned char fill_r, fill_g, fill_b;
 } labeled_button_t;
 
 labeled_button_t labeled_button_create(const char *text, font_weight_t weight,
@@ -33,6 +35,8 @@ labeled_button_t labeled_button_create(const char *text, font_weight_t weight,
                                         int padding_x, int padding_y,
                                         int corner_radius,
                                         unsigned char r, unsigned char g, unsigned char b);
+
+window_texture_t *labeled_button_text_texture(const labeled_button_t *btn);
 
 void labeled_button_free(labeled_button_t *btn);
 

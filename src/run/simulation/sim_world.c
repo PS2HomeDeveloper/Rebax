@@ -180,6 +180,7 @@ static sim_texture_t *texture_for(sim_world_t *world, const char *path,
         return texture;
     }
     texture->texture = window_create_texture(pixels, width, height);
+    window_texture_set_nearest(texture->texture);
     free(pixels);
     texture->width = width;
     texture->height = height;

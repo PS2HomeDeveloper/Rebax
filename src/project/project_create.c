@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include "filesystem/rebax_fs.h"
+#include "filesystem/path_utils.h"
 #include "project/project_file.h"
 
 #define DEFAULT_SCENE "scene_version=1\nnode_count=0\n\n"
@@ -34,7 +35,7 @@ project_create_result_t project_create(const project_create_options_t *o) {
     char root[1100], path[1200];
     char folder[PROJECT_NAME_MAX + 8];
     project_folder_from_name(o->name, folder, (int)sizeof(folder));
-    snprintf(root, sizeof(root), "%s/%s", o->base_path, folder);
+    path_utils_join(root, (int)sizeof(root), o->base_path, folder);
 
     snprintf(path, sizeof(path), "%s/%s", root, PROJECT_FILE_NAME);
     if (rebax_fs_exists(path)) return PROJECT_CREATE_ERROR_EXISTS;

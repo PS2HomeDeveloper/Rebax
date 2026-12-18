@@ -22,19 +22,52 @@
 #include "editor/ui/base.h"
 #include "editor/ui/draw_kit.h"
 #include "editor/ui/icon_atlas.h"
-#include "editor/ui/theme.h"
 #include "editor/ui/scrollbar.h"
+#include "editor/ui/search_box.h"
+#include "editor/ui/text_field.h"
+#include "editor/ui/theme.h"
 #include "packages/package_manager.h"
+#include "platform/common/system_theme.h"
 #include "platform/common/window.h"
 
-#define SIDEBAR_W 190
+#define SIDEBAR_WIDE 190
+#define SIDEBAR_COMPACT 64
 #define TOP_H 56
 #define ROW_H 44
-#define CATEGORY_COUNT 6
+#define CATEGORY_COUNT 5
+#define GROUP_PAD 20
+#define GROUP_GAP 16
 
-typedef enum { CAT_GENERAL, CAT_INTERFACE, CAT_THEME, CAT_EDITOR, CAT_PACKAGES, CAT_ABOUT } category_t;
+typedef enum { CAT_GENERAL, CAT_APPEARANCE, CAT_EDITOR, CAT_PACKAGES, CAT_ABOUT } category_t;
 
-static const char *g_categories[CATEGORY_COUNT] = {"General", "Interface", "Theme", "Editor", "Packages", "About"};
+typedef struct {
+    int category;
+    const char *title;
+    const char *keywords;
+    int (*draw)(int x, int y, int w);
+} group_t;
+
+static int draw_language(int x, int y, int w);
+static int draw_scale(int x, int y, int w);
+static int draw_mode(int x, int y, int w);
+static int draw_colour(int x, int y, int w);
+static int draw_saving(int x, int y, int w);
+static int draw_packages(int x, int y, int w);
+static int draw_about(int x, int y, int w);
+
+static const char *g_categories[CATEGORY_COUNT] = {"General", "Appearance", "Editor", "Packages", "About"};
+
+static const group_t g_groups[] = {
+    {CAT_GENERAL, "Language", "language lang translate arabic english لغة", draw_language},
+    {CAT_APPEARANCE, "Interface size", "size scale zoom bigger smaller ui حجم", draw_scale},
+    {CAT_APPEARANCE, "Appearance mode", "mode light dark system day night theme فاتح داكن وضع", draw_mode},
+    {CAT_APPEARANCE, "Colour", "color colour theme palette accent لون", draw_colour},
+    {CAT_EDITOR, "Saving", "save autosave shortcut ctrl حفظ", draw_saving},
+    {CAT_PACKAGES, "Installed packages", "packages install uninstall storage platform حزم", draw_packages},
+    {CAT_ABOUT, "Rebax Engine", "about version license copyright", draw_about}
+};
+#define GROUP_COUNT ((int)(sizeof(g_groups) / sizeof(g_groups[0])))
+
 static const int g_scale_options[] = {75, 100, 125, 150, 175, 200};
 #define SCALE_OPTION_COUNT 6
 
@@ -43,16 +76,30 @@ static int g_close;
 static int g_scroll;
 static int g_scroll_drag;
 static int g_content_h;
+static int g_sidebar_w = SIDEBAR_WIDE;
 static float g_fade = 0.0f;
 static float g_indicator_y = -1.0f;
 static float g_swatch_anim[32];
+static float g_mode_anim[3];
+static int g_group_h[GROUP_COUNT];
+static text_field_t g_search;
+static int g_search_ready;
+static int g_language_changed = 0;
 
 void settings_page_open(void) {
+    if (!g_search_ready) {
+        text_field_init(&g_search);
+        g_search_ready = 1;
+    }
+    g_search.text[0] = '\0';
+    g_search.cursor_pos = 0;
+    g_search.focused = 0;
     g_category = CAT_GENERAL;
     g_close = 0;
     g_scroll = 0;
     g_fade = 1.0f;
     g_indicator_y = -1.0f;
+    g_language_changed = 0;
     package_refresh_states();
 }
 
@@ -66,12 +113,6 @@ static void text_c(const char *s, int size, int x, int y, const ui_color_t *c) {
     ui_kit_text(tr(s), size, x, y, c->r, c->g, c->b);
 }
 
-static int draw_section_title(const char *s, int x, int y) {
-    ui_color_t c = UI_COLOR_TEXT_BRIGHT;
-    text_c(s, 20, x, y, &c);
-    return y + 38;
-}
-
 static int choice_button(const char *label, int x, int y, int w, int selected) {
     int h = 34;
     int hover = ui_kit_hover(x, y, w, h);
@@ -79,18 +120,16 @@ static int choice_button(const char *label, int x, int y, int w, int selected) {
     float a = ui_kit_anim_value(((unsigned)x * 73856093u) ^ ((unsigned)y * 19349663u) ^ 0x51u, hover);
     ui_color_t fill = selected ? UI_COLOR_BUTTON_BLUE : ui_kit_blend(UI_COLOR_SURFACE_CONTROL, UI_COLOR_SURFACE_BORDER, a);
     ui_color_t border = selected ? UI_COLOR_ACCENT_BRIGHT : ui_kit_blend(UI_COLOR_SURFACE_BORDER, UI_COLOR_SCROLL_THUMB, a);
+    ui_color_t text = selected ? UI_COLOR_ON_ACCENT : UI_COLOR_TEXT_BRIGHT;
     if (pressed) fill = selected ? UI_COLOR_HOVER_BLUE : UI_COLOR_SURFACE_RAISED;
     ui_kit_round_box(x, y, w, h, 7, UI_RGB(fill), UI_RGB(border));
     int tw = ui_kit_text_width(label, 14), th = ui_kit_text_height(label, 14);
-    ui_kit_text(label, 14, x + (w - tw) / 2, y + (h - th) / 2 + (pressed ? 1 : 0), UI_RGB(UI_COLOR_TEXT_BRIGHT));
+    ui_kit_text(label, 14, x + (w - tw) / 2, y + (h - th) / 2 + (pressed ? 1 : 0), UI_RGB(text));
     return ui_kit_clicked(x, y, w, h);
 }
 
-static int g_language_changed = 0;
-
-static int draw_general(int x, int y, int w) {
+static int draw_language(int x, int y, int w) {
     ui_color_t muted = UI_COLOR_TEXT_MUTED;
-    y = draw_section_title("Language", x, y);
     text_c("Choose the language used by the engine.", 14, x, y, &muted);
     y += 30;
     int cx = x;
@@ -106,18 +145,19 @@ static int draw_general(int x, int y, int w) {
         }
         cx += bw + 10;
     }
-    y += 52;
+    y += 46;
     text_c("More languages can be added from the languages folder.", 13, x, y, &muted);
+    y += 22;
     if (g_language_changed) {
-        y += 28;
+        y += 6;
         text_c("Restart the engine to apply the language everywhere.", 13, x, y, &muted);
+        y += 22;
     }
-    return y + 40;
+    return y;
 }
 
-static int draw_interface(int x, int y, int w) {
+static int draw_scale(int x, int y, int w) {
     ui_color_t muted = UI_COLOR_TEXT_MUTED;
-    y = draw_section_title("Interface size", x, y);
     text_c("Makes everything larger or smaller. The default is chosen for your screen.", 14, x, y, &muted);
     y += 30;
     int current = engine_settings_get()->ui_scale_percent;
@@ -134,13 +174,90 @@ static int draw_interface(int x, int y, int w) {
         }
         cx += bw + 10;
     }
-    return y + 52;
+    return y + 42;
 }
 
-static int draw_theme(int x, int y, int w) {
+static void draw_mini(int cx, int cy, int w, int h, int theme, int light, int clip_left, int clip_right) {
+    ui_color_t base, panel, header, accent;
+    int ix = cx + 8, iy = cy + 8, iw = w - 16, side = iw * 32 / 100;
+    ui_theme_preview_mode(theme, light, &base, &panel, &header, &accent);
+    if (clip_right > clip_left) window_set_clip_rect(clip_left, cy - 2, clip_right - clip_left, h + 4);
+    ui_kit_round_box(cx, cy, w, h, 10, UI_RGB(base), UI_RGB(header));
+    ui_kit_fill_corners(ix, iy, iw, 12, 4, 1, 1, header.r, header.g, header.b, 255);
+    ui_kit_fill_corners(ix + 4, iy + 4, 14, 4, 2, 1, 1, accent.r, accent.g, accent.b, 255);
+    ui_kit_fill_corners(ix, iy + 17, side, h - 16 - 17 - 4, 4, 1, 1, panel.r, panel.g, panel.b, 255);
+    ui_kit_fill_corners(ix + side + 6, iy + 17, iw - side - 6, 14, 4, 1, 1, panel.r, panel.g, panel.b, 255);
+    ui_kit_fill_corners(ix + side + 6, iy + 35, (iw - side - 6) * 60 / 100, 8, 4, 1, 1, accent.r, accent.g, accent.b, 255);
+    if (clip_right > clip_left) window_clear_clip_rect();
+}
+
+static void draw_frame(int x, int y, int w, int h, int thick, const ui_color_t *c) {
+    ui_kit_outline(x, y, w, h, 10, c->r, c->g, c->b);
+    if (thick) ui_kit_outline(x + 1, y + 1, w - 2, h - 2, 9, c->r, c->g, c->b);
+}
+
+static void draw_badge(int x, int y, int d, const ui_color_t *accent) {
+    ui_kit_circle(x, y, d, accent->r, accent->g, accent->b);
+    icon_atlas_draw_tinted(ICON_check, x + 4, y + 4, d - 8, 16, 18, 22);
+}
+
+static int draw_mode(int x, int y, int w) {
+    static const char *labels[3] = {"System", "Light", "Dark"};
     ui_color_t muted = UI_COLOR_TEXT_MUTED;
-    int count = ui_theme_count(), gap = 12, cols, cell_w, cell_h = 78, label_h = 22;
-    y = draw_section_title("Theme", x, y);
+    int gap = 12, cell_h = 78, label_h = 24;
+    int cols = 3, cell_w = (w - gap * 2) / 3;
+    int theme = ui_theme_current();
+    text_c("Follow the device, or always use light or dark.", 14, x, y, &muted);
+    y += 32;
+    if (cell_w > 150) cell_w = 150;
+    if (cell_w < 70) { cols = 1; cell_w = w; }
+    for (int i = 0; i < 3; i++) {
+        int col = i % cols, row = i / cols;
+        int cx = x + col * (cell_w + gap), cy = y + row * (cell_h + label_h + gap);
+        int hover = ui_kit_hover(cx, cy, cell_w, cell_h + label_h);
+        int selected = ui_theme_mode() == i;
+        float a;
+        int lift;
+        g_mode_anim[i] = ui_kit_approach(g_mode_anim[i], hover ? 1.0f : 0.0f, 8.0f);
+        a = g_mode_anim[i];
+        lift = (int)(a * 3.0f + 0.5f);
+        cy -= lift;
+        if (i == 0) {
+            int half = cx + cell_w / 2;
+            draw_mini(cx, cy, cell_w, cell_h, theme, 0, 0, 0);
+            draw_mini(cx, cy, cell_w, cell_h, theme, 1, half, cx + cell_w + 2);
+        } else {
+            draw_mini(cx, cy, cell_w, cell_h, theme, i == 1, 0, 0);
+        }
+        {
+            ui_color_t accent = UI_COLOR_ACCENT_BRIGHT;
+            ui_color_t border = selected ? accent : ui_kit_blend(UI_COLOR_SURFACE_BORDER, UI_COLOR_SCROLL_THUMB, a);
+            if (selected || a > 0.02f) draw_frame(cx, cy, cell_w, cell_h, selected, &border);
+            if (selected) draw_badge(cx + cell_w - 26, cy + cell_h - 26, 20, &accent);
+        }
+        {
+            const char *name = tr(labels[i]);
+            int tw = ui_kit_text_width(name, 13);
+            ui_color_t nc = selected ? UI_COLOR_TEXT_BRIGHT : ui_kit_blend(UI_COLOR_TEXT_MUTED, UI_COLOR_TEXT_BRIGHT, a);
+            ui_kit_text(name, 13, cx + (cell_w - tw) / 2, cy + cell_h + 6 + lift, UI_RGB(nc));
+        }
+        if (ui_kit_clicked(cx, cy, cell_w, cell_h + label_h)) {
+            ui_theme_set_mode(i);
+            engine_settings_set_mode(ui_theme_mode_id(i));
+        }
+    }
+    y += ((3 + cols - 1) / cols) * (cell_h + label_h + gap) - gap;
+    if (ui_theme_mode() == UI_MODE_SYSTEM && system_theme_prefers_dark() < 0) {
+        y += 12;
+        text_c("This device does not report its mode, so Dark is used.", 13, x, y, &muted);
+        y += 20;
+    }
+    return y + 2;
+}
+
+static int draw_colour(int x, int y, int w) {
+    ui_color_t muted = UI_COLOR_TEXT_MUTED;
+    int count = ui_theme_count(), gap = 12, cols, cell_w, cell_h = 78, label_h = 24;
     text_c("Pick the colours of the whole engine. The change applies immediately.", 14, x, y, &muted);
     y += 34;
     cols = (w + gap) / (104 + gap);
@@ -153,30 +270,20 @@ static int draw_theme(int x, int y, int w) {
         int cx = x + col * (cell_w + gap), cy = y + row * (cell_h + label_h + gap);
         int hover = ui_kit_hover(cx, cy, cell_w, cell_h + label_h);
         int selected = i == ui_theme_current();
-        ui_color_t base, panel, header, accent;
+        ui_color_t accent;
         float a;
-        int lift, inner_x, inner_y, inner_w;
-        ui_theme_preview(i, &base, &panel, &header, &accent);
+        int lift;
+        ui_theme_preview(i, NULL, NULL, NULL, &accent);
         g_swatch_anim[i] = ui_kit_approach(g_swatch_anim[i], hover ? 1.0f : 0.0f, 8.0f);
         a = g_swatch_anim[i];
         lift = (int)(a * 3.0f + 0.5f);
         cy -= lift;
+        draw_mini(cx, cy, cell_w, cell_h, i, ui_theme_is_light(), 0, 0);
         {
             ui_color_t border = selected ? accent : ui_kit_blend(UI_COLOR_SURFACE_BORDER, UI_COLOR_SCROLL_THUMB, a);
-            ui_kit_round_box(cx, cy, cell_w, cell_h, 10, UI_RGB(base), UI_RGB(border));
-            if (selected) ui_kit_round_box(cx + 1, cy + 1, cell_w - 2, cell_h - 2, 9, UI_RGB(base), UI_RGB(accent));
+            if (selected || a > 0.02f) draw_frame(cx, cy, cell_w, cell_h, selected, &border);
         }
-        inner_x = cx + 8; inner_y = cy + 8; inner_w = cell_w - 16;
-        ui_kit_fill_corners(inner_x, inner_y, inner_w, 12, 4, 1, 1, header.r, header.g, header.b, 255);
-        ui_kit_fill_corners(inner_x + 4, inner_y + 4, 14, 4, 2, 1, 1, accent.r, accent.g, accent.b, 255);
-        ui_kit_fill_corners(inner_x, inner_y + 17, inner_w * 32 / 100, cell_h - 16 - 17 - 4, 4, 1, 1, panel.r, panel.g, panel.b, 255);
-        ui_kit_fill_corners(inner_x + inner_w * 32 / 100 + 6, inner_y + 17, inner_w - inner_w * 32 / 100 - 6, 14, 4, 1, 1, panel.r, panel.g, panel.b, 255);
-        ui_kit_fill_corners(inner_x + inner_w * 32 / 100 + 6, inner_y + 35, (inner_w - inner_w * 32 / 100 - 6) * 60 / 100, 8, 4, 1, 1, accent.r, accent.g, accent.b, 255);
-        if (selected) {
-            int d = 20;
-            ui_kit_fill_corners(cx + cell_w - d - 6, cy + cell_h - d - 6, d, d, d / 2, 1, 1, accent.r, accent.g, accent.b, 255);
-            icon_atlas_draw_tinted(ICON_check, cx + cell_w - d - 6 + 4, cy + cell_h - d - 6 + 4, d - 8, 16, 18, 22);
-        }
+        if (selected) draw_badge(cx + cell_w - 26, cy + cell_h - 26, 20, &accent);
         {
             const char *name = tr(ui_theme_name(i));
             int tw = ui_kit_text_width(name, 12);
@@ -188,43 +295,28 @@ static int draw_theme(int x, int y, int w) {
             engine_settings_set_theme(ui_theme_id(i));
         }
     }
-    {
-        int rows = (count + cols - 1) / cols;
-        y += rows * (cell_h + label_h + gap);
-    }
-    return y + 20;
+    y += ((count + cols - 1) / cols) * (cell_h + label_h + gap) - gap;
+    return y + 2;
 }
 
-static int draw_editor(int x, int y, int w) {
-    static const int options[] = {0, 30, 60, 120, 300};
-    static const char *labels[] = {"Off", "30 s", "1 min", "2 min", "5 min"};
+static int draw_saving(int x, int y, int w) {
     ui_color_t muted = UI_COLOR_TEXT_MUTED;
-    y = draw_section_title("Autosave", x, y);
-    text_c("Saves open scenes and scripts automatically at this interval.", 14, x, y, &muted);
-    y += 30;
-    int current = engine_settings_get()->autosave_seconds;
-    int cx = x;
-    for (int i = 0; i < 5; i++) {
-        int bw = 84;
-        if (cx + bw > x + w && cx > x) { cx = x; y += 42; }
-        if (choice_button(tr(labels[i]), cx, y, bw, current == options[i])) engine_settings_set_autosave(options[i]);
-        cx += bw + 10;
-    }
-    y += 52;
+    (void)w;
+    text_c("Autosave is set for each project in Project Settings.", 14, x, y, &muted);
+    y += 28;
     text_c("Ctrl+S saves the current scene or script. Ctrl+Shift+S saves everything.", 13, x, y, &muted);
-    return y + 40;
+    return y + 22;
 }
 
 static int draw_packages(int x, int y, int w) {
     ui_color_t muted = UI_COLOR_TEXT_MUTED;
     ui_color_t bright = UI_COLOR_TEXT_PRIMARY;
-    y = draw_section_title("Installed packages", x, y);
     text_c("Remove a package to free up storage. You can install it again later.", 14, x, y, &muted);
     y += 34;
     int busy = package_is_busy();
     for (int p = 0; p < PKG_PLATFORM_COUNT; p++) {
         pkg_state_t st = package_platform_state(p);
-        ui_kit_rect(x, y, w, ROW_H, 8, UI_RGB(UI_COLOR_SURFACE_PANEL));
+        ui_kit_rect(x, y, w, ROW_H, 8, UI_RGB(UI_COLOR_SURFACE_RAISED));
         ui_kit_text(package_platform_name(p), 15, x + 16, y + (ROW_H - 18) / 2, bright.r, bright.g, bright.b);
         const char *state = st == PKG_STATE_INSTALLED ? "Installed" :
                             st == PKG_STATE_PARTIAL ? "Partly installed" :
@@ -241,82 +333,138 @@ static int draw_packages(int x, int y, int w) {
         }
         y += ROW_H + 8;
     }
-    return y + 10;
+    return y - 8;
 }
 
 static int draw_about(int x, int y, int w) {
-    (void)w;
     ui_color_t muted = UI_COLOR_TEXT_MUTED;
-    y = draw_section_title("Rebax Engine", x, y);
+    (void)w;
     text_c("Copyright (c) 2026 PS2HomeDeveloper", 14, x, y, &muted);
     y += 26;
     text_c("Released under the Mozilla Public License 2.0.", 14, x, y, &muted);
-    return y + 40;
+    return y + 22;
+}
+
+static int group_matches(const group_t *g, const char *query) {
+    if (query[0] == '\0') return 1;
+    return ui_text_contains_ci(g->title, query) || ui_text_contains_ci(tr(g->title), query) ||
+           ui_text_contains_ci(g->keywords, query) || ui_text_contains_ci(tr(g_categories[g->category]), query);
+}
+
+static int draw_group(int index, int x, int y, int w, int show_category) {
+    const group_t *g = &g_groups[index];
+    int inner_x = x + GROUP_PAD, inner_w = w - GROUP_PAD * 2;
+    int start = y, end;
+    ui_kit_round_box(x, y, w, g_group_h[index] > 0 ? g_group_h[index] : 60, 12,
+                     UI_RGB(UI_COLOR_SURFACE_PANEL), UI_RGB(UI_COLOR_SURFACE_BORDER));
+    ui_kit_text(tr(g->title), 17, inner_x, y + 16, UI_RGB(UI_COLOR_TEXT_BRIGHT));
+    if (show_category) {
+        const char *cat = tr(g_categories[g->category]);
+        int cw = ui_kit_text_width(cat, 12);
+        ui_kit_text(cat, 12, x + w - GROUP_PAD - cw, y + 19, UI_RGB(UI_COLOR_TEXT_FAINT));
+    }
+    end = g->draw(inner_x, y + 52, inner_w);
+    g_group_h[index] = end - start + GROUP_PAD - 2;
+    return start + g_group_h[index] + GROUP_GAP;
 }
 
 void settings_page_update_and_draw(int window_w, int window_h) {
+    int compact = window_w < 560;
+    int searching;
+    int cx, cw, view_h, y, end, content_h, max_scroll;
+    g_sidebar_w = compact ? SIDEBAR_COMPACT : SIDEBAR_WIDE;
+    searching = g_search.text[0] != '\0';
     window_clear(UI_RGB(UI_COLOR_BLACK_MUTED));
 
-    int cx = SIDEBAR_W + 28;
-    int cw = window_w - cx - 28;
+    cx = g_sidebar_w + (compact ? 14 : 28);
+    cw = window_w - cx - (compact ? 14 : 28);
     if (cw < 160) cw = 160;
-    int view_h = window_h - TOP_H;
-    ui_scrollbar_update(&g_scroll, &g_scroll_drag, SIDEBAR_W, window_w - SIDEBAR_W, TOP_H, view_h,
+    view_h = window_h - TOP_H;
+    ui_scrollbar_update(&g_scroll, &g_scroll_drag, g_sidebar_w, window_w - g_sidebar_w, TOP_H, view_h,
                         g_content_h, 40);
 
-    int y = TOP_H + 24 - g_scroll;
-    int end;
-    switch (g_category) {
-        case CAT_GENERAL: end = draw_general(cx, y, cw); break;
-        case CAT_INTERFACE: end = draw_interface(cx, y, cw); break;
-        case CAT_THEME: end = draw_theme(cx, y, cw); break;
-        case CAT_EDITOR: end = draw_editor(cx, y, cw); break;
-        case CAT_PACKAGES: end = draw_packages(cx, y, cw); break;
-        default: end = draw_about(cx, y, cw); break;
+    y = TOP_H + 24 - g_scroll;
+    end = y;
+    if (searching) {
+        int shown = 0;
+        for (int i = 0; i < GROUP_COUNT; i++) {
+            if (!group_matches(&g_groups[i], g_search.text)) continue;
+            end = draw_group(i, cx, end, cw, 1);
+            shown++;
+        }
+        if (shown == 0) {
+            const char *msg = tr("No settings found");
+            ui_kit_text(msg, 15, cx + (cw - ui_kit_text_width(msg, 15)) / 2, y + 40, UI_RGB(UI_COLOR_TEXT_MUTED));
+            end = y + 80;
+        }
+    } else {
+        for (int i = 0; i < GROUP_COUNT; i++) {
+            if (g_groups[i].category != g_category) continue;
+            end = draw_group(i, cx, end, cw, 0);
+        }
     }
-    int content_h = end - (TOP_H - g_scroll) + 24;
+    content_h = end - (TOP_H - g_scroll) + 8;
     g_content_h = content_h;
-    int max_scroll = content_h > view_h ? content_h - view_h : 0;
+    max_scroll = content_h > view_h ? content_h - view_h : 0;
     if (g_scroll > max_scroll) g_scroll = max_scroll;
 
-    ui_scrollbar_draw(g_scroll, SIDEBAR_W, window_w - SIDEBAR_W, TOP_H, view_h, content_h);
+    ui_scrollbar_draw(g_scroll, g_sidebar_w, window_w - g_sidebar_w, TOP_H, view_h, content_h);
     if (g_fade > 0.0f) {
         g_fade = ui_kit_approach(g_fade, 0.0f, 6.0f);
-        window_fill_rect_alpha(SIDEBAR_W, TOP_H, window_w - SIDEBAR_W, view_h, UI_RGB(UI_COLOR_BLACK_MUTED), (unsigned char)(g_fade * 255.0f));
+        window_fill_rect_alpha(g_sidebar_w, TOP_H, window_w - g_sidebar_w, view_h, UI_RGB(UI_COLOR_BLACK_MUTED), (unsigned char)(g_fade * 255.0f));
     }
-    window_fill_rect(0, 0, SIDEBAR_W, window_h, UI_RGB(UI_COLOR_SURFACE_PANEL));
-    window_fill_rect(SIDEBAR_W - 1, TOP_H, 1, window_h - TOP_H, UI_RGB(UI_COLOR_SURFACE_BORDER));
+    window_fill_rect(0, 0, g_sidebar_w, window_h, UI_RGB(UI_COLOR_SURFACE_PANEL));
+    window_fill_rect(g_sidebar_w - 1, TOP_H, 1, window_h - TOP_H, UI_RGB(UI_COLOR_SURFACE_BORDER));
     window_fill_rect(0, 0, window_w, TOP_H, UI_RGB(UI_COLOR_SURFACE_RAISED));
     window_fill_rect(0, TOP_H - 1, window_w, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
 
     ui_kit_button(tr("Back"), 12, 11, 90, 34, 1, 0);
     if (ui_kit_clicked(12, 11, 90, 34)) g_close = 1;
-    const char *title = tr("Settings");
-    ui_kit_text(title, 20, (window_w - ui_kit_text_width(title, 20)) / 2, (TOP_H - 24) / 2, UI_RGB(UI_COLOR_TEXT_BRIGHT));
-
-    static const int icons[CATEGORY_COUNT] = {ICON_settings, ICON_menu, ICON_palette, ICON_code, ICON_storage, ICON_file};
-    int base_y = TOP_H + 12;
-    float target_y = (float)(base_y + g_category * 46);
-    if (g_indicator_y < 0.0f) g_indicator_y = target_y;
     {
-        float dt = window_get_delta_time();
-        if (dt > 0.05f) dt = 0.05f;
-        g_indicator_y += (target_y - g_indicator_y) * (dt * 16.0f > 1.0f ? 1.0f : dt * 16.0f);
-    }
-    ui_kit_round_box(8, (int)(g_indicator_y + 0.5f), SIDEBAR_W - 16, 40, 7, UI_RGB(UI_COLOR_BUTTON_BLUE), UI_RGB(UI_COLOR_BUTTON_BLUE));
-    int cy = base_y;
-    for (int i = 0; i < CATEGORY_COUNT; i++) {
-        int sel = (g_category == i);
-        int hover = ui_kit_hover(8, cy, SIDEBAR_W - 16, 40);
-        float a = ui_kit_anim_value(0xC0DE0000u + (unsigned)i, hover && !sel);
-        if (a > 0.01f && !sel) ui_kit_fill_corners(8, cy, SIDEBAR_W - 16, 40, 7, 1, 1, UI_COLOR_SURFACE_CONTROL.r, UI_COLOR_SURFACE_CONTROL.g, UI_COLOR_SURFACE_CONTROL.b, (int)(a * 255.0f));
-        {
-            ui_color_t ic = sel ? UI_COLOR_TEXT_BRIGHT : ui_kit_blend(UI_COLOR_TEXT_MUTED, UI_COLOR_TEXT_BRIGHT, a);
-            icon_atlas_draw_tinted(icons[i], 20, cy + 11, 18, ic.r, ic.g, ic.b);
-            const char *label = tr(g_categories[i]);
-            ui_kit_text(label, 15, 48, cy + (40 - ui_kit_text_height(label, 15)) / 2, UI_RGB(ic));
+        int sw = window_w - 102 - 32;
+        int sx;
+        if (sw > 300) sw = 300;
+        if (window_w >= 780) {
+            const char *title = tr("Settings");
+            ui_kit_text(title, 20, (window_w - ui_kit_text_width(title, 20)) / 2, (TOP_H - 24) / 2, UI_RGB(UI_COLOR_TEXT_BRIGHT));
         }
-        if (ui_kit_clicked(8, cy, SIDEBAR_W - 16, 40) && g_category != i) { g_category = i; g_scroll = 0; g_fade = 1.0f; }
-        cy += 46;
+        sx = window_w - 16 - sw;
+        if (sw >= 120) ui_search_box(&g_search, sx, 11, sw, 34, "Search settings", 1);
+    }
+
+    {
+        static const int icons[CATEGORY_COUNT] = {ICON_settings, ICON_palette, ICON_code, ICON_storage, ICON_info};
+        int base_y = TOP_H + 12;
+        float target_y = (float)(base_y + g_category * 46);
+        int row_w = g_sidebar_w - 16;
+        int cy = base_y;
+        if (g_indicator_y < 0.0f) g_indicator_y = target_y;
+        {
+            float dt = window_get_delta_time();
+            if (dt > 0.05f) dt = 0.05f;
+            g_indicator_y += (target_y - g_indicator_y) * (dt * 16.0f > 1.0f ? 1.0f : dt * 16.0f);
+        }
+        if (!searching) ui_kit_round_box(8, (int)(g_indicator_y + 0.5f), row_w, 40, 7, UI_RGB(UI_COLOR_BUTTON_BLUE), UI_RGB(UI_COLOR_BUTTON_BLUE));
+        for (int i = 0; i < CATEGORY_COUNT; i++) {
+            int sel = !searching && (g_category == i);
+            int hover = ui_kit_hover(8, cy, row_w, 40);
+            float a = ui_kit_anim_value(0xC0DE0000u + (unsigned)i, hover && !sel);
+            ui_color_t ic;
+            if (a > 0.01f && !sel) ui_kit_fill_corners(8, cy, row_w, 40, 7, 1, 1, UI_COLOR_SURFACE_CONTROL.r, UI_COLOR_SURFACE_CONTROL.g, UI_COLOR_SURFACE_CONTROL.b, (int)(a * 255.0f));
+            ic = sel ? UI_COLOR_ON_ACCENT : ui_kit_blend(UI_COLOR_TEXT_MUTED, UI_COLOR_TEXT_BRIGHT, a);
+            icon_atlas_draw_tinted(icons[i], compact ? (g_sidebar_w - 18) / 2 : 20, cy + 11, 18, ic.r, ic.g, ic.b);
+            if (!compact) {
+                const char *label = tr(g_categories[i]);
+                ui_kit_text(label, 15, 48, cy + (40 - ui_kit_text_height(label, 15)) / 2, UI_RGB(ic));
+            }
+            if (ui_kit_clicked(8, cy, row_w, 40) && (g_category != i || searching)) {
+                g_category = i;
+                g_scroll = 0;
+                g_fade = 1.0f;
+                g_search.text[0] = '\0';
+                g_search.cursor_pos = 0;
+            }
+            cy += 46;
+        }
     }
 }

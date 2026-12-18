@@ -67,7 +67,15 @@ labeled_button_t labeled_button_create(const char *text, font_weight_t weight,
     out.height          = shape.height;
     out.text_offset_x  = padding_x - lead_x;
     out.text_offset_y  = padding_y;
+    out.fill_r = r;
+    out.fill_g = g;
+    out.fill_b = b;
     return out;
+}
+
+window_texture_t *labeled_button_text_texture(const labeled_button_t *btn) {
+    return window_create_label_texture(btn->text_img.pixels, btn->text_img.px_w, btn->text_img.px_h,
+                                       btn->fill_r, btn->fill_g, btn->fill_b);
 }
 
 void labeled_button_free(labeled_button_t *btn) {

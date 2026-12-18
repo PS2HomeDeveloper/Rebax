@@ -72,17 +72,10 @@ static int utf8_prev(const char *text, int index) {
     return index;
 }
 
-static int measure_text_width_upto(const char *text, int upto_chars, int pixel_size) {
-    if (upto_chars <= 0) {
-        return 0;
-    }
-    char buffer[TEXT_FIELD_MAX_LEN];
-    int n = upto_chars;
-    if (n >= TEXT_FIELD_MAX_LEN) n = TEXT_FIELD_MAX_LEN - 1;
-    memcpy(buffer, text, (size_t)n);
-    buffer[n] = '\0';
-
-    return font_measure_text(buffer, FONT_WEIGHT_REGULAR, pixel_size);
+static int text_origin(const char *text, int area_w, int pixel_size) {
+    if (text[0] == '\0' || !font_text_is_rtl(text)) return 0;
+    int width = font_measure_text(text, FONT_WEIGHT_REGULAR, pixel_size);
+    return width <= area_w ? area_w - width : 0;
 }
 
 void text_field_update(text_field_t *field, int x, int y, int w, int h,
@@ -93,17 +86,9 @@ void text_field_update(text_field_t *field, int x, int y, int w, int h,
         int inside = (mx >= x && mx < x + w && my >= y && my < y + h);
         if (inside) {
             field->focused = 1;
-            int target = mx - x - TEXT_FIELD_PADDING + field->scroll_offset;
-            int length = (int)strlen(field->text);
-            int best = length;
-            for (int i = 0; i <= length; i = utf8_next(field->text, i, length)) {
-                if (measure_text_width_upto(field->text, i, field->_font_size) >= target) {
-                    best = i;
-                    break;
-                }
-                if (i == length) break;
-            }
-            field->cursor_pos = best;
+            int ox = text_origin(field->text, field_width - TEXT_FIELD_PADDING * 2, field->_font_size);
+            int target = mx - x - TEXT_FIELD_PADDING + field->scroll_offset - ox;
+            field->cursor_pos = font_caret_from_x(field->text, FONT_WEIGHT_REGULAR, field->_font_size, target);
         } else if (field->focused) {
             field->focused = 0;
         }
@@ -180,7 +165,8 @@ void text_field_update(text_field_t *field, int x, int y, int w, int h,
     }
 
     int padding = TEXT_FIELD_PADDING;
-    int cursor_px = measure_text_width_upto(field->text, field->cursor_pos, field->_font_size);
+    int cursor_px = text_origin(field->text, field_width - padding * 2, field->_font_size) +
+                    font_caret_x(field->text, FONT_WEIGHT_REGULAR, field->_font_size, field->cursor_pos);
     int visible_w = field_width - padding * 2;
 
     if (cursor_px - field->scroll_offset > visible_w) {
@@ -233,7 +219,7 @@ void text_field_draw(text_field_t *field, int x, int y, int w, int h,
         if (display[0] != '\0') {
             font_text_image_t txt = font_render_text(display, FONT_WEIGHT_REGULAR, font_pixel_size);
             if (txt.pixels != NULL) {
-                field->_cache_text_tex = window_create_texture(txt.pixels, txt.px_w, txt.px_h);
+                field->_cache_text_tex = window_create_text_texture(txt.pixels, txt.px_w, txt.px_h);
                 field->_cache_text_w = txt.width;
                 field->_cache_text_h = txt.height;
                 font_free_text_image(&txt);
@@ -247,10 +233,13 @@ void text_field_draw(text_field_t *field, int x, int y, int w, int h,
     }
 
     int scroll = field->focused ? field->scroll_offset : 0;
+    int origin = 0;
+    if (display[0] != '\0' && font_text_is_rtl(field->text) && field->_cache_text_w <= text_area)
+        origin = text_area - field->_cache_text_w;
     if (field->_cache_text_tex != NULL) {
         window_set_clip_rect(x, y, w, h);
         window_draw_texture((window_texture_t *)field->_cache_text_tex,
-                             x + TEXT_FIELD_PADDING - scroll,
+                             x + TEXT_FIELD_PADDING - scroll + origin,
                              y + (h - field->_cache_text_h) / 2,
                              field->_cache_text_w, field->_cache_text_h);
         window_clear_clip_rect();
@@ -259,8 +248,8 @@ void text_field_draw(text_field_t *field, int x, int y, int w, int h,
     if (field->focused) {
         ui_kit_outline(x, y, w, h, TEXT_FIELD_CORNER_RADIUS, UI_RGB(UI_COLOR_ACCENT_BRIGHT));
         if ((window_ticks() / CARET_BLINK_MS) % 2 == 0) {
-            int caret_x = x + TEXT_FIELD_PADDING - scroll +
-                          measure_text_width_upto(field->text, field->cursor_pos, font_pixel_size);
+            int caret_x = x + TEXT_FIELD_PADDING - scroll + origin +
+                          font_caret_x(field->text, FONT_WEIGHT_REGULAR, font_pixel_size, field->cursor_pos);
             int caret_h = font_pixel_size + 4;
             if (caret_h > h - 6) caret_h = h - 6;
             if (caret_x >= x + 2 && caret_x < x + w - 2) {

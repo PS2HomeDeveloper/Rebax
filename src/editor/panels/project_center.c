@@ -29,9 +29,11 @@
 #include "editor/ui/draw_kit.h"
 #include "editor/ui/icon_atlas.h"
 #include "editor/ui/text_field.h"
+#include "editor/ui/search_box.h"
 #include "editor/dialogs/project.h"
 #include "editor/dialogs/packages.h"
 #include "project/project_catalog.h"
+#include "filesystem/path_utils.h"
 #include "editor/panels/file_manager.h"
 #include "project/current_project.h"
 #include "project/project_file.h"
@@ -220,9 +222,12 @@ static void build_visuals(void) {
 
 static void open_selected_project(void);
 
-static void on_import_project(const char *path, void *user_data) {
+static void on_import_project(const char *picked, void *user_data) {
+    char path[PROJECT_CATALOG_PATH_MAX];
     (void)user_data;
-    if (!path) return;
+    if (!picked) return;
+    snprintf(path, sizeof(path), "%s", picked);
+    path_utils_normalize(path);
     char error[160];
     project_settings_t settings;
     if (!project_file_load(path, &settings, error, sizeof(error))) {
@@ -320,25 +325,7 @@ void ui_project_center_draw(int window_w, int window_h) {
             if (sw > 320) sw = 320;
             if (sw >= 130) {
                 int sx = window_w - 16 - sw, sy = (searchbar.h - 34) / 2;
-                if (interactive) {
-                    text_field_update(&g_filter, sx + 30, sy, sw - 30, 34, sw - 30);
-                    if (g_filter.focused && !g_filter_input) { window_start_text_input(); g_filter_input = 1; }
-                    else if (!g_filter.focused && g_filter_input) { window_stop_text_input(); g_filter_input = 0; }
-                    if (ui_kit_hover(sx, sy, sw, 34)) window_set_cursor(3);
-                }
-                ui_kit_round_box(sx, sy, sw, 34, 17, UI_RGB(UI_COLOR_SURFACE_BASE),
-                                 UI_RGB(g_filter.focused ? UI_COLOR_ACCENT_BRIGHT : UI_COLOR_SURFACE_BORDER));
-                icon_atlas_draw_tinted(ICON_search, sx + 12, sy + 9, 16, UI_RGB(UI_COLOR_TEXT_MUTED));
-                if (g_filter.text[0] == '\0') ui_kit_text(tr("Search projects"), 13, sx + 38, sy + (34 - ui_kit_text_height("Ag", 13)) / 2, UI_RGB(UI_COLOR_TEXT_DISABLED));
-                else {
-                    char fitted[TEXT_FIELD_MAX_LEN];
-                    ui_kit_fit_text(g_filter.text, 14, sw - 56, fitted, (int)sizeof(fitted));
-                    ui_kit_text(fitted, 14, sx + 38, sy + (34 - ui_kit_text_height(fitted, 14)) / 2, UI_RGB(UI_COLOR_TEXT_BRIGHT));
-                    if (g_filter.focused && (window_ticks() / 530u) % 2u == 0u) {
-                        int cx = sx + 38 + ui_kit_text_width(fitted, 14) + 1;
-                        window_fill_rect(cx, sy + 8, 1, 18, UI_RGB(UI_COLOR_ACCENT_BRIGHT));
-                    }
-                }
+                g_filter_input = ui_search_box(&g_filter, sx, sy, sw, 34, "Search projects", interactive);
             }
         }
     }

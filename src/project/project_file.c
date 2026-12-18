@@ -52,6 +52,7 @@ void project_settings_defaults(project_settings_t *settings, const char *name, p
     settings->dev_system = dev_system;
     settings->platforms = project_type_default_platforms(type);
     default_display(type, &settings->display_width, &settings->display_height);
+    settings->autosave_seconds = 60;
 }
 
 static void safe_text(const char *in, char *out, int cap, int spaces_to_underscore) {
@@ -105,9 +106,9 @@ int project_file_save(const char *root, const project_settings_t *s) {
     snprintf(path, sizeof(path), "%s/%s", root, PROJECT_FILE_NAME);
     project_platforms_format(s->platforms, platforms, sizeof(platforms));
     int n = snprintf(text, sizeof(text),
-                     "project_format=%d\nname=%s\ngame_name=%s\nengine_version=%s\nproject_type=%s\ndev_system=%s\nplatforms=%s\ndisplay_width=%d\ndisplay_height=%d\n",
+                     "project_format=%d\nname=%s\ngame_name=%s\nengine_version=%s\nproject_type=%s\ndev_system=%s\nplatforms=%s\ndisplay_width=%d\ndisplay_height=%d\nautosave_seconds=%d\n",
                      s->format, s->name, s->game_name[0] ? s->game_name : s->name, s->engine_version, project_type_id(s->type), dev_system_id(s->dev_system),
-                     platforms, s->display_width, s->display_height);
+                     platforms, s->display_width, s->display_height, s->autosave_seconds);
     if (n < 0 || n >= (int)sizeof(text)) return 0;
     return rebax_fs_write_atomic(path, text, (size_t)n);
 }
@@ -125,12 +126,12 @@ int project_file_load(const char *root, project_settings_t *s, char *error, int 
     char path[1100];
     snprintf(path, sizeof(path), "%s/%s", root, PROJECT_FILE_NAME);
     FILE *f = fopen(path, "rb");
-    if (f == NULL) { set_error(error, error_cap, "project.rebax is missing in this folder."); return 0; }
+    if (f == NULL) { set_error(error, error_cap, "This folder is not a Rebax project."); return 0; }
     char *text = malloc(FILE_MAX + 1);
     if (text == NULL) { fclose(f); set_error(error, error_cap, "Out of memory."); return 0; }
     size_t got = fread(text, 1, FILE_MAX + 1, f);
     fclose(f);
-    if (got > FILE_MAX) { free(text); set_error(error, error_cap, "project.rebax is not a valid project file."); return 0; }
+    if (got > FILE_MAX) { free(text); set_error(error, error_cap, "This project file is damaged."); return 0; }
     text[got] = '\0';
 
     project_settings_defaults(s, "", PROJECT_TYPE_MODERN, DEV_SYSTEM_NODES);
@@ -151,10 +152,11 @@ int project_file_load(const char *root, project_settings_t *s, char *error, int 
         else if (strcmp(key, "platforms") == 0) s->platforms = project_platforms_parse(value);
         else if (strcmp(key, "display_width") == 0) s->display_width = atoi(value);
         else if (strcmp(key, "display_height") == 0) s->display_height = atoi(value);
+        else if (strcmp(key, "autosave_seconds") == 0) { int v = atoi(value); s->autosave_seconds = (v >= 10 && v <= 86400) ? v : 0; }
     }
     free(text);
 
-    if (bad) { set_error(error, error_cap, "project.rebax contains an unknown value."); return 0; }
+    if (bad) { set_error(error, error_cap, "This project file is damaged."); return 0; }
     if (s->format > PROJECT_FORMAT_VERSION) { set_error(error, error_cap, "This project was made by a newer version of Rebax Engine."); return 0; }
     if (s->format != PROJECT_FORMAT_VERSION || !saw_type) { set_error(error, error_cap, "This is not a valid Rebax project."); return 0; }
     if (project_name_error(s->name) != NULL) folder_name(root, s->name, sizeof(s->name));

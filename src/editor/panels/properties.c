@@ -99,7 +99,7 @@ static void rebuild_rows(void) {
 
     font_text_image_t header = font_render_text(tr(header_text), FONT_WEIGHT_BOLD, 15);
     if (header.pixels != NULL) {
-        g_header_tex = window_create_texture(header.pixels, header.px_w, header.px_h);
+        g_header_tex = window_create_text_texture(header.pixels, header.px_w, header.px_h);
         g_header_w = header.width;
         g_header_h = header.height;
         font_free_text_image(&header);
@@ -112,7 +112,7 @@ static void rebuild_rows(void) {
         property_row_t *row = &g_rows[g_row_count];
 
         font_text_image_t name_txt = font_render_text(tr(prop->name), FONT_WEIGHT_REGULAR, 13);
-        row->name_tex = (name_txt.pixels != NULL) ? window_create_texture(name_txt.pixels, name_txt.px_w, name_txt.px_h) : NULL;
+        row->name_tex = (name_txt.pixels != NULL) ? window_create_text_texture(name_txt.pixels, name_txt.px_w, name_txt.px_h) : NULL;
         row->name_w = name_txt.width;
         row->name_h = name_txt.height;
         font_free_text_image(&name_txt);
@@ -149,7 +149,7 @@ static void rebuild_rows(void) {
             ui_kit_fit_text_weight(row->field.text, FONT_WEIGHT_REGULAR, 12, FIELD_WIDTH - 14, fitted, sizeof(fitted));
             font_text_image_t value_txt = font_render_text(fitted, FONT_WEIGHT_REGULAR, 12);
             if (value_txt.pixels != NULL) {
-                row->value_tex = window_create_texture(value_txt.pixels, value_txt.px_w, value_txt.px_h);
+                row->value_tex = window_create_text_texture(value_txt.pixels, value_txt.px_w, value_txt.px_h);
                 row->value_w = value_txt.width;
                 row->value_h = value_txt.height;
                 font_free_text_image(&value_txt);

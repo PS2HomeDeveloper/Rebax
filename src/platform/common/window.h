@@ -32,12 +32,23 @@ typedef struct window_texture window_texture_t;
 typedef struct window_render_target window_render_target_t;
 
 void window_texture_set_linear(window_texture_t *tex);
+void window_texture_set_nearest(window_texture_t *tex);
+void window_texture_set_modulate(window_texture_t *tex, unsigned char r, unsigned char g, unsigned char b);
 float window_get_render_scale(void);
 window_texture_t *window_create_texture(const unsigned char *rgba_pixels,
                                          int width, int height);
+window_texture_t *window_create_text_texture(const unsigned char *rgba_pixels,
+                                              int width, int height);
+window_texture_t *window_create_label_texture(const unsigned char *rgba_pixels,
+                                               int width, int height,
+                                               unsigned char fill_r, unsigned char fill_g,
+                                               unsigned char fill_b);
+void window_set_text_color(unsigned char r, unsigned char g, unsigned char b);
 void window_draw_texture(window_texture_t *tex, int x, int y, int w, int h);
 void window_draw_texture_tinted(window_texture_t *tex, int x, int y, int w, int h,
                                  unsigned char r, unsigned char g, unsigned char b);
+void window_draw_texture_tinted_alpha(window_texture_t *tex, int x, int y, int w, int h,
+                                      unsigned char r, unsigned char g, unsigned char b, unsigned char a);
 void window_draw_texture_region(window_texture_t *tex,
                                  int src_x, int src_y, int src_w, int src_h,
                                  int dst_x, int dst_y, int dst_w, int dst_h);
@@ -106,6 +117,8 @@ int window_key_just_pressed_comment(void);
 int window_shift_held(void);
 int window_ctrl_held(void);
 int window_alt_held(void);
+void window_set_virtual_mods(int mods);
+int window_get_virtual_mods(void);
 
 enum {
     WINDOW_KEY_PAGE_UP = 1, WINDOW_KEY_PAGE_DOWN, WINDOW_KEY_HOME, WINDOW_KEY_END,

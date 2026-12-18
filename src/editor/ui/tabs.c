@@ -134,7 +134,7 @@ void ui_tabs_draw(const ui_tabs_t *tabs, int x, int y, int w) {
         float level = 0.0f;
         if (anim != NULL) { *anim = ui_kit_approach(*anim, hovered ? 1.0f : 0.0f, 8.0f); level = *anim; }
         else level = hovered ? 1.0f : 0.0f;
-        int tint = selected ? 0xF2 : (int)(0x92 + level * 0x4A);
+        ui_color_t label_color = selected ? UI_COLOR_TEXT_BRIGHT : ui_kit_blend(UI_COLOR_TEXT_MUTED, UI_COLOR_TEXT_BRIGHT, level);
         if (tabs->style.flat) {
             if (level > 0.01f && !selected) window_fill_rect_alpha(tab_x, y + 3, width, height - 6, UI_RGB(UI_COLOR_SURFACE_CONTROL), (unsigned char)(level * 150));
             if (selected) window_fill_rect(tab_x + 4, y + height - 2, width - 8, 2, UI_RGB(UI_COLOR_ACCENT_BRIGHT));
@@ -147,7 +147,7 @@ void ui_tabs_draw(const ui_tabs_t *tabs, int x, int y, int w) {
         if (cache->label_tex != NULL) {
             window_draw_texture_tinted(cache->label_tex, tab_x + tabs->style.padding_x,
                                        y + (height - cache->label_h) / 2 + (tabs->style.flat ? -1 : 1),
-                                       cache->label_w, cache->label_h, (unsigned char)tint, (unsigned char)tint, (unsigned char)tint);
+                                       cache->label_w, cache->label_h, UI_RGB(label_color));
         }
         if (cache->closable) {
             ui_tabs_t *mutable_tabs = (ui_tabs_t *)tabs;
@@ -157,11 +157,11 @@ void ui_tabs_draw(const ui_tabs_t *tabs, int x, int y, int w) {
                 int close_y = y + (height - tabs->style.close_size) / 2 + 1;
                 int over = i == tabs->hovered_close;
                 if (over) ui_kit_fill_corners(close_x, close_y, tabs->style.close_size, tabs->style.close_size, 4, 1, 1, UI_RGB(UI_COLOR_SURFACE_BORDER), 255);
-                unsigned char t = over ? 0xFF : (selected ? 0xB8 : 0x78);
+                ui_color_t close_color = over ? UI_COLOR_TEXT_BRIGHT : (selected ? UI_COLOR_TEXT_MUTED : UI_COLOR_TEXT_FAINT);
                 window_draw_texture_tinted(mutable_tabs->close_tex,
                                            close_x + (tabs->style.close_size - mutable_tabs->close_w) / 2,
                                            close_y + (tabs->style.close_size - mutable_tabs->close_h) / 2,
-                                           mutable_tabs->close_w, mutable_tabs->close_h, t, t, t);
+                                           mutable_tabs->close_w, mutable_tabs->close_h, UI_RGB(close_color));
             }
         }
         tab_x += width + TABS_GAP;

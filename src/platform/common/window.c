@@ -202,6 +202,7 @@ static int g_key_undo = 0, g_key_redo = 0, g_key_select_all = 0;
 static int g_key_f         = 0;
 static int g_key_escape    = 0;
 static unsigned char g_key_events[64];
+static int g_virtual_mods = 0;
 
 #if defined(__ANDROID__)
 #define REBAX_WINDOW_EXTRA_FLAGS SDL_WINDOW_FULLSCREEN_DESKTOP
@@ -239,6 +240,7 @@ int window_init(const char *title, int width, int height) {
         return 0;
     }
 
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
 #if defined(__ANDROID__)
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 #endif
@@ -477,6 +479,29 @@ void window_poll_events(void) {
             g_mouse_delta_x += (int)(event.motion.xrel / g_scale);
             g_mouse_delta_y += (int)(event.motion.yrel / g_scale);
         } else if (event.type == SDL_TEXTINPUT) {
+            if ((g_virtual_mods & WINDOW_MOD_CTRL) && event.text.text[0] != '\0' && event.text.text[1] == '\0') {
+                int c = event.text.text[0];
+                int lower = (c >= 'A' && c <= 'Z') ? c + 32 : c;
+                int shift = (g_virtual_mods & WINDOW_MOD_SHIFT) != 0;
+                int handled = 1;
+                switch (lower) {
+                    case 'c': g_key_copy = 1; break;
+                    case 'v': g_key_paste = 1; break;
+                    case 'x': g_key_cut = 1; break;
+                    case 's': if (shift) g_key_save_all = 1; else g_key_save = 1; break;
+                    case 'z': if (shift) g_key_redo = 1; else g_key_undo = 1; break;
+                    case 'y': g_key_redo = 1; break;
+                    case 'a': g_key_select_all = 1; break;
+                    case 'f': g_key_f = 1; break;
+                    case '/': g_key_comment = 1; break;
+                    default: handled = (lower >= 'a' && lower <= 'z'); break;
+                }
+                if (handled) {
+                    if (lower >= 'a' && lower <= 'z') g_key_events[WINDOW_KEY_LETTER(lower)] = (unsigned char)(1 | (g_virtual_mods & (WINDOW_MOD_CTRL | WINDOW_MOD_SHIFT | WINDOW_MOD_ALT)));
+                    g_virtual_mods = 0;
+                    continue;
+                }
+            }
             strncat(g_text_input_buffer, event.text.text,
                     sizeof(g_text_input_buffer) - strlen(g_text_input_buffer) - 1);
         } else if (event.type == SDL_KEYDOWN) {
@@ -601,7 +626,18 @@ static void apply_cursor(void) {
 
 struct window_texture {
     SDL_Texture *sdl_texture;
+    int has_color;
+    unsigned char cr, cg, cb;
+    int is_text;
 };
+
+static unsigned char g_text_r = 255, g_text_g = 255, g_text_b = 255;
+
+void window_set_text_color(unsigned char r, unsigned char g, unsigned char b) {
+    g_text_r = r;
+    g_text_g = g;
+    g_text_b = b;
+}
 
 struct window_render_target {
     SDL_Texture *texture;
@@ -677,6 +713,14 @@ void window_texture_set_linear(window_texture_t *tex) {
     if (tex != NULL) SDL_SetTextureScaleMode(tex->sdl_texture, SDL_ScaleModeLinear);
 }
 
+void window_texture_set_modulate(window_texture_t *tex, unsigned char r, unsigned char g, unsigned char b) {
+    if (tex != NULL) SDL_SetTextureColorMod(tex->sdl_texture, r, g, b);
+}
+
+void window_texture_set_nearest(window_texture_t *tex) {
+    if (tex != NULL) SDL_SetTextureScaleMode(tex->sdl_texture, SDL_ScaleModeNearest);
+}
+
 float window_get_render_scale(void) {
     return g_scale;
 }
@@ -694,15 +738,55 @@ window_texture_t *window_create_texture(const unsigned char *rgba_pixels,
     SDL_SetTextureBlendMode(sdl_tex, SDL_BLENDMODE_BLEND);
     SDL_UpdateTexture(sdl_tex, NULL, rgba_pixels, width * 4);
 
-    window_texture_t *tex = (window_texture_t *)malloc(sizeof(window_texture_t));
+    window_texture_t *tex = (window_texture_t *)calloc(1, sizeof(window_texture_t));
+    if (tex == NULL) {
+        SDL_DestroyTexture(sdl_tex);
+        return NULL;
+    }
     tex->sdl_texture = sdl_tex;
     return tex;
+}
+
+window_texture_t *window_create_text_texture(const unsigned char *rgba_pixels,
+                                              int width, int height) {
+    window_texture_t *tex = window_create_texture(rgba_pixels, width, height);
+    if (tex != NULL) tex->is_text = 1;
+    return tex;
+}
+
+window_texture_t *window_create_label_texture(const unsigned char *rgba_pixels,
+                                               int width, int height,
+                                               unsigned char fill_r, unsigned char fill_g,
+                                               unsigned char fill_b) {
+    window_texture_t *tex = window_create_texture(rgba_pixels, width, height);
+    int luma = (fill_r * 299 + fill_g * 587 + fill_b * 114) / 1000;
+    if (tex == NULL) return NULL;
+    tex->has_color = 1;
+    if (luma > 150) {
+        tex->cr = 20;
+        tex->cg = 22;
+        tex->cb = 28;
+    } else {
+        tex->cr = tex->cg = tex->cb = 255;
+    }
+    return tex;
+}
+
+static void apply_default_color(window_texture_t *tex) {
+    if (tex->has_color) SDL_SetTextureColorMod(tex->sdl_texture, tex->cr, tex->cg, tex->cb);
+    else if (tex->is_text) SDL_SetTextureColorMod(tex->sdl_texture, g_text_r, g_text_g, g_text_b);
+}
+
+static void reset_default_color(window_texture_t *tex) {
+    if (tex->has_color || tex->is_text) SDL_SetTextureColorMod(tex->sdl_texture, 255, 255, 255);
 }
 
 void window_draw_texture(window_texture_t *tex, int x, int y, int w, int h) {
     if (tex == NULL) return;
     SDL_Rect dst = { x, y, w, h };
+    apply_default_color(tex);
     SDL_RenderCopy(g_renderer, tex->sdl_texture, NULL, &dst);
+    reset_default_color(tex);
 }
 
 void window_draw_texture_tinted(window_texture_t *tex, int x, int y, int w, int h,
@@ -712,6 +796,17 @@ void window_draw_texture_tinted(window_texture_t *tex, int x, int y, int w, int 
     SDL_Rect dst = { x, y, w, h };
     SDL_RenderCopy(g_renderer, tex->sdl_texture, NULL, &dst);
     SDL_SetTextureColorMod(tex->sdl_texture, 255, 255, 255);
+}
+
+void window_draw_texture_tinted_alpha(window_texture_t *tex, int x, int y, int w, int h,
+                                      unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
+    if (tex == NULL) return;
+    SDL_SetTextureColorMod(tex->sdl_texture, r, g, b);
+    SDL_SetTextureAlphaMod(tex->sdl_texture, a);
+    SDL_Rect dst = { x, y, w, h };
+    SDL_RenderCopy(g_renderer, tex->sdl_texture, NULL, &dst);
+    SDL_SetTextureColorMod(tex->sdl_texture, 255, 255, 255);
+    SDL_SetTextureAlphaMod(tex->sdl_texture, 255);
 }
 
 void window_draw_texture_region(window_texture_t *tex,
@@ -909,9 +1004,11 @@ int window_key_just_pressed_up(void)         { return g_key_up; }
 int window_key_just_pressed_down(void)       { return g_key_down; }
 int window_key_just_pressed_tab(void)        { return g_key_tab; }
 int window_key_just_pressed_comment(void)    { return g_key_comment; }
-int window_shift_held(void)                  { return (SDL_GetModState() & KMOD_SHIFT) != 0; }
-int window_ctrl_held(void)                   { return (SDL_GetModState() & KMOD_CTRL) != 0; }
-int window_alt_held(void)                    { return (SDL_GetModState() & KMOD_ALT) != 0; }
+int window_shift_held(void)                  { return (SDL_GetModState() & KMOD_SHIFT) != 0 || (g_virtual_mods & WINDOW_MOD_SHIFT) != 0; }
+int window_ctrl_held(void)                   { return (SDL_GetModState() & KMOD_CTRL) != 0 || (g_virtual_mods & WINDOW_MOD_CTRL) != 0; }
+int window_alt_held(void)                    { return (SDL_GetModState() & KMOD_ALT) != 0 || (g_virtual_mods & WINDOW_MOD_ALT) != 0; }
+void window_set_virtual_mods(int mods)       { g_virtual_mods = mods & (WINDOW_MOD_CTRL | WINDOW_MOD_SHIFT | WINDOW_MOD_ALT); }
+int window_get_virtual_mods(void)            { return g_virtual_mods; }
 int window_key_event(int key)                { return key > 0 && key < (int)sizeof(g_key_events) ? g_key_events[key] : 0; }
 int window_key_just_pressed_save(void)       { return g_key_save; }
 int window_key_just_pressed_save_all(void)   { return g_key_save_all; }

@@ -718,10 +718,12 @@ static void ensure_visuals(void) {
                 p[0] = light ? 0x46 : 0x36; p[1] = light ? 0x4D : 0x3C; p[2] = light ? 0x58 : 0x46; p[3] = 255;
             }
         g_checker = window_create_texture(tile, 64, 64);
+        window_texture_set_nearest(g_checker);
     }
     if (g_tex_dirty && g_pix != NULL) {
         if (g_tex) window_destroy_texture(g_tex);
         g_tex = window_create_texture(g_pix, g_w, g_h);
+        window_texture_set_nearest(g_tex);
         g_tex_dirty = 0;
     }
     char name[200], title[260];

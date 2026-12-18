@@ -20,6 +20,7 @@
 #include <sys/stat.h>
 
 #include "editor/dialogs/project.h"
+#include "core/i18n.h"
 #include "platform/common/window.h"
 #include "editor/ui/labeled_button.h"
 #include "editor/ui/font.h"
@@ -37,6 +38,9 @@
 #include "editor/ui/base.h"
 #include "editor/ui/dialog.h"
 #include "editor/ui/windows.h"
+#include "editor/ui/draw_kit.h"
+#include "filesystem/path_utils.h"
+#include "filesystem/rebax_fs.h"
 
 #define DEFAULT_W      520
 #define DEFAULT_H      458
@@ -168,26 +172,20 @@ int project_dialog_is_open(void) {
 }
 
 static int path_is_writable_ancestor(const char *path) {
-    if (path == NULL || path[0] != '/') {
-        return 0;
+    char current[1024], parent[1024];
+    if (!path_utils_is_absolute(path)) return 0;
+    snprintf(current, sizeof(current), "%s", path);
+    path_utils_normalize(current);
+    for (;;) {
+        if (rebax_fs_is_dir(current)) return access(current, W_OK) == 0;
+        if (!path_utils_parent(current, parent, (int)sizeof(parent))) return 0;
+        snprintf(current, sizeof(current), "%s", parent);
     }
+}
 
-    char buf[1024];
-    strncpy(buf, path, sizeof(buf) - 1);
-    buf[sizeof(buf) - 1] = '\0';
-
-    while (1) {
-        struct stat st;
-        if (stat(buf, &st) == 0 && S_ISDIR(st.st_mode)) {
-            return access(buf, W_OK) == 0;
-        }
-        char *slash = strrchr(buf, '/');
-        if (slash == NULL || slash == buf) {
-            break;
-        }
-        *slash = '\0';
-    }
-    return access("/", W_OK) == 0;
+static void normalized_path(char *out, int size) {
+    snprintf(out, (size_t)size, "%s", g_path_field.text);
+    path_utils_normalize(out);
 }
 
 static void update_path_validation(void) {
@@ -209,9 +207,9 @@ static void update_path_validation(void) {
     } else if (g_path_field.text[0] == '\0') {
         g_path_valid = 0;
         g_path_message = "Enter a project path";
-    } else if (g_path_field.text[0] != '/') {
+    } else if (!path_utils_is_absolute(g_path_field.text)) {
         g_path_valid = 0;
-        g_path_message = "Path must be absolute (start with /)";
+        g_path_message = "Enter the full folder path";
     } else if (!path_is_writable_ancestor(g_path_field.text)) {
         g_path_valid = 0;
         g_path_message = "Cannot create project here (no permission)";
@@ -233,6 +231,7 @@ static void on_browse_result(const char *path, void *user_data) {
     }
     strncpy(g_path_field.text, path, TEXT_FIELD_MAX_LEN - 1);
     g_path_field.text[TEXT_FIELD_MAX_LEN - 1] = '\0';
+    path_utils_normalize(g_path_field.text);
     g_path_field.cursor_pos = (int)strlen(g_path_field.text);
     g_path_field.scroll_offset = 0;
     update_path_validation();
@@ -247,10 +246,12 @@ static void chip_rect(int index, int count, int field_x, int field_w, int row_y,
 static void draw_chip(window_texture_t *tex, int tw, int th, int x, int y, int w, int selected, int enabled) {
     ui_color_t chip = selected ? UI_COLOR_BUTTON_BLUE : UI_COLOR_SURFACE_CONTROL;
     unsigned char r = chip.r, g = chip.g, b = chip.b;
-    window_fill_rect(x, y, w, CHIP_HEIGHT, r, g, b);
+    int hot = enabled && !selected && ui_kit_hover(x, y, w, CHIP_HEIGHT);
+    if (hot) { ui_color_t lit = ui_kit_blend(UI_COLOR_SURFACE_CONTROL, UI_COLOR_SURFACE_BORDER, 0.7f); r = lit.r; g = lit.g; b = lit.b; }
+    ui_kit_rect(x, y, w, CHIP_HEIGHT, 6, r, g, b);
     if (tex == NULL) return;
-    unsigned char c = enabled ? 0xF0 : 0x80;
-    window_draw_texture_tinted(tex, x + (w - tw) / 2, y + (CHIP_HEIGHT - th) / 2, tw, th, c, c, c);
+    ui_color_t tc = !enabled ? UI_COLOR_TEXT_DISABLED : (selected ? UI_COLOR_ON_ACCENT : UI_COLOR_TEXT_BRIGHT);
+    window_draw_texture_tinted(tex, x + (w - tw) / 2, y + (CHIP_HEIGHT - th) / 2, tw, th, UI_RGB(tc));
 }
 
 void project_dialog_update(int window_w, int window_h) {
@@ -336,9 +337,10 @@ void project_dialog_update(int window_w, int window_h) {
         if (mx >= create_x && mx < create_x + g_create_btn.width
             && my >= buttons_y && my < buttons_y + g_create_btn.height) {
             if (g_name_field.text[0] != '\0' && g_path_valid) {
-                char full_path[1200], folder[PROJECT_NAME_MAX + 8];
+                char full_path[1200], folder[PROJECT_NAME_MAX + 8], base[1024];
+                normalized_path(base, (int)sizeof(base));
                 project_folder_from_name(g_name_field.text, folder, (int)sizeof(folder));
-                snprintf(full_path, sizeof(full_path), "%s/%s", g_path_field.text, folder);
+                path_utils_join(full_path, (int)sizeof(full_path), base, folder);
                 const char *previous_project = current_project_get_path();
                 int switching_project = previous_project != NULL && strcmp(previous_project, full_path) != 0;
                 if (switching_project) {
@@ -350,7 +352,7 @@ void project_dialog_update(int window_w, int window_h) {
                         }
                     }
                 }
-                project_create_options_t options = {g_name_field.text, g_path_field.text, g_type, g_dev};
+                project_create_options_t options = {g_name_field.text, base, g_type, g_dev};
                 project_create_result_t result = project_create(&options);
                 char error[160];
                 if (result != PROJECT_CREATE_OK) {
@@ -437,7 +439,7 @@ void project_dialog_draw(int window_w, int window_h) {
             window_destroy_texture(g_path_msg_tex);
             g_path_msg_tex = NULL;
         }
-        font_text_image_t msg = font_render_text(g_path_message, FONT_WEIGHT_REGULAR, 13);
+        font_text_image_t msg = font_render_text(tr(g_path_message), FONT_WEIGHT_REGULAR, 13);
         if (msg.pixels != NULL) {
             g_path_msg_tex = window_create_texture(msg.pixels, msg.px_w, msg.px_h);
             g_path_msg_w = msg.width;

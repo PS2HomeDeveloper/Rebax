@@ -14,6 +14,7 @@
  */
 
 #include <ctype.h>
+#include <stdio.h>
 #include <string.h>
 #include "filesystem/path_utils.h"
 
@@ -35,6 +36,8 @@ int path_utils_compare_names_ci(const void *a, const void *b) {
 const char *path_utils_basename(const char *path) {
     if (path == NULL) return "";
     const char *slash = strrchr(path, '/');
+    const char *back = strrchr(path, '\\');
+    if (back != NULL && (slash == NULL || back > slash)) slash = back;
     return (slash != NULL) ? slash + 1 : path;
 }
 
@@ -53,5 +56,66 @@ int path_utils_has_suffix_ci(const char *path, const char *suffix) {
     for (; *b != '\0'; a++, b++) {
         if (tolower(*a) != tolower(*b)) return 0;
     }
+    return 1;
+}
+
+static int has_drive_prefix(const char *path) {
+#if defined(_WIN32)
+    return path != NULL && isalpha((unsigned char)path[0]) && path[1] == ':';
+#else
+    (void)path;
+    return 0;
+#endif
+}
+
+int path_utils_is_absolute(const char *path) {
+    if (path == NULL || path[0] == '\0') return 0;
+    if (path[0] == '/' || path[0] == '\\') return 1;
+    return has_drive_prefix(path) && (path[2] == '/' || path[2] == '\\' || path[2] == '\0');
+}
+
+int path_utils_is_drive_root(const char *path) {
+    return has_drive_prefix(path) && (path[2] == '\0' || ((path[2] == '/' || path[2] == '\\') && path[3] == '\0'));
+}
+
+void path_utils_normalize(char *path) {
+    size_t read = 0, write = 0, len;
+    if (path == NULL) return;
+    len = strlen(path);
+    while (read < len) {
+        char c = path[read++];
+        if (c == '\\') c = '/';
+        if (c == '/' && write > 0 && path[write - 1] == '/') continue;
+        path[write++] = c;
+    }
+    path[write] = '\0';
+    if (has_drive_prefix(path) && path[2] == '\0') { path[2] = '/'; path[3] = '\0'; write = 3; }
+    while (write > 1 && path[write - 1] == '/' && !(has_drive_prefix(path) && write == 3)) path[--write] = '\0';
+}
+
+int path_utils_join(char *out, int size, const char *dir, const char *name) {
+    int n;
+    if (out == NULL || size <= 0) return 0;
+    if (dir == NULL || dir[0] == '\0') n = snprintf(out, (size_t)size, "%s", name != NULL ? name : "");
+    else {
+        size_t dl = strlen(dir);
+        int ends = dir[dl - 1] == '/' || dir[dl - 1] == '\\';
+        while (name != NULL && (*name == '/' || *name == '\\')) name++;
+        n = snprintf(out, (size_t)size, "%s%s%s", dir, ends ? "" : "/", name != NULL ? name : "");
+    }
+    return n >= 0 && n < size;
+}
+
+int path_utils_parent(const char *path, char *out, int size) {
+    char *slash;
+    if (path == NULL || out == NULL || size <= 0) return 0;
+    snprintf(out, (size_t)size, "%s", path);
+    path_utils_normalize(out);
+    if (strcmp(out, "/") == 0 || path_utils_is_drive_root(out)) return 0;
+    slash = strrchr(out, '/');
+    if (slash == NULL) return 0;
+    if (slash == out) out[1] = '\0';
+    else if (has_drive_prefix(out) && slash == out + 2) out[3] = '\0';
+    else *slash = '\0';
     return 1;
 }

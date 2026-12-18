@@ -97,7 +97,7 @@ static void btn_make(btn_t *btn, const char *label, int blue) {
     btn->b = labeled_button_create(label, FONT_WEIGHT_REGULAR, BTN_FONT, UI_BUTTON_PADDING_X, UI_BUTTON_PADDING_Y, UI_BUTTON_RADIUS, c->r, c->g, c->b);
     if (btn->b.width > 0) {
         btn->bg = window_create_texture(btn->b.shape_img.pixels, btn->b.shape_img.px_w, btn->b.shape_img.px_h);
-        btn->tx = window_create_texture(btn->b.text_img.pixels, btn->b.text_img.px_w, btn->b.text_img.px_h);
+        btn->tx = labeled_button_text_texture(&btn->b);
     }
 }
 static void btn_free(btn_t *btn) {
@@ -299,8 +299,8 @@ static void draw_card(int x, int y, int index) {
     int enabled = project_allows(index), installed = platform_installed(index), selected = index == g_selected;
     ui_color_t card = selected ? UI_COLOR_BUTTON_BLUE : UI_COLOR_SURFACE_CONTROL;
     unsigned char r = card.r, g = card.g, b = card.b;
-    window_fill_rect(x, y, CARD_W, CARD_H, r, g, b); draw_text(g_platforms[index].label, x + 10, y + 12, 14, enabled ? 235 : 125, enabled ? 235 : 125, enabled ? 235 : 125);
-    draw_text(!enabled ? "Not for this project" : installed ? "Installed" : "Not installed", x + 10, y + 38, 11, installed && enabled ? 115 : 205, installed && enabled ? 210 : 155, installed && enabled ? 135 : 105);
+    window_fill_rect(x, y, CARD_W, CARD_H, r, g, b); { ui_color_t lc = !enabled ? UI_COLOR_TEXT_DISABLED : (selected ? UI_COLOR_ON_ACCENT : UI_COLOR_TEXT_BRIGHT); draw_text(g_platforms[index].label, x + 10, y + 12, 14, UI_RGB(lc)); }
+    { ui_color_t sc = (installed && enabled) ? (selected ? UI_COLOR_ON_ACCENT : UI_COLOR_SUCCESS) : (selected ? UI_COLOR_ON_ACCENT : UI_COLOR_WARNING_SOFT); draw_text(!enabled ? "Not for this project" : installed ? "Installed" : "Not installed", x + 10, y + 38, 11, UI_RGB(sc)); }
 }
 void export_dialog_draw(int window_w, int window_h) {
     if (!g_open) return;
@@ -328,8 +328,8 @@ void export_dialog_draw(int window_w, int window_h) {
             for (int i = 0; i < arch_count(); i++) {
                 int ay = dy + 322 + i * 30, installed = package_arch_state(g_platforms[g_selected].package_id, i) == PKG_STATE_INSTALLED;
                 window_fill_rect(dxx, ay, 320, 26, installed ? 56 : 43, installed ? 62 : 45, installed ? 70 : 48);
-                draw_text((g_arch_mask & (1u << i)) ? "[x]" : "[ ]", dxx + 8, ay + 6, 11, installed ? 230 : 120, installed ? 230 : 120, installed ? 230 : 120);
-                draw_text(arch_name(i), dxx + 42, ay + 6, 11, installed ? 220 : 120, installed ? 220 : 120, installed ? 220 : 120);
+                draw_text((g_arch_mask & (1u << i)) ? "[x]" : "[ ]", dxx + 8, ay + 6, 11, UI_RGB(installed ? UI_COLOR_TEXT_BRIGHT : UI_COLOR_TEXT_DISABLED));
+                draw_text(arch_name(i), dxx + 42, ay + 6, 11, UI_RGB(installed ? UI_COLOR_TEXT_PRIMARY : UI_COLOR_TEXT_DISABLED));
             }
         }
         int my0 = dy + mode_y();
@@ -340,7 +340,7 @@ void export_dialog_draw(int window_w, int window_h) {
         else if (missing_notice() != NULL) draw_text(missing_notice(), dxx, my0 + 82, 11, UI_RGB(UI_COLOR_WARNING_SOFT));
     } else {
         int total = 12, done = status == 2 ? total : (g_log_count > 0 ? g_log_count % total : 1); if (done > total) done = total;
-        draw_text(g_status_text, dxx, dy + 124, 14, status == 3 ? 240 : 220, status == 3 ? 120 : 220, status == 3 ? 110 : 220);
+        draw_text(g_status_text, dxx, dy + 124, 14, UI_RGB(status == 3 ? UI_COLOR_DANGER : UI_COLOR_TEXT_PRIMARY));
         window_fill_rect(dxx, dy + 164, 480, 12, UI_RGB(UI_COLOR_SURFACE_BORDER)); window_fill_rect(dxx, dy + 164, 480 * done / total, 12, UI_RGB(UI_COLOR_INFO));
         char progress[64]; snprintf(progress, sizeof(progress), "%d/%d", done, total); draw_text(progress, dxx + 490, dy + 162, 11, UI_RGB(UI_COLOR_TEXT_MUTED));
         if (status == 3 && g_log_count > 0) draw_text(g_logs[g_log_count - 1], dxx, dy + 204, 11, UI_RGB(UI_COLOR_DANGER_SOFT));

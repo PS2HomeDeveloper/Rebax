@@ -52,6 +52,8 @@ typedef struct {
     ui_color_t danger;
     ui_color_t danger_soft;
     ui_color_t danger_bg;
+    ui_color_t icon;
+    ui_color_t on_accent;
 } ui_palette_t;
 
 extern ui_palette_t g_ui_palette;
@@ -89,14 +91,29 @@ extern ui_palette_t g_ui_palette;
 #define UI_COLOR_DANGER (g_ui_palette.danger)
 #define UI_COLOR_DANGER_SOFT (g_ui_palette.danger_soft)
 #define UI_COLOR_DANGER_BG (g_ui_palette.danger_bg)
+#define UI_COLOR_ICON (g_ui_palette.icon)
+#define UI_COLOR_ON_ACCENT (g_ui_palette.on_accent)
+
+ui_color_t ui_theme_grey(int level);
+ui_color_t ui_theme_text_on(ui_color_t fill);
 
 int ui_theme_count(void);
 const char *ui_theme_id(int index);
 const char *ui_theme_name(int index);
+void ui_theme_preview_mode(int index, int light, ui_color_t *base, ui_color_t *panel, ui_color_t *header, ui_color_t *accent);
 void ui_theme_preview(int index, ui_color_t *base, ui_color_t *panel, ui_color_t *header, ui_color_t *accent);
 int ui_theme_current(void);
 void ui_theme_set(int index);
 void ui_theme_set_by_id(const char *id);
 unsigned ui_theme_revision(void);
+
+enum { UI_MODE_SYSTEM = 0, UI_MODE_LIGHT = 1, UI_MODE_DARK = 2 };
+
+int ui_theme_mode(void);
+int ui_theme_is_light(void);
+const char *ui_theme_mode_id(int mode);
+void ui_theme_set_mode(int mode);
+void ui_theme_set_mode_by_id(const char *id);
+void ui_theme_update_system(void);
 
 #endif

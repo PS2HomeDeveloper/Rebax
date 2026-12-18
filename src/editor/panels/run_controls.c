@@ -156,7 +156,7 @@ void run_controls_draw_menu(int window_w) {
         if (i == sel) ui_kit_rect(x, y, w, h, 8, UI_COLOR_BUTTON_BLUE.r, UI_COLOR_BUTTON_BLUE.g, UI_COLOR_BUTTON_BLUE.b);
         else if (hover) ui_kit_rect(x, y, w, h, 7, UI_RGB(UI_COLOR_SURFACE_CONTROL));
         int c = list[i].available ? 238 : 112;
-        ui_kit_text(list[i].label, 14, x + 14, y + (h - ui_kit_text_height(list[i].label, 14)) / 2, c, c, c);
+        ui_kit_text(list[i].label, 14, x + 14, y + (h - ui_kit_text_height(list[i].label, 14)) / 2, UI_RGB(i == sel && list[i].available ? UI_COLOR_ON_ACCENT : ui_theme_grey(c)));
         if (list[i].has_settings && list[i].available) {
             int sx = x + w - SETTINGS_W;
             if (hover && mx >= sx) ui_kit_rect(sx, y + 3, SETTINGS_W - 3, h - 6, 7, UI_RGB(UI_COLOR_HOVER_BLUE));

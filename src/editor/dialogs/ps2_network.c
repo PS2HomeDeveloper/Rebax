@@ -122,7 +122,8 @@ void ps2_network_dialog_update(int window_w, int window_h) {
 
     int was = g_address.focused;
     text_field_update(&g_address, l.field.x, l.field.y, l.field.w, l.field.h, l.field.w);
-    if (g_address.focused != was) { if (g_address.focused) window_start_text_input(); else window_stop_text_input(); }
+    (void)was;
+    if (g_address.focused) window_start_text_input(); else window_stop_text_input();
 
     if (strcmp(g_address.text, g_tested_address) != 0 && ps2link_probe_state() != PS2LINK_PROBE_CHECKING) ps2link_probe_reset();
 

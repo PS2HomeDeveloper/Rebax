@@ -1385,18 +1385,16 @@ static const button_def_t g_buttons[B_COUNT] = {
     { "Larger text (Ctrl++)", -1, "A+", 0 }
 };
 
-typedef struct { const char *label; const char *text; int action; int width; } quick_key_t;
+typedef struct { const char *label; int action; } quick_key_t;
+
+enum { Q_ESC, Q_TAB, Q_CTRL, Q_SHIFT, Q_LEFT, Q_UP, Q_DOWN, Q_RIGHT, Q_HOME, Q_END };
 
 static const quick_key_t g_quick_keys[] = {
-    { "Tab", "", 5, 46 }, { "", "", 1, 34 }, { "", "", 2, 34 }, { "", "", 3, 34 }, { "", "", 4, 34 },
-    { "{", "{", 0, 32 }, { "}", "}", 0, 32 }, { "(", "(", 0, 32 }, { ")", ")", 0, 32 },
-    { "[", "[", 0, 32 }, { "]", "]", 0, 32 }, { ";", ";", 0, 32 }, { "\"", "\"", 0, 32 }, { "'", "'", 0, 32 },
-    { "<", "<", 0, 32 }, { ">", ">", 0, 32 }, { "=", "=", 0, 32 }, { "+", "+", 0, 32 }, { "-", "-", 0, 32 },
-    { "*", "*", 0, 32 }, { "/", "/", 0, 32 }, { "&", "&", 0, 32 }, { "|", "|", 0, 32 }, { "!", "!", 0, 32 },
-    { "#", "#", 0, 32 }, { "%", "%", 0, 32 }, { "_", "_", 0, 32 }, { ",", ",", 0, 32 }, { ".", ".", 0, 32 },
-    { ":", ":", 0, 32 }, { "?", "?", 0, 32 }, { "\\", "\\", 0, 32 }, { "^", "^", 0, 32 }, { "~", "~", 0, 32 }
+    { "Esc", Q_ESC }, { "Tab", Q_TAB }, { "Ctrl", Q_CTRL }, { "Shift", Q_SHIFT },
+    { "", Q_LEFT }, { "", Q_UP }, { "", Q_DOWN }, { "", Q_RIGHT }, { "Home", Q_HOME }, { "End", Q_END }
 };
 #define QUICK_COUNT ((int)(sizeof(g_quick_keys) / sizeof(g_quick_keys[0])))
+#define QUICK_GAP 6
 
 static layout_t g_lay;
 static int g_show_quick = 0;
@@ -1406,7 +1404,9 @@ static int g_num_for = 0, g_num_px = 11, g_num_w = 7;
 static float g_btn_anim[B_COUNT];
 static int g_hot_button = -1;
 static unsigned g_hot_tick = 0;
-static int g_quick_scroll = 0, g_quick_press = -1, g_quick_press_x = 0, g_quick_moved = 0;
+static int g_quick_press = -1;
+static int g_drag_axis = 0;
+static float g_fling_vy = 0.0f;
 static int g_selecting = 0, g_press_in_area = 0, g_press_x = 0, g_press_y = 0, g_moved = 0, g_long = 0;
 static unsigned g_press_tick = 0, g_click_tick = 0;
 static int g_click_x = 0, g_click_y = 0, g_clicks = 0;
@@ -1584,27 +1584,71 @@ static void run_toolbar_action(int index) {
     }
 }
 
+static void quick_rect(int index, rect_t *r) {
+    int usable = g_lay.w - 16 - QUICK_GAP * (QUICK_COUNT - 1);
+    int kw = usable / QUICK_COUNT, total;
+    if (kw > 78) kw = 78;
+    if (kw < 30) kw = 30;
+    total = kw * QUICK_COUNT + QUICK_GAP * (QUICK_COUNT - 1);
+    r->x = g_lay.x + (g_lay.w - total) / 2 + index * (kw + QUICK_GAP);
+    r->y = g_lay.quick_y + 4;
+    r->w = kw;
+    r->h = g_lay.quick_h - 9;
+}
+
+static void quick_home(doc_t *doc, int ctrl, int extend) {
+    if (ctrl) move_cursor_to(0, extend);
+    else {
+        int line = cursor_line(doc);
+        size_t start = code_buffer_line_start(&doc->buf, line), first = line_indent_end(doc, line);
+        move_cursor_to(doc->cursor != first ? first : start, extend);
+    }
+}
+
 static void run_quick_key(int index) {
     doc_t *doc = cur();
-    const quick_key_t *key = &g_quick_keys[index];
+    int action = g_quick_keys[index].action;
+    int mods = window_get_virtual_mods();
+    int ctrl = (mods & WINDOW_MOD_CTRL) != 0, shift = (mods & WINDOW_MOD_SHIFT) != 0;
     if (doc == NULL) return;
     g_field = 0;
-    switch (key->action) {
-        case 0: begin_group(1); type_text(key->text); completion_refresh(0); break;
-        case 1: move_cursor_to(has_selection(doc) ? (doc->anchor < doc->cursor ? doc->anchor : doc->cursor) : code_buffer_utf8_prev(&doc->buf, doc->cursor), 0); completion_close(); break;
-        case 2: move_cursor_to(has_selection(doc) ? (doc->anchor > doc->cursor ? doc->anchor : doc->cursor) : code_buffer_utf8_next(&doc->buf, doc->cursor), 0); completion_close(); break;
-        case 3: move_vertical(-1, 0); completion_close(); break;
-        case 4: move_vertical(1, 0); completion_close(); break;
-        case 5: {
+    if (action == Q_CTRL) { window_set_virtual_mods(mods ^ WINDOW_MOD_CTRL); return; }
+    if (action == Q_SHIFT) { window_set_virtual_mods(mods ^ WINDOW_MOD_SHIFT); return; }
+    switch (action) {
+        case Q_ESC:
+            completion_close();
+            if (g_bar_mode != 0) close_bar();
+            else if (has_selection(doc)) doc->anchor = doc->cursor;
+            break;
+        case Q_TAB: {
             int n = TAB_WIDTH - visual_column(doc, doc->cursor) % TAB_WIDTH;
             char spaces[8] = "        ";
-            if (selection_spans_lines(doc)) transform_lines(0);
+            if (selection_spans_lines(doc)) transform_lines(shift);
             else { begin_group(0); insert_text(spaces, (size_t)n); }
             completion_close();
             break;
         }
+        case Q_LEFT:
+            if (has_selection(doc) && !shift) move_cursor_to(doc->anchor < doc->cursor ? doc->anchor : doc->cursor, 0);
+            else move_cursor_to(ctrl ? word_step(doc, doc->cursor, -1) : code_buffer_utf8_prev(&doc->buf, doc->cursor), shift);
+            completion_close();
+            break;
+        case Q_RIGHT:
+            if (has_selection(doc) && !shift) move_cursor_to(doc->anchor > doc->cursor ? doc->anchor : doc->cursor, 0);
+            else move_cursor_to(ctrl ? word_step(doc, doc->cursor, 1) : code_buffer_utf8_next(&doc->buf, doc->cursor), shift);
+            completion_close();
+            break;
+        case Q_UP: move_vertical(-1, shift); completion_close(); break;
+        case Q_DOWN: move_vertical(1, shift); completion_close(); break;
+        case Q_HOME: quick_home(doc, ctrl, shift); completion_close(); break;
+        case Q_END:
+            if (ctrl) move_cursor_to(doc->buf.length, shift);
+            else move_cursor_to(code_buffer_line_end(&doc->buf, cursor_line(doc)), shift);
+            completion_close();
+            break;
         default: break;
     }
+    window_set_virtual_mods(0);
 }
 
 static void edit_input(void) {
@@ -1750,6 +1794,7 @@ static void update_mouse_in_code(doc_t *doc, int press, int down, int released) 
     if (press && inside && !g_vdrag) {
         g_press_in_area = 1;
         g_press_x = mx; g_press_y = my; g_moved = 0; g_long = 0; g_press_tick = window_ticks();
+        g_drag_axis = 0; g_fling_vy = 0.0f;
         if (!touch) {
             unsigned now = window_ticks();
             if (mx < g_lay.x + g_lay.gutter_w) {
@@ -1786,16 +1831,27 @@ static void update_mouse_in_code(doc_t *doc, int press, int down, int released) 
     }
     if (g_press_in_area && down) {
         if (touch) {
-            if (!g_moved && (abs(mx - g_press_x) > 10 || abs(my - g_press_y) > 10)) g_moved = 1;
+            if (!g_moved && !g_long && (abs(mx - g_press_x) > 10 || abs(my - g_press_y) > 10)) {
+                g_moved = 1;
+                g_drag_axis = abs(mx - g_press_x) > abs(my - g_press_y) * 3 / 2 ? 2 : 1;
+            }
             if (!g_moved && !g_long && window_ticks() - g_press_tick > 450u) {
                 select_word_at(position_from_point(doc, mx, my));
                 g_long = 1;
                 focus_editor();
             } else if (g_long) {
                 doc->cursor = position_from_point(doc, mx, my);
-            } else if (g_moved && ui_scrollbar_touch_active(&g_vdrag)) {
-                doc->scroll_x -= window_mouse_delta_x();
-                if (doc->scroll_x < 0) doc->scroll_x = 0;
+            } else if (g_moved) {
+                float dt = window_get_delta_time();
+                if (g_drag_axis == 1) {
+                    int dy = window_mouse_delta_y();
+                    doc->scroll_y -= dy;
+                    if (dt > 0.0f) g_fling_vy = g_fling_vy * 0.6f + ((float)(-dy) / dt) * 0.4f;
+                } else {
+                    doc->scroll_x -= window_mouse_delta_x();
+                    if (doc->scroll_x < 0) doc->scroll_x = 0;
+                }
+                g_follow_cursor = 0;
             }
         } else if (g_selecting == 1) {
             doc->cursor = position_from_point(doc, mx, my);
@@ -1822,6 +1878,7 @@ static void update_mouse_in_code(doc_t *doc, int press, int down, int released) 
             completion_close();
             g_last_kind = 0;
         }
+        if (!(touch && g_moved && g_drag_axis == 1) || g_long) g_fling_vy = 0.0f;
         g_press_in_area = 0;
         g_selecting = 0;
     }
@@ -1882,30 +1939,23 @@ static void update_bar(int press) {
 
 static void update_quick(int press, int down, int released) {
     int mx = window_mouse_x(), my = window_mouse_y();
-    int total = 8;
     rect_t area = { g_lay.x, g_lay.quick_y, g_lay.w, g_lay.quick_h };
+    (void)down;
     if (!g_show_quick) { g_quick_press = -1; return; }
-    for (int i = 0; i < QUICK_COUNT; i++) total += g_quick_keys[i].width + 4;
-    if (g_quick_scroll > total - g_lay.w) g_quick_scroll = total - g_lay.w;
-    if (g_quick_scroll < 0) g_quick_scroll = 0;
     if (press && in_rect(area, mx, my)) {
-        int x = g_lay.x + 8 - g_quick_scroll;
-        g_quick_press = -1;
-        g_quick_press_x = mx;
-        g_quick_moved = 0;
+        g_quick_press = -2;
         for (int i = 0; i < QUICK_COUNT; i++) {
-            if (mx >= x && mx < x + g_quick_keys[i].width) g_quick_press = i;
-            x += g_quick_keys[i].width + 4;
+            rect_t r;
+            quick_rect(i, &r);
+            if (in_rect(r, mx, my)) g_quick_press = i;
         }
-        if (g_quick_press < 0) g_quick_press = -2;
-    }
-    if (g_quick_press != -1 && down) {
-        int dx = window_mouse_delta_x();
-        if (abs(mx - g_quick_press_x) > 8) g_quick_moved = 1;
-        if (g_quick_moved) g_quick_scroll -= dx;
     }
     if (released && g_quick_press != -1) {
-        if (!g_quick_moved && g_quick_press >= 0) run_quick_key(g_quick_press);
+        if (g_quick_press >= 0) {
+            rect_t r;
+            quick_rect(g_quick_press, &r);
+            if (in_rect(r, mx, my)) run_quick_key(g_quick_press);
+        }
         g_quick_press = -1;
     }
 }
@@ -1955,6 +2005,7 @@ static unsigned line_hash(doc_t *doc, int line, int state, const code_symbols_t 
     h = hash_bytes(h, doc->buf.text + s, e - s);
     h = (h ^ (unsigned)state) * 16777619u;
     h = (h ^ (unsigned)g_font_px) * 16777619u;
+    h = (h ^ (unsigned)ui_theme_is_light()) * 16777619u;
     h = (h ^ (unsigned)doc->symbols.count) * 16777619u;
     h = (h ^ (unsigned)(headers != NULL ? headers->count : 0)) * 16777619u;
     return h | 1u;
@@ -2210,7 +2261,22 @@ static int popup_geometry(int *px, int *py, int *pw, int *ph, int *rows) {
     return 1;
 }
 
+static ui_color_t kind_color_light(int kind) {
+    switch (kind) {
+        case CODE_CANDIDATE_KEYWORD: return (ui_color_t){0xA0, 0x30, 0xB0, 0xFF};
+        case CODE_CANDIDATE_FUNCTION: return (ui_color_t){0x1C, 0x6E, 0xC8, 0xFF};
+        case CODE_CANDIDATE_TYPE: return (ui_color_t){0xA8, 0x74, 0x00, 0xFF};
+        case CODE_CANDIDATE_MACRO: return (ui_color_t){0xB0, 0x5A, 0x10, 0xFF};
+        case CODE_CANDIDATE_CONSTANT: return (ui_color_t){0x0E, 0x86, 0x96, 0xFF};
+        case CODE_CANDIDATE_VARIABLE: return (ui_color_t){0x3E, 0x8A, 0x2A, 0xFF};
+        case CODE_CANDIDATE_SNIPPET: return (ui_color_t){0x12, 0x8F, 0x82, 0xFF};
+        case CODE_CANDIDATE_FILE: return (ui_color_t){0xC0, 0x40, 0x4C, 0xFF};
+        default: return (ui_color_t){0x5A, 0x62, 0x70, 0xFF};
+    }
+}
+
 static ui_color_t kind_color(int kind) {
+    if (ui_theme_is_light()) return kind_color_light(kind);
     switch (kind) {
         case CODE_CANDIDATE_KEYWORD: return (ui_color_t){0xC5, 0x86, 0xC0, 0xFF};
         case CODE_CANDIDATE_FUNCTION: return (ui_color_t){0x61, 0xAF, 0xEF, 0xFF};
@@ -2413,7 +2479,7 @@ static void small_button(rect_t r, int icon, const char *label, int on) {
     if (icon >= 0) icon_atlas_draw_tinted(icon, r.x + (r.w - 14) / 2, r.y + (r.h - 14) / 2, 14, UI_COLOR_TEXT_PRIMARY.r, UI_COLOR_TEXT_PRIMARY.g, UI_COLOR_TEXT_PRIMARY.b);
     else {
         int tw = ui_kit_text_width(label, 12);
-        text_at(label, 12, r.x + (r.w - tw) / 2, text_center_y(r.y, r.h, 12), UI_COLOR_TEXT_BRIGHT);
+        text_at(label, 12, r.x + (r.w - tw) / 2, text_center_y(r.y, r.h, 12), on ? UI_COLOR_ON_ACCENT : UI_COLOR_TEXT_BRIGHT);
     }
 }
 
@@ -2455,34 +2521,27 @@ static void draw_bar(void) {
 }
 
 static void draw_quick(void) {
-    int x;
+    int mods = window_get_virtual_mods();
     if (!g_show_quick) return;
     fill(g_lay.x, g_lay.quick_y, g_lay.w, g_lay.quick_h, UI_COLOR_HEADER);
     fill(g_lay.x, g_lay.quick_y + g_lay.quick_h - 1, g_lay.w, 1, UI_COLOR_SURFACE_BORDER);
-    window_set_clip_rect(g_lay.x, g_lay.quick_y, g_lay.w, g_lay.quick_h);
-    x = g_lay.x + 8 - g_quick_scroll;
     for (int i = 0; i < QUICK_COUNT; i++) {
         const quick_key_t *k = &g_quick_keys[i];
-        rect_t r = { x, g_lay.quick_y + 4, k->width, g_lay.quick_h - 9 };
-        int pressed = g_quick_press == i && !g_quick_moved;
-        if (x + k->width > g_lay.x && x < g_lay.x + g_lay.w) {
-            ui_color_t bg = pressed ? UI_COLOR_BUTTON_BLUE : UI_COLOR_SURFACE_CONTROL;
-            ui_kit_rect(r.x, r.y + (pressed ? 1 : 0), r.w, r.h, 6, bg.r, bg.g, bg.b);
-            if (k->action >= 1 && k->action <= 4) {
-                static const double angles[5] = { 0, 180.0, 0.0, 270.0, 90.0 };
-                int size = 16;
-                if (k->action == 1) icon_atlas_draw_rotated(ICON_arrow_right, r.x + (r.w - size) / 2, r.y + (r.h - size) / 2, size, angles[1]);
-                else if (k->action == 2) icon_atlas_draw(ICON_arrow_right, r.x + (r.w - size) / 2, r.y + (r.h - size) / 2, size);
-                else if (k->action == 3) icon_atlas_draw_rotated(ICON_arrow_right, r.x + (r.w - size) / 2, r.y + (r.h - size) / 2, size, angles[3]);
-                else icon_atlas_draw_rotated(ICON_arrow_right, r.x + (r.w - size) / 2, r.y + (r.h - size) / 2, size, angles[4]);
-            } else {
-                int tw = ui_kit_text_width(k->label, 15);
-                text_at(k->label, 15, r.x + (r.w - tw) / 2, text_center_y(r.y, r.h, 15), UI_COLOR_TEXT_BRIGHT);
-            }
+        rect_t r;
+        int pressed = g_quick_press == i;
+        int active = (k->action == Q_CTRL && (mods & WINDOW_MOD_CTRL)) || (k->action == Q_SHIFT && (mods & WINDOW_MOD_SHIFT));
+        ui_color_t bg = (pressed || active) ? UI_COLOR_BUTTON_BLUE : UI_COLOR_SURFACE_CONTROL;
+        quick_rect(i, &r);
+        ui_kit_rect(r.x, r.y + (pressed ? 1 : 0), r.w, r.h, 6, bg.r, bg.g, bg.b);
+        if (k->action >= Q_LEFT && k->action <= Q_RIGHT) {
+            int size = 16, ix = r.x + (r.w - size) / 2, iy = r.y + (r.h - size) / 2 + (pressed ? 1 : 0);
+            double angle = k->action == Q_LEFT ? 180.0 : (k->action == Q_UP ? 270.0 : (k->action == Q_DOWN ? 90.0 : 0.0));
+            icon_atlas_draw_rotated(ICON_arrow_right, ix, iy, size, angle);
+        } else {
+            int tw = ui_kit_text_width(k->label, 14);
+            text_at(k->label, 14, r.x + (r.w - tw) / 2, text_center_y(r.y, r.h, 14) + (pressed ? 1 : 0), (pressed || active) ? UI_COLOR_ON_ACCENT : UI_COLOR_TEXT_BRIGHT);
         }
-        x += k->width + 4;
     }
-    window_clear_clip_rect();
 }
 
 static void draw_status(doc_t *doc) {
@@ -2570,6 +2629,7 @@ void code_editor_update(int x, int y, int w, int h) {
     inside = in_rect(whole, mx, my);
 
     if (press && !inside) {
+        window_set_virtual_mods(0);
         g_has_focus = 0;
         g_field = 0;
         completion_close();
@@ -2620,6 +2680,14 @@ void code_editor_update(int x, int y, int w, int h) {
     {
         int content_h = code_buffer_line_count(&doc->buf) * g_line_h + g_view_h / 2;
         int before = doc->scroll_y;
+        if (!down && g_fling_vy != 0.0f) {
+            float dt = window_get_delta_time();
+            doc->scroll_y += (int)(g_fling_vy * dt);
+            g_fling_vy -= g_fling_vy * (dt * 4.0f > 1.0f ? 1.0f : dt * 4.0f);
+            if (g_fling_vy < 40.0f && g_fling_vy > -40.0f) g_fling_vy = 0.0f;
+            g_follow_cursor = 0;
+        }
+        before = doc->scroll_y;
         ui_scrollbar_update(&doc->scroll_y, &g_vdrag, x + w - UI_SCROLLBAR_WIDTH, UI_SCROLLBAR_WIDTH, g_lay.top, g_view_h, content_h, wheel_step);
         if (doc->scroll_y != before) g_follow_cursor = 0;
         if (doc->scroll_y < 0) doc->scroll_y = 0;

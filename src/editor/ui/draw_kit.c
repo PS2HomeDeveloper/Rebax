@@ -26,7 +26,7 @@
 #include "platform/common/window.h"
 
 #define TEXT_CACHE 160
-#define SHAPE_CACHE 96
+#define CORNER_SETS 16
 
 typedef struct {
     char text[200];
@@ -36,16 +36,8 @@ typedef struct {
     int w, h;
 } text_entry_t;
 
-typedef struct {
-    int w, h, radius, r, g, b, ring;
-    int used;
-    window_texture_t *tex;
-} shape_entry_t;
-
 static text_entry_t g_text[TEXT_CACHE];
 static int g_text_next = 0;
-static shape_entry_t g_shape[SHAPE_CACHE];
-static int g_shape_next = 0;
 
 static text_entry_t *text_entry(const char *text, int size) {
     text = tr(text);
@@ -78,73 +70,141 @@ void ui_kit_text(const char *text, int size, int x, int y, int r, int g, int b) 
     if (e->tex) window_draw_texture_tinted(e->tex, x, y, e->w, e->h, (unsigned char)r, (unsigned char)g, (unsigned char)b);
 }
 
-static window_texture_t *shape_texture(int w, int h, int radius, int r, int g, int b, int ring) {
-    for (int i = 0; i < SHAPE_CACHE; i++) {
-        shape_entry_t *s = &g_shape[i];
-        if (s->used && s->w == w && s->h == h && s->radius == radius && s->r == r && s->g == g && s->b == b && s->ring == ring) return s->tex;
-    }
-    shape_entry_t *s = &g_shape[g_shape_next];
-    g_shape_next = (g_shape_next + 1) % SHAPE_CACHE;
-    if (s->tex) window_destroy_texture(s->tex);
-    memset(s, 0, sizeof(*s));
-    s->w = w; s->h = h; s->radius = radius; s->r = r; s->g = g; s->b = b; s->ring = ring; s->used = 1;
-    shape_image_t outer = shape_provider_render_rect(w, h, radius, (unsigned char)r, (unsigned char)g, (unsigned char)b);
-    if (!outer.pixels) return NULL;
-    if (ring && w > 4 && h > 4) {
-        int bp = shape_provider_to_px(1);
-        shape_image_t inner = shape_provider_render_rect_px(outer.px_w - bp * 2, outer.px_h - bp * 2,
-                                (double)(radius > 1 ? radius - 1 : 0) * shape_provider_get_scale(), UI_RGB(UI_COLOR_BACKDROP));
-        if (inner.pixels) {
-            for (int y = 0; y < inner.px_h; y++)
-                for (int x = 0; x < inner.px_w; x++) {
-                    unsigned char *dst = outer.pixels + ((y + bp) * outer.px_w + (x + bp)) * 4;
-                    unsigned char a = inner.pixels[(y * inner.px_w + x) * 4 + 3];
-                    dst[3] = (unsigned char)(dst[3] > a ? dst[3] - a : 0);
-                }
-            shape_provider_free_image(&inner);
+typedef struct {
+    int px;
+    window_texture_t *tex[3][4];
+} corner_set_t;
+
+enum { MASK_FILL, MASK_INVERSE, MASK_RING };
+
+static corner_set_t g_corners[CORNER_SETS];
+static int g_corner_next = 0;
+
+static float mask_coverage(double dist) {
+    double c = 0.5 - dist;
+    if (c < 0.0) c = 0.0;
+    if (c > 1.0) c = 1.0;
+    return (float)c;
+}
+
+static window_texture_t *make_corner(int px, int kind, int corner) {
+    unsigned char *pixels = (unsigned char *)malloc((size_t)px * (size_t)px * 4);
+    window_texture_t *tex;
+    int border = shape_provider_to_px(1);
+    if (pixels == NULL) return NULL;
+    for (int y = 0; y < px; y++) {
+        for (int x = 0; x < px; x++) {
+            int sx = (corner & 1) ? px - 1 - x : x;
+            int sy = (corner & 2) ? px - 1 - y : y;
+            double dx = (sx + 0.5) - px, dy = (sy + 0.5) - px;
+            double d = sqrt(dx * dx + dy * dy);
+            float outer = mask_coverage(d - px);
+            float alpha;
+            if (kind == MASK_FILL) alpha = outer;
+            else if (kind == MASK_INVERSE) alpha = 1.0f - outer;
+            else {
+                float inner = mask_coverage(d - (px - border));
+                alpha = outer - inner;
+                if (alpha < 0.0f) alpha = 0.0f;
+            }
+            unsigned char *p = pixels + ((size_t)y * (size_t)px + (size_t)x) * 4;
+            p[0] = p[1] = p[2] = 255;
+            p[3] = (unsigned char)(alpha * 255.0f + 0.5f);
         }
     }
-    s->tex = window_create_texture(outer.pixels, outer.px_w, outer.px_h);
-    shape_provider_free_image(&outer);
-    return s->tex;
+    tex = window_create_texture(pixels, px, px);
+    free(pixels);
+    return tex;
 }
 
-void ui_kit_rect(int x, int y, int w, int h, int radius, int r, int g, int b) {
+static corner_set_t *corner_set(int radius) {
+    int px = shape_provider_to_px(radius);
+    corner_set_t *set = NULL;
+    for (int i = 0; i < CORNER_SETS; i++)
+        if (g_corners[i].px == px) { set = &g_corners[i]; break; }
+    if (set == NULL) {
+        set = &g_corners[g_corner_next];
+        g_corner_next = (g_corner_next + 1) % CORNER_SETS;
+        for (int k = 0; k < 3; k++)
+            for (int c = 0; c < 4; c++)
+                if (set->tex[k][c]) window_destroy_texture(set->tex[k][c]);
+        memset(set, 0, sizeof(*set));
+        set->px = px;
+    }
+    return set;
+}
+
+static void draw_corner(int radius, int kind, int corner, int x, int y, int r, int g, int b, int a) {
+    corner_set_t *set;
+    window_texture_t *t;
+    if (radius <= 0) return;
+    set = corner_set(radius);
+    t = set->tex[kind][corner];
+    if (t == NULL) {
+        t = make_corner(set->px, kind, corner);
+        set->tex[kind][corner] = t;
+    }
+    if (t == NULL) return;
+    if (a >= 255) window_draw_texture_tinted(t, x, y, radius, radius, (unsigned char)r, (unsigned char)g, (unsigned char)b);
+    else window_draw_texture_tinted_alpha(t, x, y, radius, radius, (unsigned char)r, (unsigned char)g, (unsigned char)b, (unsigned char)a);
+}
+
+static void flat(int x, int y, int w, int h, int r, int g, int b, int a) {
     if (w <= 0 || h <= 0) return;
-    window_texture_t *t = shape_texture(w, h, radius, r, g, b, 0);
-    if (t) window_draw_texture(t, x, y, w, h);
-}
-
-void ui_kit_outline(int x, int y, int w, int h, int radius, int r, int g, int b) {
-    if (w <= 4 || h <= 4) return;
-    window_texture_t *t = shape_texture(w, h, radius, r, g, b, 1);
-    if (t) window_draw_texture(t, x, y, w, h);
+    if (a >= 255) window_fill_rect(x, y, w, h, (unsigned char)r, (unsigned char)g, (unsigned char)b);
+    else window_fill_rect_alpha(x, y, w, h, (unsigned char)r, (unsigned char)g, (unsigned char)b, (unsigned char)a);
 }
 
 void ui_kit_fill_corners(int x, int y, int w, int h, int radius, int round_top, int round_bottom,
                          int r, int g, int b, int a) {
+    int rt, rb;
     if (w <= 0 || h <= 0) return;
     if (radius * 2 > w) radius = w / 2;
     if (radius * 2 > h) radius = h / 2;
     if (radius < 0) radius = 0;
-    int top = round_top ? radius : 0;
-    int bottom = round_bottom ? radius : 0;
-    for (int i = 0; i < top; i++) {
-        double dy = radius - i - 0.5;
-        int inset = radius - (int)(sqrt((double)radius * radius - dy * dy) + 0.5);
-        if (a >= 255) window_fill_rect(x + inset, y + i, w - inset * 2, 1, (unsigned char)r, (unsigned char)g, (unsigned char)b);
-        else window_fill_rect_alpha(x + inset, y + i, w - inset * 2, 1, (unsigned char)r, (unsigned char)g, (unsigned char)b, (unsigned char)a);
+    rt = round_top ? radius : 0;
+    rb = round_bottom ? radius : 0;
+    if (rt > 0) {
+        draw_corner(rt, MASK_FILL, 0, x, y, r, g, b, a);
+        draw_corner(rt, MASK_FILL, 1, x + w - rt, y, r, g, b, a);
+        flat(x + rt, y, w - rt * 2, rt, r, g, b, a);
     }
-    for (int i = 0; i < bottom; i++) {
-        double dy = radius - i - 0.5;
-        int inset = radius - (int)(sqrt((double)radius * radius - dy * dy) + 0.5);
-        if (a >= 255) window_fill_rect(x + inset, y + h - 1 - i, w - inset * 2, 1, (unsigned char)r, (unsigned char)g, (unsigned char)b);
-        else window_fill_rect_alpha(x + inset, y + h - 1 - i, w - inset * 2, 1, (unsigned char)r, (unsigned char)g, (unsigned char)b, (unsigned char)a);
+    if (rb > 0) {
+        draw_corner(rb, MASK_FILL, 2, x, y + h - rb, r, g, b, a);
+        draw_corner(rb, MASK_FILL, 3, x + w - rb, y + h - rb, r, g, b, a);
+        flat(x + rb, y + h - rb, w - rb * 2, rb, r, g, b, a);
     }
-    int mid_h = h - top - bottom;
-    if (mid_h <= 0) return;
-    if (a >= 255) window_fill_rect(x, y + top, w, mid_h, (unsigned char)r, (unsigned char)g, (unsigned char)b);
-    else window_fill_rect_alpha(x, y + top, w, mid_h, (unsigned char)r, (unsigned char)g, (unsigned char)b, (unsigned char)a);
+    flat(x, y + rt, w, h - rt - rb, r, g, b, a);
+}
+
+void ui_kit_rect(int x, int y, int w, int h, int radius, int r, int g, int b) {
+    ui_kit_fill_corners(x, y, w, h, radius, 1, 1, r, g, b, 255);
+}
+
+void ui_kit_circle(int x, int y, int diameter, int r, int g, int b) {
+    if (diameter & 1) diameter++;
+    ui_kit_fill_corners(x, y, diameter, diameter, diameter / 2, 1, 1, r, g, b, 255);
+}
+
+void ui_kit_outline(int x, int y, int w, int h, int radius, int r, int g, int b) {
+    if (w <= 4 || h <= 4) return;
+    if (radius * 2 > w) radius = w / 2;
+    if (radius * 2 > h) radius = h / 2;
+    if (radius < 1) {
+        flat(x, y, w, 1, r, g, b, 255);
+        flat(x, y + h - 1, w, 1, r, g, b, 255);
+        flat(x, y + 1, 1, h - 2, r, g, b, 255);
+        flat(x + w - 1, y + 1, 1, h - 2, r, g, b, 255);
+        return;
+    }
+    draw_corner(radius, MASK_RING, 0, x, y, r, g, b, 255);
+    draw_corner(radius, MASK_RING, 1, x + w - radius, y, r, g, b, 255);
+    draw_corner(radius, MASK_RING, 2, x, y + h - radius, r, g, b, 255);
+    draw_corner(radius, MASK_RING, 3, x + w - radius, y + h - radius, r, g, b, 255);
+    flat(x + radius, y, w - radius * 2, 1, r, g, b, 255);
+    flat(x + radius, y + h - 1, w - radius * 2, 1, r, g, b, 255);
+    flat(x, y + radius, 1, h - radius * 2, r, g, b, 255);
+    flat(x + w - 1, y + radius, 1, h - radius * 2, r, g, b, 255);
 }
 
 void ui_kit_round_box(int x, int y, int w, int h, int radius,
@@ -156,27 +216,11 @@ void ui_kit_round_box(int x, int y, int w, int h, int radius,
 void ui_kit_mask_bottom_corners(int x, int y, int w, int h, int radius) {
     if (radius * 2 > w) radius = w / 2;
     if (radius * 2 > h) radius = h / 2;
-    for (int j = 0; j < radius; j++) {
-        double dy = radius - j - 0.5;
-        int outer = radius - (int)(sqrt((double)radius * radius - dy * dy) + 0.5);
-        int row = y + h - 1 - j;
-        int inner_edge;
-        if (j == 0) inner_edge = (w - 2 * outer) / 2 + outer;
-        else {
-            int ri = radius - 1;
-            double dyi = ri - (j - 1) - 0.5;
-            int ii = ri - (int)(sqrt((double)ri * ri - dyi * dyi) + 0.5);
-            inner_edge = 1 + ii;
-        }
-        if (outer > 0) {
-            window_fill_rect(x, row, outer, 1, UI_RGB(UI_COLOR_BLACK_MUTED));
-            window_fill_rect(x + w - outer, row, outer, 1, UI_RGB(UI_COLOR_BLACK_MUTED));
-        }
-        if (inner_edge > outer) {
-            window_fill_rect(x + outer, row, inner_edge - outer, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
-            window_fill_rect(x + w - inner_edge, row, inner_edge - outer, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
-        }
-    }
+    if (radius <= 0) return;
+    draw_corner(radius, MASK_INVERSE, 2, x, y + h - radius, UI_RGB(UI_COLOR_BLACK_MUTED), 255);
+    draw_corner(radius, MASK_INVERSE, 3, x + w - radius, y + h - radius, UI_RGB(UI_COLOR_BLACK_MUTED), 255);
+    draw_corner(radius, MASK_RING, 2, x, y + h - radius, UI_RGB(UI_COLOR_SURFACE_BORDER), 255);
+    draw_corner(radius, MASK_RING, 3, x + w - radius, y + h - radius, UI_RGB(UI_COLOR_SURFACE_BORDER), 255);
 }
 
 float ui_kit_approach(float current, float target, float per_second) {
@@ -287,5 +331,10 @@ int ui_kit_clicked(int x, int y, int w, int h) {
 
 void ui_kit_shutdown(void) {
     for (int i = 0; i < TEXT_CACHE; i++) { if (g_text[i].tex) window_destroy_texture(g_text[i].tex); memset(&g_text[i], 0, sizeof(g_text[i])); }
-    for (int i = 0; i < SHAPE_CACHE; i++) { if (g_shape[i].tex) window_destroy_texture(g_shape[i].tex); memset(&g_shape[i], 0, sizeof(g_shape[i])); }
+    for (int i = 0; i < CORNER_SETS; i++) {
+        for (int k = 0; k < 3; k++)
+            for (int c = 0; c < 4; c++)
+                if (g_corners[i].tex[k][c]) window_destroy_texture(g_corners[i].tex[k][c]);
+        memset(&g_corners[i], 0, sizeof(g_corners[i]));
+    }
 }

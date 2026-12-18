@@ -65,6 +65,7 @@ static sprite_cache_entry_t *sprite_cache_load(const char *path, int raw_width, 
     }
 
     entry->tex = window_create_texture(pixels, w, h);
+    window_texture_set_nearest(entry->tex);
     entry->width = w;
     entry->height = h;
     entry->valid = 1;

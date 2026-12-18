@@ -61,6 +61,7 @@ const char *code_symbol_signature(const code_symbols_t *symbols, const code_symb
 int code_syntax_colorize(const char *text, int length, unsigned char *rgb, int state_in,
                          const code_symbols_t *document, const code_symbols_t *headers);
 
+void code_syntax_set_light(int light);
 int code_syntax_is_keyword(const char *text, int length);
 const char *const *code_syntax_keywords(int *count);
 const char *const *code_syntax_types(int *count);

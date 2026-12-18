@@ -22,25 +22,34 @@
 #define MAX_SYMBOLS 40000
 #define MAX_SIGNATURE 200
 
-static const unsigned char COLOR_TEXT[3] = { 212, 218, 228 };
-static const unsigned char COLOR_COMMENT[3] = { 106, 153, 85 };
-static const unsigned char COLOR_NOTE[3] = { 232, 192, 96 };
-static const unsigned char COLOR_DOC_TAG[3] = { 118, 176, 150 };
-static const unsigned char COLOR_STRING[3] = { 206, 145, 120 };
-static const unsigned char COLOR_ESCAPE[3] = { 215, 186, 125 };
-static const unsigned char COLOR_FORMAT[3] = { 86, 200, 214 };
-static const unsigned char COLOR_NUMBER[3] = { 181, 206, 168 };
-static const unsigned char COLOR_CONTROL[3] = { 197, 134, 192 };
-static const unsigned char COLOR_KEYWORD[3] = { 86, 156, 214 };
-static const unsigned char COLOR_TYPE[3] = { 78, 201, 176 };
-static const unsigned char COLOR_FUNCTION[3] = { 220, 220, 170 };
-static const unsigned char COLOR_MACRO[3] = { 189, 160, 235 };
-static const unsigned char COLOR_CONSTANT[3] = { 79, 193, 255 };
-static const unsigned char COLOR_MEMBER[3] = { 156, 220, 254 };
-static const unsigned char COLOR_DIRECTIVE[3] = { 197, 134, 192 };
-static const unsigned char COLOR_INCLUDE[3] = { 206, 145, 120 };
-static const unsigned char COLOR_PUNCT[3] = { 150, 160, 176 };
-static const unsigned char COLOR_OPERATOR[3] = { 196, 202, 214 };
+static unsigned char COLOR_TEXT[3] = { 212, 218, 228 };
+static unsigned char COLOR_COMMENT[3] = { 106, 153, 85 };
+static unsigned char COLOR_NOTE[3] = { 232, 192, 96 };
+static unsigned char COLOR_DOC_TAG[3] = { 118, 176, 150 };
+static unsigned char COLOR_STRING[3] = { 206, 145, 120 };
+static unsigned char COLOR_ESCAPE[3] = { 215, 186, 125 };
+static unsigned char COLOR_FORMAT[3] = { 86, 200, 214 };
+static unsigned char COLOR_NUMBER[3] = { 181, 206, 168 };
+static unsigned char COLOR_CONTROL[3] = { 197, 134, 192 };
+static unsigned char COLOR_KEYWORD[3] = { 86, 156, 214 };
+static unsigned char COLOR_TYPE[3] = { 78, 201, 176 };
+static unsigned char COLOR_FUNCTION[3] = { 220, 220, 170 };
+static unsigned char COLOR_MACRO[3] = { 189, 160, 235 };
+static unsigned char COLOR_CONSTANT[3] = { 79, 193, 255 };
+static unsigned char COLOR_MEMBER[3] = { 156, 220, 254 };
+static unsigned char COLOR_DIRECTIVE[3] = { 197, 134, 192 };
+static unsigned char COLOR_INCLUDE[3] = { 206, 145, 120 };
+static unsigned char COLOR_PUNCT[3] = { 150, 160, 176 };
+static unsigned char COLOR_OPERATOR[3] = { 196, 202, 214 };
+
+static const unsigned char SYNTAX_DARK[19][3] = { {212,218,228}, {106,153,85}, {232,192,96}, {118,176,150}, {206,145,120}, {215,186,125}, {86,200,214}, {181,206,168}, {197,134,192}, {86,156,214}, {78,201,176}, {220,220,170}, {189,160,235}, {79,193,255}, {156,220,254}, {197,134,192}, {206,145,120}, {150,160,176}, {196,202,214} };
+static const unsigned char SYNTAX_LIGHT[19][3] = { {30,34,42}, {0,128,0}, {160,110,0}, {0,110,90}, {163,21,21}, {170,90,0}, {0,120,150}, {9,134,88}, {175,0,219}, {0,80,200}, {38,127,153}, {121,94,38}, {120,60,180}, {0,112,193}, {0,16,128}, {175,0,219}, {163,21,21}, {80,90,110}, {60,66,80} };
+
+void code_syntax_set_light(int light) {
+    unsigned char *targets[19] = { COLOR_TEXT, COLOR_COMMENT, COLOR_NOTE, COLOR_DOC_TAG, COLOR_STRING, COLOR_ESCAPE, COLOR_FORMAT, COLOR_NUMBER, COLOR_CONTROL, COLOR_KEYWORD, COLOR_TYPE, COLOR_FUNCTION, COLOR_MACRO, COLOR_CONSTANT, COLOR_MEMBER, COLOR_DIRECTIVE, COLOR_INCLUDE, COLOR_PUNCT, COLOR_OPERATOR };
+    const unsigned char (*set)[3] = light ? SYNTAX_LIGHT : SYNTAX_DARK;
+    for (int i = 0; i < 19; i++) memcpy(targets[i], set[i], 3);
+}
 
 static const char *const g_control_words[] = {
     "break", "case", "catch", "continue", "default", "do", "else", "for", "goto",
