@@ -60,17 +60,17 @@ static void ensure_ready(void) {
 
     g_title_tex = ui_make_text_texture("Unsaved changes", FONT_WEIGHT_BOLD, 16, &g_title_w, &g_title_h);
 
-    g_btn_save = labeled_button_create("Save", FONT_WEIGHT_REGULAR, 13, 18, 8, 4,
+    g_btn_save = labeled_button_create("Save", FONT_WEIGHT_REGULAR, 13, 18, 5, 4,
                                         UI_COLOR_BUTTON_BLUE.r, UI_COLOR_BUTTON_BLUE.g, UI_COLOR_BUTTON_BLUE.b);
     g_save_bg  = window_create_texture(g_btn_save.shape_img.pixels, g_btn_save.shape_img.px_w, g_btn_save.shape_img.px_h);
     g_save_txt = labeled_button_text_texture(&g_btn_save);
 
-    g_btn_dont_save = labeled_button_create("Don't Save", FONT_WEIGHT_REGULAR, 13, 18, 8, 4,
+    g_btn_dont_save = labeled_button_create("Don't Save", FONT_WEIGHT_REGULAR, 13, 18, 5, 4,
                                              UI_COLOR_GRAY_MUTED.r, UI_COLOR_GRAY_MUTED.g, UI_COLOR_GRAY_MUTED.b);
     g_dont_save_bg  = window_create_texture(g_btn_dont_save.shape_img.pixels, g_btn_dont_save.shape_img.px_w, g_btn_dont_save.shape_img.px_h);
     g_dont_save_txt = labeled_button_text_texture(&g_btn_dont_save);
 
-    g_btn_cancel = labeled_button_create("Cancel", FONT_WEIGHT_REGULAR, 13, 18, 8, 4,
+    g_btn_cancel = labeled_button_create("Cancel", FONT_WEIGHT_REGULAR, 13, 18, 5, 4,
                                           UI_COLOR_GRAY_MUTED.r, UI_COLOR_GRAY_MUTED.g, UI_COLOR_GRAY_MUTED.b);
     g_cancel_bg  = window_create_texture(g_btn_cancel.shape_img.pixels, g_btn_cancel.shape_img.px_w, g_btn_cancel.shape_img.px_h);
     g_cancel_txt = labeled_button_text_texture(&g_btn_cancel);

@@ -119,6 +119,8 @@ static int g_entry_capacity = 0;
 static int g_entry_count = 0;
 static int g_scroll_dragging = 0;
 static int g_press_index = -1;
+static int g_touch_area, g_touch_y, g_touch_moved;
+static float g_fling;
 static int g_press_moved = 0;
 static int g_rename_index = -1;
 static int g_rename_is_new = 0;
@@ -332,7 +334,7 @@ static void rebuild_breadcrumb(void) {
             add_crumb(drive, drive_root);
             add_crumb_parts(drive_root, g_current_path + 2);
         } else {
-            add_crumb("/", "/");
+            add_crumb("Device", "/");
             add_crumb_parts("/", g_current_path);
         }
     } else {
@@ -794,7 +796,7 @@ static int open_common(file_manager_root_t root, file_manager_callback_t callbac
         g_root_label[sizeof(g_root_label) - 1] = '\0';
     } else {
         snprintf(g_root_path, sizeof(g_root_path), "/");
-        snprintf(g_root_label, sizeof(g_root_label), "/");
+        snprintf(g_root_label, sizeof(g_root_label), "Device");
     }
 
     g_search_field.text[0] = '\0';
@@ -1073,6 +1075,31 @@ void file_manager_update(int window_w, int window_h) {
 
     int touch = window_pointer_is_touch();
     int pressed = window_mouse_left_just_pressed() && !g_scroll_dragging && g_rename_index < 0;
+    if (touch && g_rename_index < 0 && !g_scroll_dragging) {
+        int max_scroll = content_h > grid_h ? content_h - grid_h : 0;
+        int in_grid = mx >= grid_x && mx < grid_x + grid_w - UI_SCROLLBAR_WIDTH && my >= grid_y && my < grid_y + grid_h;
+        float dt = window_get_delta_time();
+        if (dt > 0.05f) dt = 0.05f;
+        if (pressed && in_grid) { g_touch_area = 1; g_touch_y = my; g_touch_moved = 0; g_fling = 0.0f; }
+        if (g_touch_area && window_mouse_left_down()) {
+            if (!g_touch_moved && abs(my - g_touch_y) > 8) g_touch_moved = 1;
+            if (g_touch_moved) {
+                int delta = window_mouse_delta_y();
+                g_scroll_offset -= delta;
+                g_press_moved = 1;
+                if (dt > 0.0f) g_fling = g_fling * 0.6f + ((float)(-delta) / dt) * 0.4f;
+            }
+        } else {
+            if (g_touch_area) { g_touch_area = 0; if (!g_touch_moved) g_fling = 0.0f; }
+            if (g_fling > 1.0f || g_fling < -1.0f) {
+                g_scroll_offset += (int)(g_fling * dt);
+                g_fling *= 1.0f - 4.0f * dt;
+                if (g_scroll_offset < 0 || g_scroll_offset > max_scroll) g_fling = 0.0f;
+            } else g_fling = 0.0f;
+        }
+        if (g_scroll_offset < 0) g_scroll_offset = 0;
+        if (g_scroll_offset > max_scroll) g_scroll_offset = max_scroll;
+    }
     int activate = -1;
     int rename_x = 0;
     int rename_y = 0;
@@ -1321,7 +1348,7 @@ void file_manager_draw(int window_w, int window_h) {
             int label_x = cell_x + (CELL_W - e->label_w) / 2;
             int label_y = icon_area_y + GRID_ICON_SIZE + 6;
             int clip_top = label_y > grid_y ? label_y : grid_y;
-            int clip_bottom = label_y + LABEL_FONT_SIZE + 4;
+            int clip_bottom = label_y + e->label_h + 2;
             if (clip_bottom > grid_y + grid_h) clip_bottom = grid_y + grid_h;
             if (clip_bottom > clip_top) {
                 window_set_clip_rect(cell_x + 2, clip_top, CELL_W - 4, clip_bottom - clip_top);

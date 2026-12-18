@@ -27,11 +27,24 @@
 #define TEXT_FIELD_PADDING 8
 #define CARET_BLINK_MS 530
 
+int text_field_caret_visible(text_field_t *field) {
+    unsigned now = window_ticks();
+    if (field->cursor_pos != field->_last_cursor || field->focused != field->_last_focus) {
+        field->_last_cursor = field->cursor_pos;
+        field->_last_focus = field->focused;
+        field->_caret_tick = now;
+    }
+    return (now / CARET_BLINK_MS) % 2 == 0 || now - field->_caret_tick < 600u;
+}
+
 void text_field_init(text_field_t *field) {
     field->text[0] = '\0';
     field->cursor_pos = 0;
     field->scroll_offset = 0;
     field->focused = 0;
+    field->_caret_tick = 0;
+    field->_last_cursor = 0;
+    field->_last_focus = 0;
 
     field->_cache_bg_tex = NULL;
     field->_cache_text_tex = NULL;
@@ -247,7 +260,7 @@ void text_field_draw(text_field_t *field, int x, int y, int w, int h,
 
     if (field->focused) {
         ui_kit_outline(x, y, w, h, TEXT_FIELD_CORNER_RADIUS, UI_RGB(UI_COLOR_ACCENT_BRIGHT));
-        if ((window_ticks() / CARET_BLINK_MS) % 2 == 0) {
+        if (text_field_caret_visible(field)) {
             int caret_x = x + TEXT_FIELD_PADDING - scroll + origin +
                           font_caret_x(field->text, FONT_WEIGHT_REGULAR, font_pixel_size, field->cursor_pos);
             int caret_h = font_pixel_size + 4;

@@ -24,7 +24,7 @@
 
 #define UI_BUTTON_RADIUS      3
 #define UI_BUTTON_PADDING_X  14
-#define UI_BUTTON_PADDING_Y   6
+#define UI_BUTTON_PADDING_Y   4
 
 window_texture_t *ui_make_text_texture(const char *text, font_weight_t weight,
                                         int pixel_size, int *out_w, int *out_h);

@@ -37,6 +37,7 @@
 
 #define MAX_DOCS 12
 #define TOOLBAR_H 38
+#define TAB_CTRL_W 30
 #define BAR_ROW_H 34
 #define QUICK_H 36
 #define STATUS_H 26
@@ -220,7 +221,13 @@ static void switch_doc(int index) {
     }
 }
 
+static float g_metric_scale = 0.0f;
+
 static int ensure_doc(void) {
+    if (g_char_w32 <= 0 || g_metric_scale != font_get_scale()) {
+        g_metric_scale = font_get_scale();
+        apply_font(g_font_px);
+    }
     if (g_doc_active >= 0) return 1;
     if (g_doc_count == 0) {
         doc_t *doc = doc_create();
@@ -1424,6 +1431,38 @@ static void ensure_numbers_metrics(void) {
     if (g_num_w < 5) g_num_w = g_num_px * 6 / 10;
 }
 
+#define TOOLBAR_START_OPEN 1
+#if defined(__ANDROID__)
+#undef TOOLBAR_START_OPEN
+#define TOOLBAR_START_OPEN 0
+#elif defined(__APPLE__)
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#undef TOOLBAR_START_OPEN
+#define TOOLBAR_START_OPEN 0
+#endif
+#endif
+
+static int g_tool_open = TOOLBAR_START_OPEN;
+static float g_tool_anim = (float)TOOLBAR_START_OPEN;
+static float g_ctrl_anim[3];
+
+static int toolbar_height(void) { return (int)(TOOLBAR_H * g_tool_anim + 0.5f); }
+
+static int tab_ctrl_count(void) { return g_tool_open ? 1 : 3; }
+
+static int tab_ctrl_total(void) { return TAB_CTRL_W * tab_ctrl_count() + 8; }
+
+static rect_t tab_ctrl_rect(int index) {
+    int tab_h = g_tabs_ready ? g_doc_tabs.style.height : 28;
+    rect_t r;
+    r.w = TAB_CTRL_W - 4;
+    r.h = tab_h - 8;
+    r.x = g_lay.x + g_lay.w - 6 - (index + 1) * TAB_CTRL_W + 2;
+    r.y = g_lay.tab_y + 4;
+    return r;
+}
+
 static void compute_layout(int x, int y, int w, int h) {
     doc_t *doc = cur();
     int lines = doc != NULL ? code_buffer_line_count(&doc->buf) : 1, digits = 1, tab_h = g_tabs_ready ? g_doc_tabs.style.height : 28;
@@ -1431,7 +1470,7 @@ static void compute_layout(int x, int y, int w, int h) {
     for (int n = lines; n >= 10; n /= 10) digits++;
     if (digits < 3) digits = 3;
     g_lay.x = x; g_lay.y = y; g_lay.w = w; g_lay.h = h;
-    g_lay.tab_y = y + TOOLBAR_H;
+    g_lay.tab_y = y + toolbar_height();
     g_lay.bar_y = g_lay.tab_y + tab_h;
     g_lay.bar_h = bar_height();
     g_lay.quick_y = g_lay.bar_y + g_lay.bar_h;
@@ -1776,7 +1815,7 @@ static void handle_pinch(void) {
         int i = 0;
         float root = distance;
         if (root > 0.0f) { root = distance / 2.0f + 1.0f; for (i = 0; i < 12; i++) root = 0.5f * (root + distance / root); }
-        if (!g_pinching) { g_pinching = 1; g_pinch_start = root < 1.0f ? 1.0f : root; g_pinch_px = g_font_px; }
+        if (!g_pinching) { g_pinching = 1; g_press_in_area = 0; g_selecting = 0; g_fling_vy = 0.0f; g_pinch_start = root < 1.0f ? 1.0f : root; g_pinch_px = g_font_px; }
         else {
             int px = (int)((float)g_pinch_px * root / g_pinch_start + 0.5f);
             if (px != g_font_px) set_zoom(px);
@@ -1962,6 +2001,11 @@ static void update_quick(int press, int down, int released) {
 
 static void update_toolbar(int press) {
     int mx = window_mouse_x(), my = window_mouse_y(), hot = -1;
+    if (g_tool_anim < 0.95f) {
+        for (int i = 0; i < B_COUNT; i++) g_btn_anim[i] = 0.0f;
+        g_hot_button = -1;
+        return;
+    }
     float dt = window_get_delta_time();
     (void)dt;
     for (int i = 0; i < B_COUNT; i++) {
@@ -2120,7 +2164,18 @@ static void draw_code_area(doc_t *doc) {
     size_t sel_a, sel_b;
     const code_symbols_t *headers = code_complete_headers();
     int area_w = g_lay.w - UI_SCROLLBAR_WIDTH;
-    int blink_on = ((window_ticks() / 530u) % 2u) == 0u || window_ticks() - doc->edit_tick < 450u;
+    static size_t last_cursor = (size_t)-1;
+    static int last_focus = 0;
+    static const doc_t *last_doc = NULL;
+    static unsigned caret_tick = 0;
+    int blink_on;
+    if (doc->cursor != last_cursor || g_has_focus != last_focus || doc != last_doc) {
+        last_cursor = doc->cursor;
+        last_focus = g_has_focus;
+        last_doc = doc;
+        caret_tick = window_ticks();
+    }
+    blink_on = ((window_ticks() / 530u) % 2u) == 0u || window_ticks() - doc->edit_tick < 450u || window_ticks() - caret_tick < 600u;
     if (first < 0) first = 0;
     if (last > total) last = total;
     sel_range(doc, &sel_a, &sel_b);
@@ -2397,6 +2452,8 @@ static void draw_signature(doc_t *doc) {
 }
 
 static void draw_toolbar(doc_t *doc) {
+    if (g_tool_anim < 0.02f) return;
+    window_set_clip_rect(g_lay.x, g_lay.y, g_lay.w, toolbar_height());
     fill(g_lay.x, g_lay.y, g_lay.w, TOOLBAR_H, UI_COLOR_HEADER);
     fill(g_lay.x, g_lay.y + TOOLBAR_H - 1, g_lay.w, 1, UI_COLOR_SURFACE_BORDER);
     for (int i = 0; i < B_COUNT; i++) {
@@ -2426,12 +2483,55 @@ static void draw_toolbar(doc_t *doc) {
             }
         }
     }
+    window_set_clip_rect(g_lay.x, g_lay.y, g_lay.w, g_lay.h);
+}
+
+static void update_tab_controls(int press) {
+    int mx = window_mouse_x(), my = window_mouse_y();
+    float dt = window_get_delta_time();
+    float target = g_tool_open ? 1.0f : 0.0f;
+    g_tool_anim += (target - g_tool_anim) * (dt * 14.0f > 1.0f ? 1.0f : dt * 14.0f);
+    if (g_tool_anim > 0.995f && g_tool_open) g_tool_anim = 1.0f;
+    if (g_tool_anim < 0.005f && !g_tool_open) g_tool_anim = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        rect_t r = tab_ctrl_rect(i);
+        int active = i < tab_ctrl_count();
+        int over = active && in_rect(r, mx, my);
+        g_ctrl_anim[i] = ui_kit_approach(g_ctrl_anim[i], over ? 1.0f : 0.0f, 10.0f);
+        if (over) window_set_cursor(4);
+        if (over && press) {
+            g_press_in_area = 0;
+            if (i == 0) g_tool_open = !g_tool_open;
+            else if (i == 1) do_zoom(1);
+            else do_zoom(-1);
+        }
+    }
+}
+
+static void draw_tab_controls(void) {
+    for (int i = 0; i < tab_ctrl_count(); i++) {
+        rect_t r = tab_ctrl_rect(i);
+        float a = g_ctrl_anim[i];
+        int pressed = a > 0.5f && window_mouse_left_down() && in_rect(r, window_mouse_x(), window_mouse_y());
+        ui_color_t c = a > 0.4f ? UI_COLOR_ACCENT_BRIGHT : UI_COLOR_TEXT_MUTED;
+        if (a > 0.02f) {
+            ui_color_t f = UI_COLOR_SURFACE_CONTROL;
+            ui_kit_fill_corners(r.x, r.y, r.w, r.h, 6, 1, 1, f.r, f.g, f.b, (int)(a * 255.0f));
+        }
+        if (i == 0) {
+            icon_atlas_draw_tinted(g_tool_open ? ICON_chevron_up : ICON_chevron_down, r.x + (r.w - 16) / 2, r.y + (r.h - 16) / 2 + (pressed ? 1 : 0), 16, c.r, c.g, c.b);
+        } else {
+            const char *label = i == 1 ? "A+" : "A-";
+            int tw = ui_kit_text_width(label, 13);
+            text_at(label, 13, r.x + (r.w - tw) / 2, text_center_y(r.y, r.h, 13) + (pressed ? 1 : 0), c);
+        }
+    }
 }
 
 static void draw_toolbar_title(doc_t *doc) {
     char info[200];
     int right = g_lay.x + g_lay.w - 12, w;
-    if (doc == NULL) return;
+    if (doc == NULL || g_tool_anim < 0.95f) return;
     snprintf(info, sizeof(info), "%d %s", g_font_px, tr("px"));
     w = ui_kit_text_width(info, 12);
     if (g_lay.w > 700) text_at(info, 12, right - w, text_center_y(g_lay.y, TOOLBAR_H, 12), UI_COLOR_TEXT_FAINT);
@@ -2636,7 +2736,9 @@ void code_editor_update(int x, int y, int w, int h) {
         window_stop_text_input();
     }
 
-    ui_tabs_update(&g_doc_tabs, x, g_lay.tab_y, w);
+    update_tab_controls(press);
+    compute_layout(x, y, w, h);
+    ui_tabs_update(&g_doc_tabs, x, g_lay.tab_y, w - tab_ctrl_total());
     {
         int close_index = ui_tabs_close_clicked_index(&g_doc_tabs);
         int clicked = ui_tabs_clicked_index(&g_doc_tabs);
@@ -2645,7 +2747,7 @@ void code_editor_update(int x, int y, int w, int h) {
     }
 
     if (press && inside) {
-        rect_t toolbar = { x, y, w, TOOLBAR_H };
+        rect_t toolbar = { x, y, w, toolbar_height() };
         if (in_rect(toolbar, mx, my)) g_press_in_area = 0;
     }
     update_toolbar(press);
@@ -2731,7 +2833,8 @@ void code_editor_draw(int x, int y, int w, int h) {
     draw_quick();
     draw_toolbar(doc);
     draw_toolbar_title(doc);
-    ui_tabs_draw(&g_doc_tabs, x, g_lay.tab_y, w);
+    ui_tabs_draw(&g_doc_tabs, x, g_lay.tab_y, w - tab_ctrl_total());
+    draw_tab_controls();
     draw_status(doc);
     draw_signature(doc);
     draw_popup();

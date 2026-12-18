@@ -35,9 +35,14 @@ typedef struct {
     unsigned _cache_theme;
     int   _font_size;
     int   _cache_focus;
+    unsigned _caret_tick;
+    int   _last_cursor;
+    int   _last_focus;
 } text_field_t;
 
 void text_field_init(text_field_t *field);
+
+int text_field_caret_visible(text_field_t *field);
 
 void text_field_free(text_field_t *field);
 

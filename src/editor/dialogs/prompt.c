@@ -63,8 +63,8 @@ static void make_visuals(const char *title, const char *ok_label, int danger) {
     g_title_tex = ui_make_text_texture(title, FONT_WEIGHT_BOLD, 16, &g_title_w, &g_title_h);
     if (!g_input_mode) g_message_tex = ui_make_text_texture(g_message, FONT_WEIGHT_REGULAR, 13, &g_message_w, &g_message_h);
     ui_color_t main = danger ? UI_COLOR_DANGER_BG : UI_COLOR_BUTTON_BLUE;
-    g_ok = labeled_button_create(ok_label, FONT_WEIGHT_REGULAR, 13, 18, 8, 4, UI_RGB(main));
-    g_cancel = labeled_button_create(tr("Cancel"), FONT_WEIGHT_REGULAR, 13, 18, 8, 4, UI_RGB(UI_COLOR_GRAY_MUTED));
+    g_ok = labeled_button_create(ok_label, FONT_WEIGHT_REGULAR, 13, 18, 5, 4, UI_RGB(main));
+    g_cancel = labeled_button_create(tr("Cancel"), FONT_WEIGHT_REGULAR, 13, 18, 5, 4, UI_RGB(UI_COLOR_GRAY_MUTED));
     g_ok_bg = window_create_texture(g_ok.shape_img.pixels, g_ok.shape_img.px_w, g_ok.shape_img.px_h);
     g_ok_txt = labeled_button_text_texture(&g_ok);
     g_cancel_bg = window_create_texture(g_cancel.shape_img.pixels, g_cancel.shape_img.px_w, g_cancel.shape_img.px_h);

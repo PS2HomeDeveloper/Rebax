@@ -106,9 +106,9 @@ static void ensure_ready(void) {
     for (int s = 0; s < 4; s++)
         g_state_tex[s] = ui_make_text_texture(STATE_TEXT[s], FONT_WEIGHT_REGULAR, 12, &g_state_w[s], &g_state_h[s]);
 
-    g_install_btn = labeled_button_create("Install", FONT_WEIGHT_REGULAR, 13, 14, 6, 4,
+    g_install_btn = labeled_button_create("Install", FONT_WEIGHT_REGULAR, 13, 14, 5, 4,
                                           UI_COLOR_BUTTON_BLUE.r, UI_COLOR_BUTTON_BLUE.g, UI_COLOR_BUTTON_BLUE.b);
-    g_remove_btn = labeled_button_create("Uninstall", FONT_WEIGHT_REGULAR, 13, 14, 6, 4, UI_RGB(UI_COLOR_DANGER_BG));
+    g_remove_btn = labeled_button_create("Uninstall", FONT_WEIGHT_REGULAR, 13, 14, 5, 4, UI_RGB(UI_COLOR_DANGER_BG));
     if (g_install_btn.width > 0) {
         g_install_shape = window_create_texture(g_install_btn.shape_img.pixels, g_install_btn.shape_img.px_w, g_install_btn.shape_img.px_h);
         g_install_text = labeled_button_text_texture(&g_install_btn);

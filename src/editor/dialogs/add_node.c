@@ -85,12 +85,12 @@ static void ensure_ready(void) {
 
     g_title_tex = ui_make_text_texture("Add Node", FONT_WEIGHT_BOLD, 17, &g_title_w, &g_title_h);
 
-    g_cancel_btn = labeled_button_create("Cancel", FONT_WEIGHT_REGULAR, 15, 14, 6, 3,
+    g_cancel_btn = labeled_button_create("Cancel", FONT_WEIGHT_REGULAR, 15, 14, 4, 3,
                                           UI_COLOR_BUTTON_BLUE.r, UI_COLOR_BUTTON_BLUE.g, UI_COLOR_BUTTON_BLUE.b);
     g_cancel_btn_tex = window_create_texture(g_cancel_btn.shape_img.pixels, g_cancel_btn.shape_img.px_w, g_cancel_btn.shape_img.px_h);
     g_cancel_txt_tex = labeled_button_text_texture(&g_cancel_btn);
 
-    g_add_btn = labeled_button_create("Add", FONT_WEIGHT_REGULAR, 15, 14, 6, 3,
+    g_add_btn = labeled_button_create("Add", FONT_WEIGHT_REGULAR, 15, 14, 4, 3,
                                        UI_COLOR_BUTTON_BLUE.r, UI_COLOR_BUTTON_BLUE.g, UI_COLOR_BUTTON_BLUE.b);
     g_add_btn_tex = window_create_texture(g_add_btn.shape_img.pixels, g_add_btn.shape_img.px_w, g_add_btn.shape_img.px_h);
     g_add_txt_tex = labeled_button_text_texture(&g_add_btn);

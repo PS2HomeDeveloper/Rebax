@@ -31,6 +31,9 @@ typedef struct {
     unsigned char *data;
     stbtt_fontinfo info;
     int ok;
+    int ink_ready;
+    int ink_top;
+    int ink_bottom;
 } face_t;
 
 static const char *const g_face_files[FACE_COUNT] = {
@@ -62,6 +65,7 @@ int font_init(void) {
 #define FONT_SIZE_BOOST 4
 static float g_scale = 1.0f;
 void font_set_scale(float scale) { g_scale = scale < 0.5f ? 0.5f : scale; }
+float font_get_scale(void) { return g_scale; }
 static int scaled_px(int pixel_size) { return (int)((pixel_size + FONT_SIZE_BOOST) * g_scale + 0.5f); }
 
 static int primary_face(font_weight_t weight) {
@@ -96,6 +100,38 @@ typedef struct {
     int fallback_used;
 } layout_t;
 
+
+static void face_ink_extent(face_t *face) {
+    int top = 0, bottom = 0;
+    if (face->ink_ready) return;
+    for (int cp = 0x0621; cp <= 0xFEFC; cp++) {
+        int x0, y0, x1, y1;
+        if (cp > 0x064A && cp < 0xFE80) { cp = 0xFE7F; continue; }
+        if (stbtt_FindGlyphIndex(&face->info, cp) == 0) continue;
+        if (!stbtt_GetCodepointBox(&face->info, cp, &x0, &y0, &x1, &y1)) continue;
+        if (y1 > top) top = y1;
+        if (y0 < bottom) bottom = y0;
+    }
+    face->ink_top = top;
+    face->ink_bottom = -bottom;
+    face->ink_ready = 1;
+}
+
+static void line_extent(int pf, int ff, float pscale, float fscale, int *ascent, int *descent) {
+    int a, d, g;
+    stbtt_GetFontVMetrics(&g_faces[pf].info, &a, &d, &g);
+    *ascent = (int)(a * pscale);
+    *descent = (int)(-d * pscale);
+    if (ff >= 0) {
+        int fa, fd;
+        face_ink_extent(&g_faces[ff]);
+        fa = (int)(g_faces[ff].ink_top * fscale + 0.999f);
+        fd = (int)(g_faces[ff].ink_bottom * fscale + 0.999f);
+        if (fa > *ascent) *ascent = fa;
+        if (fd > *descent) *descent = fd;
+    }
+}
+
 static void layout_free(layout_t *l) {
     free(l->glyphs);
     l->glyphs = NULL;
@@ -121,16 +157,7 @@ static int layout_build(const char *text, font_weight_t weight, int pixel_size, 
     out->glyphs = (glyph_t *)calloc((size_t)(n > 0 ? n : 1), sizeof(glyph_t));
     if (out->glyphs == NULL) { if (cps != stack_cps) free(cps); return 0; }
 
-    int pa, pd, pg;
-    stbtt_GetFontVMetrics(pinfo, &pa, &pd, &pg);
-    out->ascent = (int)(pa * pscale);
-    out->descent = (int)(-pd * pscale);
-    if (ff >= 0) {
-        int a, d, lg;
-        stbtt_GetFontVMetrics(&g_faces[ff].info, &a, &d, &lg);
-        if ((int)(a * fscale) > out->ascent) out->ascent = (int)(a * fscale);
-        if ((int)(-d * fscale) > out->descent) out->descent = (int)(-d * fscale);
-    }
+    line_extent(pf, ff, pscale, fscale, &out->ascent, &out->descent);
 
     for (int i = 0; i < n; i++) {
         int cp = cps[i].cp;
@@ -258,15 +285,9 @@ int font_line_height(font_weight_t weight, int pixel_size) {
     stbtt_fontinfo *pinfo = &g_faces[pf].info;
     float pscale = stbtt_ScaleForPixelHeight(pinfo, (float)px);
     float em_px = pscale / stbtt_ScaleForMappingEmToPixels(pinfo, 1.0f);
-    int a, d, g;
-    stbtt_GetFontVMetrics(pinfo, &a, &d, &g);
-    int asc = (int)(a * pscale), desc = (int)(-d * pscale);
-    if (ff >= 0) {
-        float fscale = stbtt_ScaleForMappingEmToPixels(&g_faces[ff].info, em_px);
-        stbtt_GetFontVMetrics(&g_faces[ff].info, &a, &d, &g);
-        if ((int)(a * fscale) > asc) asc = (int)(a * fscale);
-        if ((int)(-d * fscale) > desc) desc = (int)(-d * fscale);
-    }
+    int asc, desc;
+    float fscale = ff >= 0 ? stbtt_ScaleForMappingEmToPixels(&g_faces[ff].info, em_px) : 0.0f;
+    line_extent(pf, ff, pscale, fscale, &asc, &desc);
     return (int)((asc + desc + 1) / g_scale + 0.999f);
 }
 

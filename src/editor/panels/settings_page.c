@@ -51,7 +51,6 @@ static int draw_language(int x, int y, int w);
 static int draw_scale(int x, int y, int w);
 static int draw_mode(int x, int y, int w);
 static int draw_colour(int x, int y, int w);
-static int draw_saving(int x, int y, int w);
 static int draw_packages(int x, int y, int w);
 static int draw_about(int x, int y, int w);
 
@@ -62,7 +61,6 @@ static const group_t g_groups[] = {
     {CAT_APPEARANCE, "Interface size", "size scale zoom bigger smaller ui حجم", draw_scale},
     {CAT_APPEARANCE, "Appearance mode", "mode light dark system day night theme فاتح داكن وضع", draw_mode},
     {CAT_APPEARANCE, "Colour", "color colour theme palette accent لون", draw_colour},
-    {CAT_EDITOR, "Saving", "save autosave shortcut ctrl حفظ", draw_saving},
     {CAT_PACKAGES, "Installed packages", "packages install uninstall storage platform حزم", draw_packages},
     {CAT_ABOUT, "Rebax Engine", "about version license copyright", draw_about}
 };
@@ -297,15 +295,6 @@ static int draw_colour(int x, int y, int w) {
     }
     y += ((count + cols - 1) / cols) * (cell_h + label_h + gap) - gap;
     return y + 2;
-}
-
-static int draw_saving(int x, int y, int w) {
-    ui_color_t muted = UI_COLOR_TEXT_MUTED;
-    (void)w;
-    text_c("Autosave is set for each project in Project Settings.", 14, x, y, &muted);
-    y += 28;
-    text_c("Ctrl+S saves the current scene or script. Ctrl+Shift+S saves everything.", 13, x, y, &muted);
-    return y + 22;
 }
 
 static int draw_packages(int x, int y, int w) {

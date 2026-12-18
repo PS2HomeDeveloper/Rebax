@@ -43,21 +43,24 @@ int ui_search_box(text_field_t *field, int x, int y, int w, int h, const char *p
     ui_kit_round_box(x, y, w, h, h / 2, UI_RGB(UI_COLOR_SURFACE_BASE),
                      UI_RGB(field->focused ? UI_COLOR_ACCENT_BRIGHT : UI_COLOR_SURFACE_BORDER));
     icon_atlas_draw_tinted(ICON_search, x + h / 2 - 2, y + (h - 16) / 2, 16, UI_RGB(UI_COLOR_TEXT_MUTED));
-    if (field->text[0] == '\0') {
-        ui_kit_text(placeholder, 13, text_x, y + (h - ui_kit_text_height("Ag", 13)) / 2, UI_RGB(UI_COLOR_TEXT_DISABLED));
-    } else {
+    {
         char fitted[TEXT_FIELD_MAX_LEN];
-        int tw, ox;
-        ui_kit_fit_text(field->text, 14, area, fitted, (int)sizeof(fitted));
-        tw = ui_kit_text_width(fitted, 14);
-        ox = (font_text_is_rtl(fitted) && tw <= area) ? area - tw : 0;
-        ui_kit_text(fitted, 14, text_x + ox, y + (h - ui_kit_text_height(fitted, 14)) / 2, UI_RGB(UI_COLOR_TEXT_BRIGHT));
-        if (field->focused && (window_ticks() / 530u) % 2u == 0u) {
-            int cx = text_x + ox + (strcmp(fitted, field->text) == 0
-                     ? font_caret_x(field->text, FONT_WEIGHT_REGULAR, 14, field->cursor_pos) : tw) + 1;
-            window_fill_rect(cx, y + (h - 18) / 2, 1, 18, UI_RGB(UI_COLOR_ACCENT_BRIGHT));
+        int tw = 0, ox = 0, caret_offset = 0;
+        fitted[0] = '\0';
+        if (field->text[0] != '\0') {
+            ui_kit_fit_text(field->text, 14, area, fitted, (int)sizeof(fitted));
+            tw = ui_kit_text_width(fitted, 14);
+            ox = (font_text_is_rtl(fitted) && tw <= area) ? area - tw : 0;
+            ui_kit_text(fitted, 14, text_x + ox, y + (h - ui_kit_text_height(fitted, 14)) / 2, UI_RGB(UI_COLOR_TEXT_BRIGHT));
+            caret_offset = strcmp(fitted, field->text) == 0
+                           ? font_caret_x(field->text, FONT_WEIGHT_REGULAR, 14, field->cursor_pos) : tw;
+        } else {
+            ui_kit_text(placeholder, 13, text_x, y + (h - ui_kit_text_height("Ag", 13)) / 2, UI_RGB(UI_COLOR_TEXT_DISABLED));
         }
-        {
+        if (field->focused && text_field_caret_visible(field)) {
+            window_fill_rect(text_x + ox + caret_offset + 1, y + (h - 18) / 2, 2, 18, UI_RGB(UI_COLOR_ACCENT_BRIGHT));
+        }
+        if (field->text[0] != '\0') {
             int hover = interactive && ui_kit_hover(clear_x, y + 3, clear_w, h - 6);
             ui_color_t c = hover ? UI_COLOR_TEXT_BRIGHT : UI_COLOR_TEXT_MUTED;
             icon_atlas_draw_tinted(ICON_close, clear_x + (clear_w - 14) / 2, y + (h - 14) / 2, 14, UI_RGB(c));

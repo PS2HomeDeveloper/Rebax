@@ -33,6 +33,7 @@ typedef struct {
 int font_init(void);
 
 void font_set_scale(float scale);
+float font_get_scale(void);
 
 font_text_image_t font_render_text(const char *text, font_weight_t weight,
                                     int pixel_size);
