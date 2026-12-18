@@ -53,6 +53,8 @@ typedef struct {
     int extracting;
     int remove;
     int owned;
+    unsigned long long bytes_done;
+    unsigned long long bytes_total;
 } pkg_row_t;
 
 void package_manager_init(void);
@@ -73,6 +75,9 @@ pkg_state_t package_platform_state(int platform);
 int package_install_arch(int platform, int arch);
 int package_install_platform(int platform);
 int package_install_host_compiler(void);
+int package_run_arch(int platform);
+pkg_state_t package_run_state(int platform);
+int package_install_for_run(int platform);
 int package_uninstall_arch(int platform, int arch);
 int package_uninstall_platform(int platform);
 

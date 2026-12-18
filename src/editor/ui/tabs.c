@@ -137,7 +137,7 @@ void ui_tabs_draw(const ui_tabs_t *tabs, int x, int y, int w) {
         ui_color_t label_color = selected ? UI_COLOR_TEXT_BRIGHT : ui_kit_blend(UI_COLOR_TEXT_MUTED, UI_COLOR_TEXT_BRIGHT, level);
         if (tabs->style.flat) {
             if (level > 0.01f && !selected) window_fill_rect_alpha(tab_x, y + 3, width, height - 6, UI_RGB(UI_COLOR_SURFACE_CONTROL), (unsigned char)(level * 150));
-            if (selected) window_fill_rect(tab_x + 4, y + height - 2, width - 8, 2, UI_RGB(UI_COLOR_ACCENT_BRIGHT));
+            if (selected) window_fill_rect(tab_x + 5, y + 1, width - 10, 2, UI_RGB(UI_COLOR_ACCENT_BRIGHT));
         } else if (selected) {
             ui_kit_fill_corners(tab_x, y + 1, width, height - 1, 5, 1, 0, UI_RGB(UI_COLOR_PANEL_BG), 255);
             window_fill_rect(tab_x + 5, y + 1, width - 10, 2, UI_RGB(UI_COLOR_ACCENT_BRIGHT));
@@ -146,7 +146,7 @@ void ui_tabs_draw(const ui_tabs_t *tabs, int x, int y, int w) {
         }
         if (cache->label_tex != NULL) {
             window_draw_texture_tinted(cache->label_tex, tab_x + tabs->style.padding_x,
-                                       y + (height - cache->label_h) / 2 + (tabs->style.flat ? -1 : 1),
+                                       y + (height - cache->label_h) / 2 + 1,
                                        cache->label_w, cache->label_h, UI_RGB(label_color));
         }
         if (cache->closable) {

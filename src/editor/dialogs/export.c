@@ -229,9 +229,9 @@ static void start_export(void) {
     }
     if (!g_platforms[g_selected].modern && !platform_installed(g_selected)) {
         { char line[200]; snprintf(line, sizeof(line), "Export stopped: the %s package is not installed.", g_platforms[g_selected].label); output_log_error(line); }
-        snprintf(g_error_text, sizeof(g_error_text), "%s", tr(g_selected == 5 ? "PlayStation 2 tools are not installed yet. Opening the package manager." : "PlayStation 1 tools are not installed yet. Opening the package manager."));
+        snprintf(g_error_text, sizeof(g_error_text), "%s", tr(g_selected == 5 ? "PlayStation 2 tools are not installed yet." : "PlayStation 1 tools are not installed yet."));
         close_export();
-        packages_dialog_open();
+        packages_setup_open(g_platforms[g_selected].package_id);
         return;
     }
     scene_tabs_save_all(); clear_logs(); g_details = 0; g_error_text[0] = '\0';

@@ -20,6 +20,7 @@
 
 #include "editor/dialogs/packages.h"
 #include "packages/package_manager.h"
+#include "run/run_mode.h"
 #include "editor/ui/icon_atlas.h"
 #include "editor/ui/base.h"
 #include "editor/ui/draw_kit.h"
@@ -94,7 +95,7 @@ static void ensure_ready(void) {
     font_init();
     g_title_tex = ui_make_text_texture("Export Packages", FONT_WEIGHT_BOLD, 18, &g_title_w, &g_title_h);
     g_section_tex = ui_make_text_texture("Compilers and SDKs", FONT_WEIGHT_BOLD, 15, &g_section_w, &g_section_h);
-    g_compiler_tex = ui_make_text_texture("Compiler (clang) for this device", FONT_WEIGHT_REGULAR, 14,
+    g_compiler_tex = ui_make_text_texture("Build tools for this device", FONT_WEIGHT_REGULAR, 14,
                                           &g_compiler_w, &g_compiler_h);
     for (int p = 0; p < PKG_PLATFORM_COUNT; p++) {
         g_platform_tex[p] = ui_make_text_texture(package_platform_name(p), FONT_WEIGHT_BOLD, 14,
@@ -180,36 +181,71 @@ static pkg_state_t row_state(const row_t *r) {
     return package_arch_state(r->platform, r->arch);
 }
 
-#define CANCEL_W 70
-#define PAUSE_W 78
-#define BAR_W 64
+static int g_cancel_w = 70, g_pause_w = 78;
+#define CANCEL_W g_cancel_w
+#define PAUSE_W g_pause_w
 #define CTRL_H 28
+#define BAR_H 6
+#define BAR_MIN_W 96
+#define STACK_BTN_Y 66
+#define STACK_H 84
 
-typedef struct { int cancel_x, pause_x, bar_x, text_right; } ctrl_layout_t;
+typedef struct { int cancel_x, pause_x, left; } ctrl_layout_t;
+
+static void set_ctrl_widths(int list_w) {
+    g_cancel_w = list_w < 420 ? 58 : 70;
+    g_pause_w = list_w < 420 ? 66 : 78;
+}
 
 static void ctrl_layout(const pkg_row_t *rs, int right_edge, ctrl_layout_t *c) {
-    int x = right_edge;
-    c->cancel_x = c->pause_x = c->bar_x = -1;
+    c->cancel_x = c->pause_x = -1;
+    c->left = right_edge;
     if (rs->owned && !rs->remove) {
-        c->cancel_x = x - CANCEL_W;
+        c->cancel_x = right_edge - CANCEL_W;
         c->pause_x = c->cancel_x - 8 - PAUSE_W;
-        x = c->pause_x - 12;
+        c->left = c->pause_x;
     }
-    if (!rs->remove) {
-        c->bar_x = x - BAR_W;
-        x = c->bar_x - 10;
-    }
-    c->text_right = x;
+}
+
+static void format_size(unsigned long long bytes, char *out, size_t cap) {
+    double mb = (double)bytes / 1048576.0;
+    if (mb >= 1024.0) snprintf(out, cap, "%.2f GB", mb / 1024.0);
+    else if (mb >= 100.0) snprintf(out, cap, "%.0f MB", mb);
+    else if (mb >= 1.0) snprintf(out, cap, "%.1f MB", mb);
+    else snprintf(out, cap, "%.0f KB", (double)bytes / 1024.0);
 }
 
 static void request_text(const pkg_row_t *rs, char *out, size_t cap) {
-    if (rs->remove) snprintf(out, cap, "Removing");
-    else if (rs->kind == PKG_ROW_PAUSED) snprintf(out, cap, "Paused %d%%", rs->percent);
-    else if (rs->kind == PKG_ROW_QUEUED) snprintf(out, cap, "Waiting");
-    else snprintf(out, cap, "%s %d%%", rs->extracting ? "Extracting" : "Downloading", rs->percent);
+    if (rs->remove) snprintf(out, cap, "%s", tr("Removing"));
+    else if (rs->kind == PKG_ROW_PAUSED) snprintf(out, cap, "%s %d%%", tr("Paused"), rs->percent);
+    else if (rs->kind == PKG_ROW_QUEUED) snprintf(out, cap, "%s", tr("Waiting"));
+    else snprintf(out, cap, "%s %d%%", rs->extracting ? tr("Extracting") : tr("Downloading"), rs->percent);
 }
 
-static void draw_request(const pkg_row_t *rs, int right_edge, int cy) {
+static void size_text(const pkg_row_t *rs, int with_left, char *out, size_t cap) {
+    char done[32], total[32], left[32];
+    out[0] = '\0';
+    if (rs->bytes_total == 0) return;
+    format_size(rs->bytes_done, done, sizeof(done));
+    format_size(rs->bytes_total, total, sizeof(total));
+    if (!with_left) { snprintf(out, cap, "%s / %s", done, total); return; }
+    format_size(rs->bytes_total - rs->bytes_done, left, sizeof(left));
+    snprintf(out, cap, "%s / %s  -  %s %s", done, total, left, tr("left"));
+}
+
+static void draw_bar(int x, int y, int w, int h, int percent, int paused) {
+    int r = h / 2;
+    ui_kit_rect(x, y, w, h, r, UI_RGB(UI_COLOR_SURFACE_RAISED));
+    int fw = w * percent / 100;
+    if (fw < 0) fw = 0;
+    if (fw > w) fw = w;
+    if (fw <= 0) return;
+    if (fw < h) fw = h;
+    if (paused) ui_kit_rect(x, y, fw, h, r, UI_RGB(UI_COLOR_WARNING));
+    else ui_kit_rect(x, y, fw, h, r, UI_COLOR_BUTTON_BLUE.r, UI_COLOR_BUTTON_BLUE.g, UI_COLOR_BUTTON_BLUE.b);
+}
+
+static void draw_request(const pkg_row_t *rs, int row_x, int left_x, int right_edge, int cy) {
     ctrl_layout_t c;
     ctrl_layout(rs, right_edge, &c);
     if (c.cancel_x >= 0) {
@@ -217,15 +253,50 @@ static void draw_request(const pkg_row_t *rs, int right_edge, int cy) {
         int paused = rs->kind == PKG_ROW_PAUSED;
         ui_kit_button(paused ? "Resume" : "Pause", c.pause_x, cy - CTRL_H / 2, PAUSE_W, CTRL_H, paused || !rs->extracting, paused);
     }
-    if (c.bar_x >= 0) {
-        window_fill_rect(c.bar_x, cy - 3, BAR_W, 6, UI_RGB(UI_COLOR_SURFACE_RAISED));
-        int w = BAR_W * rs->percent / 100;
-        if (w > 0) window_fill_rect(c.bar_x, cy - 3, w, 6, rs->kind == PKG_ROW_PAUSED ? UI_RGB(UI_COLOR_WARNING) : UI_RGB(UI_COLOR_BUTTON_BLUE));
+    char status[64];
+    request_text(rs, status, sizeof(status));
+    int bx0 = left_x + 18;
+    int bx1 = (c.cancel_x >= 0 ? c.left - 14 : right_edge);
+    int sh = ui_kit_text_height(status, 12);
+    if (rs->remove) {
+        ui_kit_text(status, 12, bx1 - ui_kit_text_width(status, 12), cy - sh / 2, UI_RGB(UI_COLOR_TEXT_MUTED));
+        return;
     }
-    char text[48];
-    request_text(rs, text, sizeof(text));
-    int th = ui_kit_text_height(text, 12);
-    ui_kit_text(text, 12, c.text_right - ui_kit_text_width(text, 12), cy - th / 2, UI_RGB(UI_COLOR_TEXT_MUTED));
+    if (bx1 - bx0 >= BAR_MIN_W) {
+        char sizes[96];
+        int bw = bx1 - bx0;
+        size_text(rs, 1, sizes, sizeof(sizes));
+        if (sizes[0] && ui_kit_text_width(status, 12) + ui_kit_text_width(sizes, 12) + 14 > bw) size_text(rs, 0, sizes, sizeof(sizes));
+        if (sizes[0] && ui_kit_text_width(status, 12) + ui_kit_text_width(sizes, 12) + 14 > bw) sizes[0] = '\0';
+        ui_kit_text(status, 12, bx0, cy - sh - 3, UI_RGB(UI_COLOR_TEXT_MUTED));
+        if (sizes[0]) ui_kit_text(sizes, 12, bx1 - ui_kit_text_width(sizes, 12), cy - sh - 3, UI_RGB(UI_COLOR_TEXT_MUTED));
+        draw_bar(bx0, cy + 5, bw, BAR_H, rs->percent, rs->kind == PKG_ROW_PAUSED);
+    } else {
+        int tx = (c.cancel_x >= 0 ? c.left - 12 : right_edge) - ui_kit_text_width(status, 12);
+        if (tx >= left_x + 12) ui_kit_text(status, 12, tx, cy - sh / 2 - 3, UI_RGB(UI_COLOR_TEXT_MUTED));
+        draw_bar(row_x + 12, cy + 13, right_edge - row_x - 12, 4, rs->percent, rs->kind == PKG_ROW_PAUSED);
+    }
+}
+
+static void draw_request_stacked(const pkg_row_t *rs, int x, int y, int w) {
+    char status[64], sizes[96];
+    request_text(rs, status, sizeof(status));
+    int sh = ui_kit_text_height(status, 12);
+    int inner = w - 24;
+    size_text(rs, 1, sizes, sizeof(sizes));
+    if (sizes[0] && ui_kit_text_width(status, 12) + ui_kit_text_width(sizes, 12) + 14 > inner) size_text(rs, 0, sizes, sizeof(sizes));
+    if (sizes[0] && ui_kit_text_width(status, 12) + ui_kit_text_width(sizes, 12) + 14 > inner) sizes[0] = '\0';
+    ui_kit_text(status, 12, x + 12, y + 10, UI_RGB(UI_COLOR_TEXT_MUTED));
+    if (sizes[0]) ui_kit_text(sizes, 12, x + w - 12 - ui_kit_text_width(sizes, 12), y + 10, UI_RGB(UI_COLOR_TEXT_MUTED));
+    draw_bar(x + 12, y + 10 + sh + 8, inner, BAR_H, rs->percent, rs->kind == PKG_ROW_PAUSED);
+    ctrl_layout_t c;
+    ctrl_layout(rs, x + w - 12, &c);
+    int cy = y + STACK_BTN_Y;
+    if (c.cancel_x >= 0) {
+        ui_kit_button("Cancel", c.cancel_x, cy - CTRL_H / 2, CANCEL_W, CTRL_H, 1, 0);
+        int paused = rs->kind == PKG_ROW_PAUSED;
+        ui_kit_button(paused ? "Resume" : "Pause", c.pause_x, cy - CTRL_H / 2, PAUSE_W, CTRL_H, paused || !rs->extracting, paused);
+    }
 }
 
 static int request_click(const pkg_row_t *rs, int platform, int arch, int right_edge, int cy, int mx, int my) {
@@ -262,6 +333,7 @@ void packages_dialog_update(int window_w, int window_h) {
     if (!g_open) return;
     layout_t l;
     compute_layout(window_w, window_h, &l, 1);
+    set_ctrl_widths(l.list_w);
     int mx = window_mouse_x(), my = window_mouse_y();
 
     row_t rows[64];
@@ -380,6 +452,7 @@ void packages_dialog_draw(int window_w, int window_h) {
     if (!g_open) return;
     layout_t l;
     compute_layout(window_w, window_h, &l, 0);
+    set_ctrl_widths(l.list_w);
     ui_dialog_draw_backdrop(window_w, window_h);
     ui_dialog_draw_frame(l.x, l.y, l.w, l.h);
     window_fill_rect(l.x, l.y, l.w, TITLEBAR_H, UI_RGB(UI_COLOR_SURFACE_PANEL));
@@ -396,13 +469,15 @@ void packages_dialog_draw(int window_w, int window_h) {
 
     int comp_y = l.y + TITLEBAR_H + 70;
     window_fill_rect(l.list_x, comp_y, l.list_w, ROW_H - 4, UI_RGB(UI_COLOR_SURFACE_CONTROL));
-    if (g_compiler_tex) window_draw_texture(g_compiler_tex, l.list_x + 12, comp_y + (ROW_H - 4 - g_compiler_h) / 2, g_compiler_w, g_compiler_h);
+    pkg_row_t crs0;
+    package_row_status(-1, -1, &crs0);
+    if (g_compiler_tex && !(crs0.kind != PKG_ROW_IDLE && l.list_w < 420)) window_draw_texture(g_compiler_tex, l.list_x + 12, comp_y + (ROW_H - 4 - g_compiler_h) / 2, g_compiler_w, g_compiler_h);
     pkg_state_t cs = package_host_compiler_state();
     int right = l.list_x + l.list_w - 12;
     pkg_row_t crs;
     package_row_status(-1, -1, &crs);
     if (crs.kind != PKG_ROW_IDLE) {
-        draw_request(&crs, l.list_x + l.list_w - 12, comp_y + (ROW_H - 4) / 2);
+        draw_request(&crs, l.list_x, l.list_x + 12 + (l.list_w < 420 ? 0 : g_compiler_w), l.list_x + l.list_w - 12, comp_y + (ROW_H - 4) / 2);
     } else {
         if (cs == PKG_STATE_NOT_INSTALLED) {
             draw_button(&g_install_btn, g_install_shape, g_install_text, l.list_x + l.list_w - g_install_btn.width, comp_y + (ROW_H - g_install_btn.height) / 2);
@@ -444,7 +519,7 @@ void packages_dialog_draw(int window_w, int window_h) {
         pkg_row_t rs;
         package_row_status(r->platform, r->arch, &rs);
         if (rs.kind != PKG_ROW_IDLE) {
-            draw_request(&rs, right_edge, cy);
+            draw_request(&rs, l.list_x, tx + (is_arch ? g_arch_w[r->platform][r->arch] : g_platform_w[r->platform]), right_edge, cy);
             continue;
         }
         if (installed != -1 && st != PKG_STATE_UNAVAILABLE) {
@@ -474,6 +549,158 @@ void packages_dialog_draw(int window_w, int window_h) {
     ui_kit_button("Close", l.x + l.w - PAD - 96, l.y + l.h - PAD - BTN_H, 96, BTN_H, 1, 0);
 }
 
+#define SETUP_W 460
+#define SETUP_H 316
+
+static int g_setup_open;
+static int g_setup_platform;
+static ui_dialog_drag_t g_setup_drag;
+static int g_setup_wasbusy;
+
+int packages_setup_is_open(void);
+void packages_setup_update(int window_w, int window_h);
+void packages_setup_draw(int window_w, int window_h);
+static ui_window_t g_setup_win = UI_WINDOW_INIT(packages_setup_is_open, packages_setup_update, packages_setup_draw);
+
+typedef struct { int x, y, w, h, body_x, body_w, card_y, card_h, foot_y; } setup_layout_t;
+
+static void setup_layout(int window_w, int window_h, int interactive, setup_layout_t *l) {
+    int w = window_w - 24 < SETUP_W ? window_w - 24 : SETUP_W;
+    int h = SETUP_H;
+    if (h > window_h - 24) h = window_h - 24;
+    ui_dialog_place(&g_setup_drag, interactive, window_w, window_h, w, h, 280, 200, TITLEBAR_H, 1, &l->x, &l->y, &l->w, &l->h);
+    l->body_x = l->x + PAD;
+    l->body_w = l->w - PAD * 2;
+    l->card_y = l->y + TITLEBAR_H + 96;
+    l->card_h = STACK_H;
+    l->foot_y = l->y + l->h - PAD - BTN_H;
+}
+
+static int setup_wrap(const char *text, int size, int max_w, int x, int y, int draw) {
+    char line[256];
+    int n = 0, lines = 0, th = ui_kit_text_height("Ag", size);
+    const char *p = text;
+    line[0] = '\0';
+    while (*p) {
+        const char *e = p;
+        while (*e && *e != ' ') e++;
+        char word[96];
+        int wl = (int)(e - p);
+        if (wl > (int)sizeof(word) - 1) wl = (int)sizeof(word) - 1;
+        memcpy(word, p, (size_t)wl);
+        word[wl] = '\0';
+        char test[352];
+        snprintf(test, sizeof(test), "%s%s%s", line, n ? " " : "", word);
+        if (n > 0 && ui_kit_text_width(test, size) > max_w) {
+            if (draw) ui_kit_text(line, size, x, y + lines * (th + 4), UI_RGB(UI_COLOR_TEXT_MUTED));
+            lines++;
+            snprintf(line, sizeof(line), "%s", word);
+            n = 1;
+        } else {
+            snprintf(line, sizeof(line), "%s", test);
+            n++;
+        }
+        p = *e ? e + 1 : e;
+    }
+    if (n > 0) {
+        if (draw) ui_kit_text(line, size, x, y + lines * (th + 4), UI_RGB(UI_COLOR_TEXT_MUTED));
+        lines++;
+    }
+    return lines * (th + 4);
+}
+
+void packages_setup_open(int platform) {
+    ui_dialog_drag_reset(&g_setup_drag);
+    package_manager_init();
+    package_refresh_states();
+    g_setup_platform = platform >= 0 ? platform : run_host_platform_index();
+    g_setup_wasbusy = 0;
+    g_setup_open = 1;
+    ui_windows_show(&g_setup_win);
+}
+
+int packages_setup_is_open(void) { return g_setup_open; }
+
+static int setup_arch(void) {
+    int a = package_run_arch(g_setup_platform);
+    return a < 0 ? 0 : a;
+}
+
+void packages_setup_update(int window_w, int window_h) {
+    if (!g_setup_open) return;
+    setup_layout_t l;
+    set_ctrl_widths(1000);
+    setup_layout(window_w, window_h, 1, &l);
+    int mx = window_mouse_x(), my = window_mouse_y();
+    int pressed = window_mouse_left_just_pressed();
+    if (pressed && ui_dialog_close_button_hit(mx, my, l.x + l.w - PAD - CLOSE_SIZE, l.y + (TITLEBAR_H - CLOSE_SIZE) / 2, CLOSE_SIZE)) { g_setup_open = 0; return; }
+    int close_w = 96;
+    if (pressed && ui_kit_clicked(l.x + l.w - PAD - close_w, l.foot_y, close_w, BTN_H)) { g_setup_open = 0; return; }
+    if (!package_host_supported()) return;
+    pkg_row_t rs;
+    package_row_status(g_setup_platform, setup_arch(), &rs);
+    if (rs.kind != PKG_ROW_IDLE) {
+        g_setup_wasbusy = 1;
+        if (pressed) request_click(&rs, g_setup_platform, setup_arch(), l.body_x + l.body_w - 12, l.card_y + STACK_BTN_Y, mx, my);
+        return;
+    }
+    if (g_setup_wasbusy) { g_setup_wasbusy = 0; package_refresh_states(); }
+    if (package_run_state(g_setup_platform) == PKG_STATE_INSTALLED) return;
+    int dl_w = 140;
+    if (pressed && ui_kit_clicked(l.body_x, l.foot_y, dl_w, BTN_H)) package_install_for_run(g_setup_platform);
+}
+
+void packages_setup_draw(int window_w, int window_h) {
+    if (!g_setup_open) return;
+    setup_layout_t l;
+    set_ctrl_widths(1000);
+    setup_layout(window_w, window_h, 0, &l);
+    ui_dialog_draw_backdrop(window_w, window_h);
+    ui_dialog_draw_frame(l.x, l.y, l.w, l.h);
+    window_fill_rect(l.x, l.y, l.w, TITLEBAR_H, UI_RGB(UI_COLOR_SURFACE_PANEL));
+    const char *title = tr("Required tools");
+    ui_kit_text(title, 16, l.x + PAD, l.y + (TITLEBAR_H - ui_kit_text_height(title, 16)) / 2, UI_RGB(UI_COLOR_TEXT_PRIMARY));
+    ui_dialog_draw_close_button(l.x + l.w - PAD - CLOSE_SIZE, l.y + (TITLEBAR_H - CLOSE_SIZE) / 2, CLOSE_SIZE);
+
+    setup_wrap(tr("To check and run this project, the build tools and the files for this device are needed."), 13, l.body_w, l.body_x, l.y + TITLEBAR_H + 16, 1);
+
+    window_fill_rect(l.body_x, l.card_y, l.body_w, l.card_h, UI_RGB(UI_COLOR_SURFACE_CONTROL));
+    int cy = l.card_y + l.card_h / 2;
+    pkg_row_t rs;
+    memset(&rs, 0, sizeof(rs));
+    int supported = package_host_supported();
+    if (supported) package_row_status(g_setup_platform, setup_arch(), &rs);
+    pkg_state_t st = package_run_state(g_setup_platform);
+    char name[96];
+    snprintf(name, sizeof(name), tr("Build tools and files for %s"), package_platform_name(g_setup_platform));
+    if (rs.kind != PKG_ROW_IDLE) {
+        draw_request_stacked(&rs, l.body_x, l.card_y, l.body_w);
+    } else {
+        int nh = ui_kit_text_height(name, 14);
+        char fit[96];
+        ui_kit_fit_text(name, 14, l.body_w - 24, fit, sizeof(fit));
+        ui_kit_text(fit, 14, l.body_x + 12, cy - nh - 1, UI_RGB(UI_COLOR_TEXT_PRIMARY));
+        const char *state = !supported ? tr("Not available on this device") : (st == PKG_STATE_INSTALLED ? tr("Ready") : tr("Not installed"));
+        unsigned char r, g, b;
+        state_color(!supported ? PKG_STATE_UNAVAILABLE : st, &r, &g, &b);
+        ui_kit_text(state, 12, l.body_x + 12, cy + 3, r, g, b);
+    }
+
+    pkg_status_t status;
+    package_get_status(&status);
+    if (status.message[0] && rs.kind == PKG_ROW_IDLE) {
+        unsigned char r = 170, g = 175, b = 182;
+        if (status.message_kind == PKG_MSG_ERROR) { r = 217; g = 92; b = 92; }
+        else if (status.message_kind == PKG_MSG_WARNING) { r = 220; g = 195; b = 125; }
+        char fit[400];
+        ui_kit_fit_text(status.message, 12, l.body_w, fit, sizeof(fit));
+        ui_kit_text(fit, 12, l.body_x, l.card_y + l.card_h + 10, r, g, b);
+    }
+
+    if (supported && rs.kind == PKG_ROW_IDLE && st != PKG_STATE_INSTALLED) ui_kit_button("Download", l.body_x, l.foot_y, 140, BTN_H, 1, 1);
+    ui_kit_button("Close", l.x + l.w - PAD - 96, l.foot_y, 96, BTN_H, 1, 0);
+}
+
 void packages_dialog_shutdown(void) {
     window_texture_t **singles[] = { &g_title_tex, &g_section_tex, &g_compiler_tex,
                                      &g_install_shape, &g_install_text, &g_remove_shape, &g_remove_text };
@@ -500,5 +727,6 @@ void packages_dialog_shutdown(void) {
     cache_free(&g_percent_line);
     cache_free(&g_host_cache);
     g_open = 0;
+    g_setup_open = 0;
     g_ready = 0;
 }

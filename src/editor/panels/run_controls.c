@@ -99,7 +99,7 @@ void run_controls_update(int window_w) {
             int on_settings = list[i].has_settings && mx >= l.menu_x + MENU_W - ITEM_MARGIN - SETTINGS_W;
             if (!list[i].available) {
                 snprintf(g_notice, sizeof(g_notice), "%s", list[i].reason);
-                packages_dialog_open();
+                packages_setup_open(list[i].package_platform);
                 return;
             }
             g_selected = list[i].mode;

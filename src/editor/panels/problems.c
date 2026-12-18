@@ -21,6 +21,7 @@
 #include "editor/core/output_log.h"
 #include "editor/core/workspace.h"
 #include "editor/dialogs/packages.h"
+#include "run/run_mode.h"
 #include "editor/ui/base.h"
 #include "editor/ui/draw_kit.h"
 #include "editor/ui/scrollbar.h"
@@ -81,7 +82,7 @@ void problems_update(int x, int y, int w, int h, int tab_height) {
     if (!ui_point_in_rect(mx, my, x, body_y, w - UI_SCROLLBAR_WIDTH, body_h)) return;
     int row = (my - body_y + g_scroll) / PROBLEM_ROW_HEIGHT;
     if (diagnostics_state() == DIAGNOSTICS_UNAVAILABLE && diagnostics_count() == 0) {
-        if (window_mouse_left_just_pressed() && row == 0) packages_dialog_open();
+        if (window_mouse_left_just_pressed() && row == 0) packages_setup_open(run_host_platform_index());
         return;
     }
     if (row < 0 || row >= diagnostics_count()) return;
@@ -171,7 +172,7 @@ void problems_draw(int x, int y, int w, int h, int tab_height) {
     }
     if (diagnostics_count() == 0) {
         const char *message = tr("No problems found.");
-        if (diagnostics_state() == DIAGNOSTICS_UNAVAILABLE) message = tr("Install an SDK package to enable error checking.");
+        if (diagnostics_state() == DIAGNOSTICS_UNAVAILABLE) message = tr("Download the required tools to check for errors. Tap here.");
         else if (diagnostics_state() == DIAGNOSTICS_CHECKING) message = tr("Checking...");
         draw_line(message, x + 14, body_y - g_scroll, 0xB0);
     } else {

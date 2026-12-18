@@ -97,6 +97,8 @@ typedef struct {
     int job_count;
     int cur_pct;
     int extracting;
+    int bytes_ok;
+    unsigned long long size[MAX_REQ_JOBS];
     job_t jobs[MAX_REQ_JOBS];
 } req_t;
 
@@ -359,6 +361,50 @@ static int run_install(const job_t *j, char *err, size_t cap) {
     return 1;
 }
 
+static void fetch_sizes(int id) {
+    char work[PATH_CAP];
+    const char *files[MAX_REQ_JOBS];
+    int idx[MAX_REQ_JOBS];
+    char names[MAX_REQ_JOBS][160];
+    int kinds[MAX_REQ_JOBS];
+    unsigned long long sizes[MAX_REQ_JOBS];
+    unsigned long long out[MAX_REQ_JOBS];
+    int count = 0, need = 0, got = 0;
+    memset(out, 0, sizeof(out));
+    SDL_LockMutex(g_lock);
+    req_t *r = find_req(id);
+    if (r == NULL || r->remove || r->bytes_ok) { SDL_UnlockMutex(g_lock); return; }
+    for (int k = 0; k < r->job_count; k++) {
+        char dest[PATH_CAP];
+        const job_t *j = &r->jobs[k];
+        snprintf(dest, sizeof(dest), "%s/%s", j->dest_parent, j->dest_name);
+        if (!j->install || component_ok(j->kind, dest)) continue;
+        snprintf(names[count], sizeof(names[count]), "%s", j->file);
+        kinds[count] = j->kind == KIND_SDK;
+        idx[count] = k;
+        count++;
+    }
+    SDL_UnlockMutex(g_lock);
+    if (count == 0) return;
+    downloads_dir(work, sizeof(work));
+    for (int sdk = 0; sdk < 2; sdk++) {
+        int n = 0, map[MAX_REQ_JOBS];
+        for (int i = 0; i < count; i++) if (kinds[i] == sdk) { files[n] = names[i]; map[n] = i; n++; }
+        if (n == 0) continue;
+        need += n;
+        rebax_package_sizes(sdk ? SDKS_URL : TOOLCHAINS_URL, work, files, n, sizes, &g_cancel);
+        for (int i = 0; i < n; i++) if (sizes[i] > 0) { out[idx[map[i]]] = sizes[i]; got++; }
+    }
+    SDL_LockMutex(g_lock);
+    r = find_req(id);
+    if (r != NULL && need > 0 && got == need) {
+        for (int k = 0; k < r->job_count; k++) r->size[k] = out[k];
+        r->bytes_ok = 1;
+        g_status_rev++;
+    }
+    SDL_UnlockMutex(g_lock);
+}
+
 static int worker(void *unused) {
     (void)unused;
     for (;;) {
@@ -378,6 +424,7 @@ static int worker(void *unused) {
         g_active_id = id;
         g_cancel = 0;
         SDL_UnlockMutex(g_lock);
+        fetch_sizes(id);
 
         int failed = 0;
         for (;;) {
@@ -482,7 +529,7 @@ static void queue_host_clang(req_t *r) {
     if (host_clang_ok()) return;
     snprintf(file, sizeof(file), "rebax-clang-%s.tar.xz", g_host_text);
     snprintf(parent, sizeof(parent), "%s", rebax_toolchains_dir());
-    add_job(r, 1, KIND_CLANG, file, "the compiler (clang)", parent, "clang", -1);
+    add_job(r, 1, KIND_CLANG, file, "the build tools", parent, "clang", -1);
 }
 
 static void queue_arch(req_t *r, int p, int a) {
@@ -547,6 +594,34 @@ static int start_req(int platform, int owner_arch, int remove_flag) {
     save_queue();
     ensure_worker();
     return 1;
+}
+
+int package_run_arch(int platform) {
+    if (platform < 0 || platform >= PKG_PLATFORM_COUNT) return -1;
+    if (PLATFORMS[platform].arch_count == 0) return 0;
+    const char *name = PLATFORMS[platform].name;
+    size_t n = strlen(g_host_platform);
+    if (strlen(name) != n) return -1;
+    for (size_t i = 0; i < n; i++) {
+        char c = name[i];
+        if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        if (c != g_host_platform[i]) return -1;
+    }
+    for (int a = 0; a < PLATFORMS[platform].arch_count; a++) if (strcmp(PLATFORMS[platform].arch[a], g_host_arch) == 0) return a;
+    return -1;
+}
+
+pkg_state_t package_run_state(int platform) {
+    int a = package_run_arch(platform);
+    if (!g_host_supported) return PKG_STATE_UNAVAILABLE;
+    if (a < 0) return PKG_STATE_UNAVAILABLE;
+    return g_arch_state[platform][a];
+}
+
+int package_install_for_run(int platform) {
+    int a = package_run_arch(platform);
+    if (a < 0) return 0;
+    return start_req(platform, a, 0);
 }
 
 int package_install_arch(int p, int a) { return start_req(p, a, 0); }
@@ -614,9 +689,26 @@ int package_row_cancel(int platform, int arch) {
     return ok;
 }
 
+static void row_bytes(const req_t *r, unsigned long long *done, unsigned long long *total) {
+    unsigned long long t = 0, d = 0;
+    *done = *total = 0;
+    if (!r->bytes_ok || r->remove) return;
+    for (int k = 0; k < r->job_count; k++) t += r->size[k];
+    for (int k = 0; k < r->done_jobs && k < r->job_count; k++) d += r->size[k];
+    if (r->done_jobs < r->job_count) d += r->size[r->done_jobs] * (unsigned long long)r->cur_pct / 100ull;
+    if (d > t) d = t;
+    *done = d;
+    *total = t;
+}
+
 static void fill_row(const req_t *r, pkg_row_t *o) {
+    unsigned long long d, t;
     o->kind = r->paused ? PKG_ROW_PAUSED : (r->id == g_active_id ? PKG_ROW_ACTIVE : PKG_ROW_QUEUED);
     o->percent = r->job_count > 0 ? (r->done_jobs * 100 + r->cur_pct) / r->job_count : 0;
+    row_bytes(r, &d, &t);
+    o->bytes_done = d;
+    o->bytes_total = t;
+    if (t > 0) o->percent = (int)(d * 100ull / t);
     o->extracting = r->id == g_active_id ? r->extracting : 0;
     o->remove = r->remove;
 }
@@ -652,7 +744,8 @@ void package_row_status(int platform, int arch, pkg_row_t *o) {
             }
         }
     } else if (platform >= 0 && arch < 0) {
-        int n = 0, sum = 0, any_active = 0, any_queued = 0, remove_flag = 0;
+        int n = 0, sum = 0, any_active = 0, any_queued = 0, remove_flag = 0, bytes_missing = 0;
+        unsigned long long bd = 0, bt = 0;
         for (int i = 0; i < g_req_count; i++) {
             const req_t *r = &g_reqs[i];
             if (r->platform != platform) continue;
@@ -661,6 +754,7 @@ void package_row_status(int platform, int arch, pkg_row_t *o) {
             fill_row(r, &t);
             n++;
             sum += t.percent;
+            if (t.bytes_total > 0) { bd += t.bytes_done; bt += t.bytes_total; } else bytes_missing = 1;
             if (t.kind == PKG_ROW_ACTIVE) any_active = 1;
             else if (t.kind == PKG_ROW_QUEUED) any_queued = 1;
             if (r->remove) remove_flag = 1;
@@ -668,6 +762,7 @@ void package_row_status(int platform, int arch, pkg_row_t *o) {
         if (n > 0) {
             o->kind = any_active ? PKG_ROW_ACTIVE : (any_queued ? PKG_ROW_QUEUED : PKG_ROW_PAUSED);
             o->percent = sum / n;
+            if (!bytes_missing && bt > 0) { o->bytes_done = bd; o->bytes_total = bt; o->percent = (int)(bd * 100ull / bt); }
             o->remove = remove_flag;
         }
     }

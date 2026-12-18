@@ -50,7 +50,7 @@ static void fill(run_mode_info_t *m, run_mode_t mode, const char *label, int ava
     snprintf(m->reason, sizeof(m->reason), "%s", reason);
 }
 
-static int package_ready(int platform) { return package_platform_state(platform) == PKG_STATE_INSTALLED; }
+static int package_ready(int platform) { return package_run_state(platform) == PKG_STATE_INSTALLED; }
 
 int run_modes_for_project(project_type_t type, run_mode_info_t *out, int max) {
     int n = 0;
@@ -60,18 +60,18 @@ int run_modes_for_project(project_type_t type, run_mode_info_t *out, int max) {
         if (HOST_PLATFORM != 4) {
             int ok = package_ready(HOST_PLATFORM);
             fill(&out[n++], RUN_MODE_COMPILED, "Run on this device (compiled)", ok,
-                 ok ? "" : "Install the package for this device first", HOST_PLATFORM);
+                 ok ? "" : "Download the required tools first", HOST_PLATFORM);
         }
     } else if (type == PROJECT_TYPE_PS2) {
         int ok = package_ready(PLATFORM_PS2);
         fill(&out[n++], RUN_MODE_EMULATOR, "PlayStation 2 emulator", ok,
-             ok ? "" : "Install the PlayStation 2 package first", PLATFORM_PS2);
+             ok ? "" : "Download the PlayStation 2 tools first", PLATFORM_PS2);
         fill(&out[n++], RUN_MODE_PS2_DEVICE, "Real PlayStation 2 (network)", ok,
-             ok ? "" : "Install the PlayStation 2 package first", PLATFORM_PS2);
+             ok ? "" : "Download the PlayStation 2 tools first", PLATFORM_PS2);
     } else if (type == PROJECT_TYPE_PS1) {
         int ok = package_ready(PLATFORM_PS1);
         fill(&out[n++], RUN_MODE_EMULATOR, "PlayStation 1 emulator", ok,
-             ok ? "" : "Install the PlayStation 1 package first", PLATFORM_PS1);
+             ok ? "" : "Download the PlayStation 1 tools first", PLATFORM_PS1);
     }
     return n;
 }

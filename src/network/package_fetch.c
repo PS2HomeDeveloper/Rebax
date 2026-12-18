@@ -120,6 +120,27 @@ int rebax_package_download(const char *base_url, const char *file_name, const ch
     return 1;
 }
 
+int rebax_package_sizes(const char *base_url, const char *work_dir, const char *const *files, int count, unsigned long long *sizes, const volatile int *cancel) {
+    char url[2048], manifest[1200], merr[256];
+    char *json = NULL;
+    int found = 0;
+    for (int i = 0; i < count; i++) sizes[i] = 0;
+    if (!rebax_fs_mkdir_p(work_dir)) return 0;
+    snprintf(manifest, sizeof(manifest), "%s/.sizes.json", work_dir);
+    snprintf(url, sizeof(url), "%s/manifest.json", base_url);
+    if (!rebax_https_download(url, manifest, NULL, NULL, cancel, merr, sizeof(merr))) return 0;
+    if (read_whole(manifest, &json)) {
+        for (int i = 0; i < count; i++) {
+            unsigned long long size = 0;
+            char sha[65];
+            if (find_entry(json, files[i], &size, sha)) { sizes[i] = size; found++; }
+        }
+        free(json);
+    }
+    remove(manifest);
+    return found;
+}
+
 int rebax_package_fetch(const char *base_url, const char *file_name, const char *work_dir, const char *extract_dir, const rebax_fetch_hooks_t *hooks, char *error, unsigned long error_cap) {
     char archive[1200];
     if (error && error_cap) error[0] = '\0';

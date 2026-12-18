@@ -28,6 +28,8 @@ typedef struct {
 
 int rebax_package_download(const char *base_url, const char *file_name, const char *work_dir, const char *dest_path, const rebax_fetch_hooks_t *hooks, char *error, unsigned long error_cap);
 
+int rebax_package_sizes(const char *base_url, const char *work_dir, const char *const *files, int count, unsigned long long *sizes, const volatile int *cancel);
+
 int rebax_package_fetch(const char *base_url, const char *file_name, const char *work_dir, const char *extract_dir, const rebax_fetch_hooks_t *hooks, char *error, unsigned long error_cap);
 
 #endif
