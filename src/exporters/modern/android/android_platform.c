@@ -94,7 +94,14 @@ static void link_output(char *out, size_t cap) {
     snprintf(out, cap, "%s/libmain.so", g_build_dir);
 }
 
+static int package_run(void) {
+    snprintf(g_modern_run_binary, sizeof(g_modern_run_binary), "%s", g_modern_link_output);
+    log_pushf("[modern] run library ready: %s", g_modern_run_binary);
+    return 1;
+}
+
 static int package(void) {
+    if (g_modern_run) return package_run();
     char stage[MODERN_PATH_CAP], path[MODERN_PATH_CAP], source[MODERN_PATH_CAP], output[MODERN_PATH_CAP];
     char architecture_dir[MODERN_PATH_CAP], key_dir[MODERN_PATH_CAP];
     snprintf(stage, sizeof(stage), "%s", g_modern_apk_stage);

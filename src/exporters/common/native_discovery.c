@@ -346,3 +346,14 @@ void export_native_resolve_sdk_flags(const char *sdk_root) {
         strncat(g_extra_incs[i], tail, 511 - strlen(g_extra_incs[i]));
     }
 }
+
+int export_is_reserved_name(const char *name) {
+    static const char *const RESERVED[] = { "rebax.h", "rebax.hpp", "rebax_scenes.h", "rebax_run_entry.c" };
+    if (name == NULL) return 0;
+    for (size_t i = 0; i < sizeof(RESERVED) / sizeof(RESERVED[0]); i++) {
+        const char *a = name, *b = RESERVED[i];
+        while (*a != '\0' && *b != '\0' && (*a | 0x20) == *b) { a++; b++; }
+        if (*a == '\0' && *b == '\0') return 1;
+    }
+    return 0;
+}

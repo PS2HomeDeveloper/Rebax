@@ -15,12 +15,14 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <SDL.h>
 
 #include "editor/ui/font.h"
 #include "editor/ui/shape_provider.h"
+#include "filesystem/storage_paths.h"
 #include "platform/common/window.h"
 
 static SDL_Window   *g_window   = NULL;
@@ -45,6 +47,7 @@ static int g_frame_w = 0, g_frame_h = 0;
 static unsigned g_flip_start = 0;
 #define WINDOW_FLIP_MS 650
 static int g_background = 0;
+static Uint32 g_background_since = 0;
 static int g_cursor_want = 0;
 static int g_cursor_have = 0;
 static SDL_Cursor *g_cursors[5];
@@ -358,6 +361,60 @@ static void begin_frame_area(void) {
     SDL_RenderSetViewport(g_renderer, &safe_area);
 }
 
+
+static FILE *g_event_log;
+static int g_event_log_lines;
+static int g_event_log_failed;
+
+static void log_event(const char *format, ...) {
+    if (g_event_log_failed || g_event_log_lines >= 3000) return;
+    if (g_event_log == NULL) {
+        const char *dir = rebax_editor_dir();
+        if (dir == NULL || dir[0] == '\0') return;
+        char path[1100];
+        snprintf(path, sizeof(path), "%s/window_events.log", dir);
+        g_event_log = fopen(path, "w");
+        if (g_event_log == NULL) {
+            g_event_log_failed = 1;
+            return;
+        }
+    }
+    va_list args;
+    va_start(args, format);
+    fprintf(g_event_log, "%8u  ", (unsigned)SDL_GetTicks());
+    vfprintf(g_event_log, format, args);
+    fputc('\n', g_event_log);
+    va_end(args);
+    fflush(g_event_log);
+    g_event_log_lines++;
+}
+
+static const char *window_event_name(int id) {
+    switch (id) {
+        case SDL_WINDOWEVENT_SHOWN: return "shown";
+        case SDL_WINDOWEVENT_HIDDEN: return "hidden";
+        case SDL_WINDOWEVENT_EXPOSED: return "exposed";
+        case SDL_WINDOWEVENT_MOVED: return "moved";
+        case SDL_WINDOWEVENT_RESIZED: return "resized";
+        case SDL_WINDOWEVENT_SIZE_CHANGED: return "size-changed";
+        case SDL_WINDOWEVENT_MINIMIZED: return "minimized";
+        case SDL_WINDOWEVENT_MAXIMIZED: return "maximized";
+        case SDL_WINDOWEVENT_RESTORED: return "restored";
+        case SDL_WINDOWEVENT_ENTER: return "enter";
+        case SDL_WINDOWEVENT_LEAVE: return "leave";
+        case SDL_WINDOWEVENT_FOCUS_GAINED: return "focus-gained";
+        case SDL_WINDOWEVENT_FOCUS_LOST: return "focus-lost";
+        case SDL_WINDOWEVENT_CLOSE: return "close";
+        default: return "other";
+    }
+}
+
+static int window_is_visible(void) {
+    if (g_window == NULL) return 0;
+    Uint32 flags = SDL_GetWindowFlags(g_window);
+    return (flags & SDL_WINDOW_SHOWN) != 0 && (flags & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN)) == 0;
+}
+
 void window_poll_events(void) {
     Uint32 now_ticks = SDL_GetTicks();
     g_delta_time = (float)(now_ticks - g_last_frame_ticks) / 1000.0f;
@@ -410,8 +467,24 @@ void window_poll_events(void) {
     while (SDL_PollEvent(&event)) {
         if (event.type == SDL_DISPLAYEVENT && event.display.event == SDL_DISPLAYEVENT_ORIENTATION) note_orientation((int)SDL_GetDisplayOrientation(0));
         if (event.type == SDL_WINDOWEVENT) {
+            log_event("window %s %d %d (background=%d visible=%d)", window_event_name(event.window.event), event.window.data1, event.window.data2, g_background, window_is_visible());
             if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED || event.window.event == SDL_WINDOWEVENT_RESTORED) reapply_immersive();
             if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) g_hold_until = 0;
+            if (event.window.event == SDL_WINDOWEVENT_SHOWN || event.window.event == SDL_WINDOWEVENT_EXPOSED ||
+                event.window.event == SDL_WINDOWEVENT_RESTORED || event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED ||
+                event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+                if (g_background && window_is_visible()) {
+                    log_event("background flag cleared by window event");
+                    g_background = 0;
+                    g_hold_until = 0;
+                    release_frame_textures();
+                }
+                g_refresh_frames = 30;
+            }
+        } else if (event.type >= SDL_APP_TERMINATING && event.type <= SDL_APP_DIDENTERFOREGROUND) {
+            log_event("app event %d (background=%d)", (int)event.type, g_background);
+        } else if (event.type == SDL_RENDER_DEVICE_RESET || event.type == SDL_RENDER_TARGETS_RESET) {
+            log_event("render reset %d", (int)event.type);
         }
         if (event.type == SDL_QUIT) {
             g_close_requested = 1;
@@ -427,6 +500,7 @@ void window_poll_events(void) {
             g_refresh_frames = 30;
         } else if (event.type == SDL_APP_WILLENTERBACKGROUND) {
             g_background = 1;
+            g_background_since = SDL_GetTicks();
         } else if (event.type == SDL_RENDER_DEVICE_RESET || event.type == SDL_RENDER_TARGETS_RESET) {
             release_frame_textures();
             g_refresh_frames = 30;
@@ -919,6 +993,18 @@ static void compose_frame(void) {
 }
 
 void window_present(void) {
+    static int skipping;
+    if (g_background && window_is_visible() && SDL_GetTicks() - g_background_since > 700u) {
+        log_event("background flag cleared: window is visible but no foreground event arrived");
+        g_background = 0;
+        g_hold_until = 0;
+        release_frame_textures();
+        g_refresh_frames = 30;
+    }
+    if (g_background != skipping) {
+        skipping = g_background;
+        log_event(skipping ? "drawing paused" : "drawing resumed");
+    }
     if (g_background) return;
     apply_cursor();
     if (g_hold_until != 0) {

@@ -27,6 +27,7 @@ int ui_kit_text_height(const char *text, int size);
 void ui_kit_text(const char *text, int size, int x, int y, int r, int g, int b);
 
 void ui_kit_rect(int x, int y, int w, int h, int radius, int r, int g, int b);
+void ui_kit_spinner(int center_x, int center_y, int radius);
 
 void ui_kit_circle(int x, int y, int diameter, int r, int g, int b);
 

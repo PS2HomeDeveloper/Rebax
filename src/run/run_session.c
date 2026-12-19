@@ -75,4 +75,9 @@ void run_session_update(void) {
 
 int run_session_is_running(void) { return g_running; }
 
-const char *run_session_message(void) { return g_message; }
+const char *run_session_message(void) {
+    if (g_running && g_mode == RUN_MODE_COMPILED) return compiled_runner_status();
+    return g_message;
+}
+
+int run_session_is_busy(void) { return g_running && g_mode == RUN_MODE_COMPILED && compiled_runner_is_building(); }

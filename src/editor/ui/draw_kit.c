@@ -15,6 +15,7 @@
 
 #include "core/i18n.h"
 #include "editor/ui/theme.h"
+#include <SDL.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -350,5 +351,19 @@ void ui_kit_shutdown(void) {
             for (int c = 0; c < 4; c++)
                 if (g_corners[i].tex[k][c]) window_destroy_texture(g_corners[i].tex[k][c]);
         memset(&g_corners[i], 0, sizeof(g_corners[i]));
+    }
+}
+
+void ui_kit_spinner(int center_x, int center_y, int radius) {
+    static const int dx[8] = { 0, 707, 1000, 707, 0, -707, -1000, -707 };
+    static const int dy[8] = { -1000, -707, 0, 707, 1000, 707, 0, -707 };
+    int lead = (int)((SDL_GetTicks() / 90u) % 8u);
+    int size = radius / 3 + 2;
+    for (int i = 0; i < 8; i++) {
+        int age = (lead - i + 8) % 8;
+        ui_color_t shade = ui_theme_grey(215 - age * 22);
+        int x = center_x + dx[i] * radius / 1000 - size / 2;
+        int y = center_y + dy[i] * radius / 1000 - size / 2;
+        ui_kit_rect(x, y, size, size, size / 2, shade.r, shade.g, shade.b);
     }
 }

@@ -31,6 +31,7 @@ typedef struct {
     uint32_t target_sdk;
     uint32_t screen_orientation;
     const char *activity_name;
+    int run_activity;
 } apk_pack_config_t;
 
 int apk_pack(const apk_pack_config_t *cfg, char *err, size_t err_cap);

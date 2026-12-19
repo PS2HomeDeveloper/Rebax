@@ -29,6 +29,8 @@ int modern_export_start(const char *name, int release, const char *output_dir,
                         const char *platform, const char *architecture);
 int modern_export_start_multi(const char *name, int release, const char *output_dir,
                               const char *platform, const char *const *architectures, int count);
+int modern_export_start_run(const char *output_dir, const char *platform, const char *architecture, const char *run_log);
+const char *modern_export_run_binary(void);
 void modern_export_update(void);
 void modern_export_cancel(void);
 modern_export_status_t modern_export_get_status(void);

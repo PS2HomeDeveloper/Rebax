@@ -20,6 +20,8 @@ int compiled_runner_start(void);
 void compiled_runner_update(void);
 void compiled_runner_stop(void);
 int compiled_runner_is_running(void);
+int compiled_runner_is_building(void);
+const char *compiled_runner_status(void);
 const char *compiled_runner_error(void);
 
 #endif

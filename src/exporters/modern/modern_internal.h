@@ -76,6 +76,9 @@ extern char g_modern_link_output[MODERN_PATH_CAP];
 extern char g_modern_product_name[128];
 extern char g_modern_output_dir[MODERN_PATH_CAP];
 extern char g_modern_apk_stage[MODERN_PATH_CAP];
+extern int g_modern_run;
+extern char g_modern_run_log[MODERN_PATH_CAP];
+extern char g_modern_run_binary[MODERN_PATH_CAP];
 
 void modern_appendf(char *out, size_t cap, const char *format, ...);
 int modern_is_regular_file(const char *path);

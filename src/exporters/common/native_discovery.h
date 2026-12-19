@@ -1,6 +1,7 @@
 #ifndef REBAX_NATIVE_DISCOVERY_H
 #define REBAX_NATIVE_DISCOVERY_H
 #include <stddef.h>
+int export_is_reserved_name(const char *name);
 void export_prelude_flags(const char *src_dir, char *out, size_t cap);
 int export_native_discover(const char *source_root, const char *sdk_root);
 int export_native_unresolved_count(void);

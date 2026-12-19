@@ -19,6 +19,7 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include "exporters/common/export_internal.h"
+#include "exporters/common/native_discovery.h"
 #include "filesystem/rebax_fs.h"
 
 #pragma GCC diagnostic ignored "-Wformat-truncation"
@@ -90,6 +91,11 @@ static int copy_tree_sources(const char *project_root, const char *relative,
             continue;
         }
         if (!S_ISREG(st.st_mode) || !is_project_source(names[i])) continue;
+        if (export_is_reserved_name(names[i])) {
+            log_pushf("[exporter] FAILED: the file name \"%s\" is reserved by the engine. Rename %s in your project.", names[i], child_relative);
+            free(names);
+            return 0;
+        }
 
         char destination[2048];
         snprintf(destination, sizeof(destination), "%s/project/%s", destination_root, child_relative);

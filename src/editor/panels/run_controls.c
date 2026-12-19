@@ -136,7 +136,12 @@ void run_controls_draw(int window_w) {
     else icon_atlas_draw_tinted(ICON_arrow_right, l.play_x + (PLAY_W - ICON_PX) / 2, l.group_y + (GROUP_H - ICON_PX) / 2, ICON_PX, UI_RGB(UI_COLOR_SUCCESS));
     if (!running) icon_atlas_draw(ICON_more, l.more_x + (MORE_W - ICON_PX) / 2, l.group_y + (GROUP_H - ICON_PX) / 2, ICON_PX);
     const char *msg = run_session_message()[0] ? run_session_message() : g_notice;
-    if (msg[0]) ui_kit_text(msg, 12, l.group_x + l.group_w + 12, (RUN_CONTROLS_HEIGHT - ui_kit_text_height(msg, 12)) / 2, UI_RGB(UI_COLOR_TEXT_MUTED));
+    int text_x = l.group_x + l.group_w + 12;
+    if (run_session_is_busy()) {
+        ui_kit_spinner(text_x + 7, RUN_CONTROLS_HEIGHT / 2, 7);
+        text_x += 22;
+    }
+    if (msg[0]) ui_kit_text(msg, 12, text_x, (RUN_CONTROLS_HEIGHT - ui_kit_text_height(msg, 12)) / 2, UI_RGB(UI_COLOR_TEXT_MUTED));
 }
 
 void run_controls_draw_menu(int window_w) {

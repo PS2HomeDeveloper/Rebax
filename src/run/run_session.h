@@ -23,5 +23,6 @@ void run_session_stop(void);
 void run_session_update(void);
 int run_session_is_running(void);
 const char *run_session_message(void);
+int run_session_is_busy(void);
 
 #endif

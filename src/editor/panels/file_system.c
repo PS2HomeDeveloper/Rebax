@@ -13,6 +13,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+#include "exporters/common/native_discovery.h"
 #include "formats/image_formats.h"
 #include "project/project_rules.h"
 #include "editor/core/output_log.h"
@@ -258,6 +259,10 @@ static void on_rename(const char *text, void *unused) {
     if (!valid_name(text)) return;
     split_path(g_target_path, dir, sizeof(dir), &name);
     snprintf(target, sizeof(target), "%s/%s", dir, text);
+    if (export_is_reserved_name(text)) {
+        output_log_error("This file name is reserved by the engine.");
+        return;
+    }
     if (rebax_fs_exists(target)) return;
     if (has_rscene_extension(text) && project_scene_name_taken(text, g_target_path)) {
         output_log_error("Scene name already used in this project.");
@@ -282,9 +287,12 @@ static void on_new_script(const char *text, void *unused) {
     char target[640];
     if (!valid_name(text)) return;
     snprintf(target, sizeof(target), "%s/%s", g_target_path, text);
+    if (export_is_reserved_name(text)) {
+        output_log_error("This file name is reserved by the engine.");
+        return;
+    }
     if (rebax_fs_exists(target)) return;
-    const char *header = script_extension_supported(text) ? "#include <rebax.h>\n\n" : "";
-    if (!rebax_fs_write_atomic(target, header, strlen(header))) return;
+    if (!rebax_fs_write_atomic(target, "", 0)) return;
     g_needs_rebuild = 1;
     if (script_extension_supported(text)) {
         editor_workspace_activate_script();

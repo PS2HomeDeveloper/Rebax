@@ -210,6 +210,7 @@ int modern_package_desktop(const char *executable, int executable_bit, char *bun
     }
     snprintf(destination, sizeof(destination), "%s/%s", bundle, executable);
     if (!modern_copy_checked(g_modern_link_output, destination, "the game executable")) return 0;
+    if (g_modern_run) snprintf(g_modern_run_binary, sizeof(g_modern_run_binary), "%s", destination);
     if (executable_bit && !modern_set_executable_permission(destination)) {
         log_pushf("[modern] FAILED: could not mark the exported executable as runnable: %s", destination);
         return 0;

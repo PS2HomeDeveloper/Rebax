@@ -80,6 +80,18 @@ int apk_manifest_build(const apk_pack_config_t *cfg, byte_buf_t *out) {
     apk_axml_end(a);
 
     apk_axml_end(a);
+
+    if (cfg->run_activity) {
+        apk_axml_start(a, "activity");
+        apk_axml_attr_string(a, "name", "org.rebax.game.GameRunActivity");
+        apk_axml_attr_string(a, "process", ":game");
+        apk_axml_attr_bool(a, "exported", 0);
+        apk_axml_attr_hex(a, "configChanges", 0x40007ff4u);
+        apk_axml_attr_ref(a, "theme", STYLE_THEME_NOTITLEBAR_FULLSCREEN);
+        apk_axml_attr_int(a, "rotationAnimation", 1);
+        apk_axml_end(a);
+    }
+
     apk_axml_end(a);
     apk_axml_end(a);
     int ok = apk_axml_finish(a, out);

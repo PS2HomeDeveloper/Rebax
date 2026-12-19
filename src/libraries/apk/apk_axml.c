@@ -26,7 +26,7 @@ typedef struct {
 } known_attr_t;
 
 static const known_attr_t KNOWN[] = {
-    {"theme", 0x01010000}, {"label", 0x01010001}, {"icon", 0x01010002}, {"name", 0x01010003},
+    {"theme", 0x01010000}, {"label", 0x01010001}, {"icon", 0x01010002}, {"name", 0x01010003}, {"process", 0x01010011},
     {"hasCode", 0x0101000c}, {"exported", 0x01010010}, {"launchMode", 0x0101001d},
     {"screenOrientation", 0x0101001e}, {"configChanges", 0x0101001f}, {"value", 0x01010024},
     {"minSdkVersion", 0x0101020c}, {"versionCode", 0x0101021b}, {"versionName", 0x0101021c},

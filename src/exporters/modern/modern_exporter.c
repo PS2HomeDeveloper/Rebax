@@ -94,6 +94,10 @@ static char g_architectures[4][32];
 int g_modern_architecture_count;
 int g_modern_architecture_index;
 char g_modern_apk_stage[MODERN_PATH_CAP];
+int g_modern_run;
+static int g_run_request;
+char g_modern_run_log[MODERN_PATH_CAP];
+char g_modern_run_binary[MODERN_PATH_CAP];
 
 static void append_quoted(char *out, size_t cap, const char *value) {
 #if defined(_WIN32)
@@ -331,6 +335,42 @@ static void write_project_config(FILE *config, int width, int height, const char
     fprintf(config, "#include \"rebax_project_config.h\"\n\nconst rebax_project_config_t rebax_project_config = { \"%s\", %d, %d };\n", escaped, width, height);
 }
 
+static int write_run_entry(void) {
+    char path[MODERN_PATH_CAP];
+    snprintf(path, sizeof(path), "%s/rebax_run_entry.c", g_modern_source_dir);
+    FILE *file = fopen(path, "wb");
+    if (file == NULL) {
+        log_push("[modern] FAILED: could not create the run helper source.");
+        return 0;
+    }
+    fputs("#include <stdio.h>\n", file);
+    if (g_modern_run_log[0] != '\0') {
+        fputs("#if defined(__ANDROID__)\n#define REBAX_RUN_LOG \"", file);
+        for (const char *p = g_modern_run_log; *p; p++) {
+            if (*p == '\\' || *p == '"') fputc('\\', file);
+            fputc(*p, file);
+        }
+        fputs("\"\n#endif\n", file);
+    }
+    fputs("__attribute__((constructor)) static void rebax_run_init(void) {\n"
+          "#if defined(REBAX_RUN_LOG)\n"
+          "    freopen(REBAX_RUN_LOG, \"a\", stdout);\n"
+          "    freopen(REBAX_RUN_LOG, \"a\", stderr);\n"
+          "#endif\n"
+          "#if defined(_WIN32)\n"
+          "    setvbuf(stdout, NULL, _IONBF, 0);\n"
+          "#else\n"
+          "    setvbuf(stdout, NULL, _IOLBF, 0);\n"
+          "#endif\n"
+          "    setvbuf(stderr, NULL, _IONBF, 0);\n"
+          "}\n", file);
+    if (fclose(file) != 0) {
+        log_push("[modern] FAILED: could not create the run helper source.");
+        return 0;
+    }
+    return 1;
+}
+
 static void prepare_export(void) {
     const project_settings_t *settings = current_project_get_settings();
     const modern_target_t *target = find_target(g_modern_target, &g_modern_target_index);
@@ -350,7 +390,7 @@ static void prepare_export(void) {
         g_modern_status = MODERN_EXPORT_FAILED;
         return;
     }
-    if ((settings->platforms & target->project_flag) == 0) {
+    if (!g_modern_run && (settings->platforms & target->project_flag) == 0) {
         log_pushf("[modern] FAILED: project.rebax does not enable the %s platform in its platforms field.", g_modern_target);
         g_modern_status = MODERN_EXPORT_FAILED;
         return;
@@ -430,6 +470,10 @@ static void prepare_export(void) {
         return;
     }
     if (current_platform()->prepare_sources != NULL && !current_platform()->prepare_sources()) {
+        g_modern_status = MODERN_EXPORT_FAILED;
+        return;
+    }
+    if (g_modern_run && !write_run_entry()) {
         g_modern_status = MODERN_EXPORT_FAILED;
         return;
     }
@@ -529,6 +573,9 @@ static int package_output(void) {
 int modern_export_start_multi(const char *name, int release, const char *output_dir,
                               const char *platform, const char *const *architectures, int count) {
     if (g_modern_status == MODERN_EXPORT_RUNNING) return 0;
+    g_modern_run = g_run_request;
+    g_run_request = 0;
+    if (!g_modern_run) { g_modern_run_binary[0] = '\0'; g_modern_run_log[0] = '\0'; }
     log_reset();
     export_trace_begin();
     export_trace("trace: modern export operation started");
@@ -556,6 +603,17 @@ int modern_export_start_multi(const char *name, int release, const char *output_
     prepare_export();
     return 1;
 }
+
+int modern_export_start_run(const char *output_dir, const char *platform, const char *architecture, const char *run_log) {
+    if (g_modern_status == MODERN_EXPORT_RUNNING) return 0;
+    snprintf(g_modern_run_log, sizeof(g_modern_run_log), "%s", run_log ? run_log : "");
+    g_run_request = 1;
+    const char *architectures[1] = { architecture };
+    int started = modern_export_start_multi("game", 0, output_dir, platform, architectures, 1);
+    return started;
+}
+
+const char *modern_export_run_binary(void) { return g_modern_run_binary; }
 
 int modern_export_start(const char *name, int release, const char *output_dir,
                         const char *platform, const char *architecture) {
