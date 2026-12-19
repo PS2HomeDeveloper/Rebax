@@ -20,7 +20,7 @@
 #include "editor/dialogs/prompt.h"
 #include "editor/ui/base.h"
 #include "editor/ui/dialog.h"
-#include "editor/ui/labeled_button.h"
+#include "editor/ui/draw_kit.h"
 #include "editor/ui/text_field.h"
 #include "editor/ui/scrollbar.h"
 #include "editor/ui/theme.h"
@@ -41,35 +41,23 @@ static int g_field_ready = 0;
 static char g_message[240];
 static prompt_callback_t g_callback;
 static void *g_user;
-static window_texture_t *g_title_tex, *g_message_tex, *g_ok_bg, *g_ok_txt, *g_cancel_bg, *g_cancel_txt;
+static window_texture_t *g_title_tex, *g_message_tex;
+static char g_ok_label[64];
+static int g_ok_danger;
 static int g_title_w, g_title_h, g_message_w, g_message_h;
-static labeled_button_t g_ok, g_cancel;
-static int g_buttons_ready = 0;
 
 static void free_visuals(void) {
     if (g_title_tex) window_destroy_texture(g_title_tex);
     if (g_message_tex) window_destroy_texture(g_message_tex);
-    if (g_ok_bg) window_destroy_texture(g_ok_bg);
-    if (g_ok_txt) window_destroy_texture(g_ok_txt);
-    if (g_cancel_bg) window_destroy_texture(g_cancel_bg);
-    if (g_cancel_txt) window_destroy_texture(g_cancel_txt);
-    g_title_tex = g_message_tex = g_ok_bg = g_ok_txt = g_cancel_bg = g_cancel_txt = NULL;
-    if (g_buttons_ready) { labeled_button_free(&g_ok); labeled_button_free(&g_cancel); }
-    g_buttons_ready = 0;
+    g_title_tex = g_message_tex = NULL;
 }
 
 static void make_visuals(const char *title, const char *ok_label, int danger) {
     free_visuals();
     g_title_tex = ui_make_text_texture(title, FONT_WEIGHT_BOLD, 16, &g_title_w, &g_title_h);
     if (!g_input_mode) g_message_tex = ui_make_text_texture(g_message, FONT_WEIGHT_REGULAR, 13, &g_message_w, &g_message_h);
-    ui_color_t main = danger ? UI_COLOR_DANGER_BG : UI_COLOR_BUTTON_BLUE;
-    g_ok = labeled_button_create(ok_label, FONT_WEIGHT_REGULAR, 13, 18, 5, 4, UI_RGB(main));
-    g_cancel = labeled_button_create(tr("Cancel"), FONT_WEIGHT_REGULAR, 13, 18, 5, 4, UI_RGB(UI_COLOR_GRAY_MUTED));
-    g_ok_bg = window_create_texture(g_ok.shape_img.pixels, g_ok.shape_img.px_w, g_ok.shape_img.px_h);
-    g_ok_txt = labeled_button_text_texture(&g_ok);
-    g_cancel_bg = window_create_texture(g_cancel.shape_img.pixels, g_cancel.shape_img.px_w, g_cancel.shape_img.px_h);
-    g_cancel_txt = labeled_button_text_texture(&g_cancel);
-    g_buttons_ready = 1;
+    snprintf(g_ok_label, sizeof(g_ok_label), "%s", ok_label);
+    g_ok_danger = danger;
 }
 
 static void begin(const char *title, const char *ok_label, int danger, prompt_callback_t callback, void *user_data) {
@@ -116,9 +104,9 @@ static void finish(int accepted) {
 
 static void layout(int dx, int dy, int *field_y, int *buttons_y, int *cancel_x, int *ok_x) {
     *field_y = dy + TITLEBAR_HEIGHT + 22;
-    *buttons_y = dy + g_dh - 16 - g_ok.height;
-    *cancel_x = dx + g_dw - 16 - g_cancel.width;
-    *ok_x = *cancel_x - BUTTON_GAP - g_ok.width;
+    *buttons_y = dy + g_dh - 16 - UI_KIT_BUTTON_H;
+    *cancel_x = dx + g_dw - 16 - ui_kit_button_width("Cancel");
+    *ok_x = *cancel_x - BUTTON_GAP - ui_kit_button_width(g_ok_label);
 }
 
 void prompt_update(int window_w, int window_h) {
@@ -136,8 +124,8 @@ void prompt_update(int window_w, int window_h) {
     if (window_key_just_pressed_escape()) { finish(0); return; }
     if (!window_mouse_left_just_pressed()) return;
     if (ui_dialog_close_button_hit(mx, my, dx + g_dw - 16 - CLOSE_BTN_SIZE, dy + (TITLEBAR_HEIGHT - CLOSE_BTN_SIZE) / 2, CLOSE_BTN_SIZE)) { finish(0); return; }
-    if (ui_point_in_rect(mx, my, ok_x, buttons_y, g_ok.width, g_ok.height)) { if (!g_input_mode || g_field.text[0]) finish(1); }
-    else if (ui_point_in_rect(mx, my, cancel_x, buttons_y, g_cancel.width, g_cancel.height)) finish(0);
+    if (ui_point_in_rect(mx, my, ok_x, buttons_y, ui_kit_button_width(g_ok_label), UI_KIT_BUTTON_H)) { if (!g_input_mode || g_field.text[0]) finish(1); }
+    else if (ui_point_in_rect(mx, my, cancel_x, buttons_y, ui_kit_button_width("Cancel"), UI_KIT_BUTTON_H)) finish(0);
 }
 
 void prompt_draw(int window_w, int window_h) {
@@ -153,10 +141,8 @@ void prompt_draw(int window_w, int window_h) {
     layout(dx, dy, &field_y, &buttons_y, &cancel_x, &ok_x);
     if (g_input_mode) text_field_draw(&g_field, dx + 16, field_y, g_dw - 32, FIELD_H, 14);
     else if (g_message_tex) window_draw_texture(g_message_tex, dx + 16, field_y + 4, g_message_w, g_message_h);
-    window_draw_texture(g_ok_bg, ok_x, buttons_y, g_ok.width, g_ok.height);
-    window_draw_texture(g_ok_txt, ok_x + g_ok.text_offset_x, buttons_y + g_ok.text_offset_y, g_ok.text_img.width, g_ok.text_img.height);
-    window_draw_texture(g_cancel_bg, cancel_x, buttons_y, g_cancel.width, g_cancel.height);
-    window_draw_texture(g_cancel_txt, cancel_x + g_cancel.text_offset_x, buttons_y + g_cancel.text_offset_y, g_cancel.text_img.width, g_cancel.text_img.height);
+    ui_kit_button_styled(g_ok_label, ok_x, buttons_y, ui_kit_button_width(g_ok_label), UI_KIT_BUTTON_H, 1, g_ok_danger ? UI_BUTTON_DANGER : UI_BUTTON_PRIMARY);
+    ui_kit_button("Cancel", cancel_x, buttons_y, ui_kit_button_width("Cancel"), UI_KIT_BUTTON_H, 1, 0);
 }
 
 void prompt_shutdown(void) {

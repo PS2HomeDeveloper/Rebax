@@ -32,6 +32,7 @@
 
 #include "exporters/ps2/ps2_build.h"
 #include "exporters/common/export_internal.h"
+#include "exporters/common/native_discovery.h"
 #include "filesystem/rebax_fs.h"
 
 #pragma GCC diagnostic ignored "-Wformat-truncation"
@@ -388,6 +389,7 @@ static void setup_environment(const ps2_build_config_t *cfg) {
 typedef struct {
     char cc[PS2_PATH], cxx[PS2_PATH], as[PS2_PATH], ar[PS2_PATH], strip[PS2_PATH];
     sb_t cflags;
+    char prelude[160];
     sb_t cxxflags;
     sb_t incs;
     sb_t ldflags;
@@ -422,6 +424,7 @@ static int ee_toolset_init(ee_toolset_t *t, const ps2_build_config_t *cfg) {
     snprintf(inc, sizeof(inc), "-I%s", cfg->work_dir); sb_arg(&t->incs, inc);
     sb_flag_list(&t->incs, cfg->incs, cfg->inc_count);
 
+    export_prelude_flags(cfg->work_dir, t->prelude, sizeof(t->prelude));
     sb_init(&t->cflags);
     sb_arg(&t->cflags, "-D_EE");
     sb_arg(&t->cflags, "-G0");
@@ -562,12 +565,14 @@ static int plan_ee(const ps2_build_config_t *cfg) {
             has_cpp = 1;
             sb_arg(&cmd, t.cxx);
             sb_puts(&cmd, " "); sb_puts(&cmd, t.cxxflags.data);
+            sb_puts(&cmd, t.prelude);
             sb_puts(&cmd, " "); sb_puts(&cmd, t.incs.data);
             sb_arg(&cmd, "-c");
             sb_arg(&cmd, source);
         } else {
             sb_arg(&cmd, t.cc);
             sb_puts(&cmd, " "); sb_puts(&cmd, t.cflags.data);
+            if (sources[i].kind == SRC_C) sb_puts(&cmd, t.prelude);
             sb_puts(&cmd, " "); sb_puts(&cmd, t.incs.data);
             sb_arg(&cmd, "-c");
             sb_arg(&cmd, source);

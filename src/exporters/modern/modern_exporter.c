@@ -221,6 +221,11 @@ static int configure_flags(const modern_target_t *target, int arch_index) {
     else modern_appendf(g_modern_compile_flags, sizeof(g_modern_compile_flags), " -O0 -g -ffunction-sections -fdata-sections");
     if (!platform->configure(&config)) return 0;
     modern_appendf(g_modern_compile_flags, sizeof(g_modern_compile_flags), " -I\"%s\" -I\"%s/graphics/include\" -I\"%s/graphics/include/SDL2\"", g_modern_source_dir, g_modern_sdk_root, g_modern_sdk_root);
+    {
+        char prelude[128];
+        export_prelude_flags(g_modern_source_dir, prelude, sizeof(prelude));
+        modern_appendf(g_modern_compile_flags, sizeof(g_modern_compile_flags), "%s", prelude);
+    }
     for (int i = 0; i < g_extra_incs_count; i++) {
         modern_appendf(g_modern_compile_flags, sizeof(g_modern_compile_flags), " ");
         append_sdk_expanded_flag(g_modern_compile_flags, sizeof(g_modern_compile_flags), g_extra_incs[i]);

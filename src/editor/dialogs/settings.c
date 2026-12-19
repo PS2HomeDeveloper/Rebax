@@ -22,7 +22,6 @@
 #include "editor/ui/dialog.h"
 #include "editor/ui/windows.h"
 #include "editor/ui/font.h"
-#include "editor/ui/labeled_button.h"
 #include "editor/ui/text_field.h"
 #include "editor/ui/theme.h"
 #include "project/current_project.h"
@@ -43,27 +42,12 @@ static ui_window_t g_win = UI_WINDOW_INIT(project_settings_dialog_is_open, proje
 #define PRESET_GAP 8
 
 static int g_open, g_ready, g_section, g_section_count;
-typedef struct { labeled_button_t b; window_texture_t *bg; window_texture_t *tx; } btn_t;
+typedef struct { char label[48]; int blue; } btn_t;
 static btn_t g_save_btn, g_cancel_btn;
-static void btn_make(btn_t *btn, const char *label, int blue) {
-    const ui_color_t *c = blue ? &UI_COLOR_BUTTON_BLUE : &UI_COLOR_GRAY_MUTED;
-    btn->b = labeled_button_create(label, FONT_WEIGHT_REGULAR, 15, UI_BUTTON_PADDING_X, UI_BUTTON_PADDING_Y, UI_BUTTON_RADIUS, c->r, c->g, c->b);
-    if (btn->b.width > 0) {
-        btn->bg = window_create_texture(btn->b.shape_img.pixels, btn->b.shape_img.px_w, btn->b.shape_img.px_h);
-        btn->tx = labeled_button_text_texture(&btn->b);
-    }
-}
-static void btn_free(btn_t *btn) {
-    if (btn->bg) window_destroy_texture(btn->bg);
-    if (btn->tx) window_destroy_texture(btn->tx);
-    labeled_button_free(&btn->b);
-    memset(btn, 0, sizeof(*btn));
-}
-static void btn_draw(const btn_t *btn, int x, int y) {
-    if (!btn->bg) return;
-    window_draw_texture(btn->bg, x, y, btn->b.width, btn->b.height);
-    if (btn->tx) window_draw_texture(btn->tx, x + btn->b.text_offset_x, y + btn->b.text_offset_y, btn->b.text_img.width, btn->b.text_img.height);
-}
+static void btn_make(btn_t *btn, const char *label, int blue) { snprintf(btn->label, sizeof(btn->label), "%s", label); btn->blue = blue; }
+static void btn_free(btn_t *btn) { memset(btn, 0, sizeof(*btn)); }
+static int btn_w(const btn_t *btn) { return ui_kit_button_width(btn->label); }
+static void btn_draw(const btn_t *btn, int x, int y) { ui_kit_button(btn->label, x, y, btn_w(btn), UI_KIT_BUTTON_H, 1, btn->blue); }
 static int project_is_modern(void) {
     const project_settings_t *s = current_project_get_settings();
     return s != NULL && s->type == PROJECT_TYPE_MODERN;
@@ -179,11 +163,11 @@ void project_settings_dialog_update(int window_w, int window_h) {
                 if (ui_point_in_rect(mx, my, x, y, 140, PRESET_H)) { set_field(&g_width, g_preset_w[i]); set_field(&g_height, g_preset_h[i]); }
             }
         }
-        int by = dy + PAGE_H - PAD - g_save_btn.b.height;
-        int cancel_x = dx + PAGE_W - PAD - g_cancel_btn.b.width;
-        int save_x = cancel_x - BTN_GAP - g_save_btn.b.width;
-        if (ui_point_in_rect(mx, my, save_x, by, g_save_btn.b.width, g_save_btn.b.height)) { save_settings(); return; }
-        if (ui_point_in_rect(mx, my, cancel_x, by, g_cancel_btn.b.width, g_cancel_btn.b.height)) { close_dialog(); return; }
+        int by = dy + PAGE_H - PAD - UI_KIT_BUTTON_H;
+        int cancel_x = dx + PAGE_W - PAD - btn_w(&g_cancel_btn);
+        int save_x = cancel_x - BTN_GAP - btn_w(&g_save_btn);
+        if (ui_point_in_rect(mx, my, save_x, by, btn_w(&g_save_btn), UI_KIT_BUTTON_H)) { save_settings(); return; }
+        if (ui_point_in_rect(mx, my, cancel_x, by, btn_w(&g_cancel_btn), UI_KIT_BUTTON_H)) { close_dialog(); return; }
     }
     if (g_section == 0) {
         text_field_update(&g_name, content_x, dy + 142, content_w, FIELD_H, content_w);
@@ -258,9 +242,9 @@ void project_settings_dialog_draw(int window_w, int window_h) {
         int cw = field_value(&g_width, 640), ch = field_value(&g_height, 448); draw_label(cw >= ch ? "Orientation: Landscape" : "Orientation: Portrait", x, dy + 306);
         draw_label("Custom values are saved with the project.", x, dy + 344);
     } else { draw_label("This section is planned for a future release.", x, dy + 120); }
-    int by = dy + PAGE_H - PAD - g_save_btn.b.height;
-    int cancel_x = dx + PAGE_W - PAD - g_cancel_btn.b.width;
+    int by = dy + PAGE_H - PAD - UI_KIT_BUTTON_H;
+    int cancel_x = dx + PAGE_W - PAD - btn_w(&g_cancel_btn);
     btn_draw(&g_cancel_btn, cancel_x, by);
-    btn_draw(&g_save_btn, cancel_x - BTN_GAP - g_save_btn.b.width, by);
+    btn_draw(&g_save_btn, cancel_x - BTN_GAP - btn_w(&g_save_btn), by);
 }
 void project_settings_dialog_shutdown(void) { btn_free(&g_save_btn); btn_free(&g_cancel_btn); text_field_free(&g_name); text_field_free(&g_game); text_field_free(&g_width); text_field_free(&g_height); text_field_free(&g_as_field); if (g_title) window_destroy_texture(g_title); if (g_general) window_destroy_texture(g_general); if (g_display) window_destroy_texture(g_display); if (g_video) window_destroy_texture(g_video); if (g_input) window_destroy_texture(g_input); if (g_audio) window_destroy_texture(g_audio); if (g_platforms) window_destroy_texture(g_platforms); memset(&g_name, 0, sizeof(g_name)); memset(&g_game, 0, sizeof(g_game)); memset(&g_as_field, 0, sizeof(g_as_field)); g_title = g_general = g_display = g_video = g_input = g_audio = g_platforms = NULL; g_open = g_ready = 0; }

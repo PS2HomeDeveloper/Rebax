@@ -32,6 +32,12 @@ void ui_kit_circle(int x, int y, int diameter, int r, int g, int b);
 
 void ui_kit_outline(int x, int y, int w, int h, int radius, int r, int g, int b);
 
+typedef enum { UI_BUTTON_NORMAL = 0, UI_BUTTON_PRIMARY = 1, UI_BUTTON_DANGER = 2 } ui_button_style_t;
+
+#define UI_KIT_BUTTON_H 32
+
+int ui_kit_button_width(const char *text);
+void ui_kit_button_styled(const char *text, int x, int y, int w, int h, int enabled, ui_button_style_t style);
 void ui_kit_button(const char *text, int x, int y, int w, int h, int enabled, int primary);
 
 void ui_kit_fit_text_weight(const char *text, int weight, int size, int max_w, char *out, int out_size);

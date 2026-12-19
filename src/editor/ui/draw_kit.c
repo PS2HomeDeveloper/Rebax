@@ -258,10 +258,15 @@ ui_color_t ui_kit_blend(ui_color_t a, ui_color_t b, float t) {
     return c;
 }
 
-void ui_kit_button(const char *text, int x, int y, int w, int h, int enabled, int primary) {
+int ui_kit_button_width(const char *text) {
+    int w = ui_kit_text_width(text, 14) + 32;
+    return w < 64 ? 64 : w;
+}
+
+void ui_kit_button_styled(const char *text, int x, int y, int w, int h, int enabled, ui_button_style_t style) {
     int hover = enabled && ui_kit_hover(x, y, w, h);
     int pressed = hover && window_mouse_left_down();
-    unsigned key = ((unsigned)x * 73856093u) ^ ((unsigned)y * 19349663u) ^ ((unsigned)w * 83492791u) ^ ((unsigned)h * 2654435761u) ^ (primary ? 0x9E3779B9u : 0u);
+    unsigned key = ((unsigned)x * 73856093u) ^ ((unsigned)y * 19349663u) ^ ((unsigned)w * 83492791u) ^ ((unsigned)h * 2654435761u) ^ ((unsigned)style * 0x9E3779B9u);
     float a = ui_kit_anim_value(key | 1u, hover);
     ui_color_t fill, border;
     ui_color_t text_color;
@@ -270,10 +275,15 @@ void ui_kit_button(const char *text, int x, int y, int w, int h, int enabled, in
         fill = UI_COLOR_SURFACE_PANEL;
         border = UI_COLOR_SURFACE_RAISED;
         text_color = UI_COLOR_TEXT_DISABLED;
-    } else if (primary) {
+    } else if (style == UI_BUTTON_PRIMARY) {
         ui_color_t lit = ui_kit_blend(UI_COLOR_BUTTON_BLUE, UI_COLOR_ACCENT_BRIGHT, 0.45f);
         fill = pressed ? UI_COLOR_HOVER_BLUE : ui_kit_blend(UI_COLOR_BUTTON_BLUE, lit, a);
         border = ui_kit_blend(UI_COLOR_HOVER_BLUE, UI_COLOR_ACCENT_BRIGHT, a);
+        text_color = (ui_color_t){255, 255, 255, 255};
+    } else if (style == UI_BUTTON_DANGER) {
+        ui_color_t lit = ui_kit_blend(UI_COLOR_DANGER_BG, (ui_color_t){255, 255, 255, 255}, 0.22f);
+        fill = pressed ? UI_COLOR_DANGER_BG : ui_kit_blend(UI_COLOR_DANGER_BG, lit, a);
+        border = ui_kit_blend(UI_COLOR_DANGER_BG, lit, a);
         text_color = (ui_color_t){255, 255, 255, 255};
     } else {
         ui_color_t lit = UI_COLOR_SURFACE_BORDER;
@@ -284,6 +294,10 @@ void ui_kit_button(const char *text, int x, int y, int w, int h, int enabled, in
     ui_kit_round_box(x, y, w, h, 6, UI_RGB(fill), UI_RGB(border));
     int tw = ui_kit_text_width(text, 14), th = ui_kit_text_height(text, 14);
     ui_kit_text(text, 14, x + (w - tw) / 2, y + (h - th) / 2 + (pressed ? 1 : 0), UI_RGB(text_color));
+}
+
+void ui_kit_button(const char *text, int x, int y, int w, int h, int enabled, int primary) {
+    ui_kit_button_styled(text, x, y, w, h, enabled, primary ? UI_BUTTON_PRIMARY : UI_BUTTON_NORMAL);
 }
 
 static int utf8_prev_boundary(const char *text, int index) {

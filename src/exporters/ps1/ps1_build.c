@@ -20,6 +20,7 @@
 #include <sys/stat.h>
 #include "exporters/ps1/ps1_build.h"
 #include "exporters/common/export_internal.h"
+#include "exporters/common/native_discovery.h"
 #include "filesystem/rebax_fs.h"
 
 #define PS1_CMD 32000
@@ -78,6 +79,11 @@ int ps1_build_start(const ps1_build_config_t *config) {
     snprintf(include, sizeof(include), "-I%s", config->work_dir); append(command, sizeof(command), " "); append(command, sizeof(command), include);
     snprintf(include, sizeof(include), " -I%s/include/libpsn00b", config->sdk_standard_root); append(command, sizeof(command), include);
     snprintf(include, sizeof(include), " -I%s/include/libpsn00b", config->sdk_graphics_root); append(command, sizeof(command), include);
+    {
+        char prelude[128];
+        export_prelude_flags(config->work_dir, prelude, sizeof(prelude));
+        append(command, sizeof(command), prelude);
+    }
     for (int i = 0; i < config->inc_count; i++) { append(command, sizeof(command), " "); append(command, sizeof(command), config->incs[i]); }
     int has_cpp = append_sources(config->work_dir, command, sizeof(command));
     for (int i = 0; i < config->object_count; i++) quote_arg(command, sizeof(command), config->objects[i]);

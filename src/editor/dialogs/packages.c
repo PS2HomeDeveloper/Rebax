@@ -79,8 +79,9 @@ static window_texture_t *g_arch_tex[PKG_PLATFORM_COUNT][4];
 static int g_arch_w[PKG_PLATFORM_COUNT][4], g_arch_h[PKG_PLATFORM_COUNT][4];
 static window_texture_t *g_state_tex[4];
 static int g_state_w[4], g_state_h[4];
-static labeled_button_t g_install_btn, g_remove_btn;
-static window_texture_t *g_install_shape, *g_install_text, *g_remove_shape, *g_remove_text;
+#define ROW_BTN_H 28
+static const char *row_btn(int installed) { return installed ? "Uninstall" : "Install"; }
+static int row_btn_w(int installed) { return ui_kit_button_width(row_btn(installed)); }
 static cached_text_t g_title_line, g_message_line, g_percent_line, g_host_cache;
 
 static const char *STATE_TEXT[4] = { "Not installed", "Partially installed", "Installed", "Not available on iOS" };
@@ -106,18 +107,6 @@ static void ensure_ready(void) {
     }
     for (int s = 0; s < 4; s++)
         g_state_tex[s] = ui_make_text_texture(STATE_TEXT[s], FONT_WEIGHT_REGULAR, 12, &g_state_w[s], &g_state_h[s]);
-
-    g_install_btn = labeled_button_create("Install", FONT_WEIGHT_REGULAR, 13, 14, 5, 4,
-                                          UI_COLOR_BUTTON_BLUE.r, UI_COLOR_BUTTON_BLUE.g, UI_COLOR_BUTTON_BLUE.b);
-    g_remove_btn = labeled_button_create("Uninstall", FONT_WEIGHT_REGULAR, 13, 14, 5, 4, UI_RGB(UI_COLOR_DANGER_BG));
-    if (g_install_btn.width > 0) {
-        g_install_shape = window_create_texture(g_install_btn.shape_img.pixels, g_install_btn.shape_img.px_w, g_install_btn.shape_img.px_h);
-        g_install_text = labeled_button_text_texture(&g_install_btn);
-    }
-    if (g_remove_btn.width > 0) {
-        g_remove_shape = window_create_texture(g_remove_btn.shape_img.pixels, g_remove_btn.shape_img.px_w, g_remove_btn.shape_img.px_h);
-        g_remove_text = labeled_button_text_texture(&g_remove_btn);
-    }
 }
 
 static void cache_set(cached_text_t *c, const char *text, int size) {
@@ -164,8 +153,8 @@ static int build_rows(row_t *rows, int cap) {
     return n;
 }
 
-static int button_x(const layout_t *l, const labeled_button_t *b, int scrollbar) {
-    return l->list_x + l->list_w - (scrollbar ? UI_SCROLLBAR_WIDTH + 6 : 0) - b->width - 10;
+static int button_x(const layout_t *l, int installed, int scrollbar) {
+    return l->list_x + l->list_w - (scrollbar ? UI_SCROLLBAR_WIDTH + 6 : 0) - row_btn_w(installed) - 10;
 }
 
 static int is_installed_row(const row_t *r) {
@@ -174,6 +163,11 @@ static int is_installed_row(const row_t *r) {
         return package_platform_state(r->platform) == PKG_STATE_INSTALLED;
     }
     return package_arch_state(r->platform, r->arch) == PKG_STATE_INSTALLED;
+}
+
+static void visible_row_status(const row_t *r, pkg_row_t *rs) {
+    package_row_status(r->platform, r->arch, rs);
+    if (r->arch < 0 && package_platform_has_archs(r->platform) && g_expanded[r->platform]) memset(rs, 0, sizeof(*rs));
 }
 
 static pkg_state_t row_state(const row_t *r) {
@@ -268,9 +262,9 @@ static void draw_request(const pkg_row_t *rs, int row_x, int left_x, int right_e
         size_text(rs, 1, sizes, sizeof(sizes));
         if (sizes[0] && ui_kit_text_width(status, 12) + ui_kit_text_width(sizes, 12) + 14 > bw) size_text(rs, 0, sizes, sizeof(sizes));
         if (sizes[0] && ui_kit_text_width(status, 12) + ui_kit_text_width(sizes, 12) + 14 > bw) sizes[0] = '\0';
-        ui_kit_text(status, 12, bx0, cy - sh - 3, UI_RGB(UI_COLOR_TEXT_MUTED));
-        if (sizes[0]) ui_kit_text(sizes, 12, bx1 - ui_kit_text_width(sizes, 12), cy - sh - 3, UI_RGB(UI_COLOR_TEXT_MUTED));
-        draw_bar(bx0, cy + 5, bw, BAR_H, rs->percent, rs->kind == PKG_ROW_PAUSED);
+        ui_kit_text(status, 12, bx0, cy - sh + 3, UI_RGB(UI_COLOR_TEXT_MUTED));
+        if (sizes[0]) ui_kit_text(sizes, 12, bx1 - ui_kit_text_width(sizes, 12), cy - sh + 3, UI_RGB(UI_COLOR_TEXT_MUTED));
+        draw_bar(bx0, cy + 9, bw, BAR_H, rs->percent, rs->kind == PKG_ROW_PAUSED);
     } else {
         int tx = (c.cancel_x >= 0 ? c.left - 12 : right_edge) - ui_kit_text_width(status, 12);
         if (tx >= left_x + 12) ui_kit_text(status, 12, tx, cy - sh / 2 - 3, UI_RGB(UI_COLOR_TEXT_MUTED));
@@ -383,9 +377,9 @@ void packages_dialog_update(int window_w, int window_h) {
         if (pressed && cr.kind != PKG_ROW_IDLE) {
             if (request_click(&cr, -1, -1, l.list_x + l.list_w - 12, comp_cy, mx, my)) return;
         } else if (pressed && package_host_compiler_state() == PKG_STATE_NOT_INSTALLED) {
-            int bx = l.x + l.w - PAD - g_install_btn.width;
-            int by = l.y + TITLEBAR_H + 70 + (ROW_H - g_install_btn.height) / 2;
-            if (ui_point_in_rect(mx, my, bx, by, g_install_btn.width, g_install_btn.height)) {
+            int bx = l.x + l.w - PAD - row_btn_w(0);
+            int by = l.y + TITLEBAR_H + 70 + (ROW_H - ROW_BTN_H) / 2;
+            if (ui_point_in_rect(mx, my, bx, by, row_btn_w(0), ROW_BTN_H)) {
                 package_install_host_compiler();
                 return;
             }
@@ -403,15 +397,14 @@ void packages_dialog_update(int window_w, int window_h) {
         int installed = is_installed_row(r);
         pkg_state_t st = row_state(r);
         pkg_row_t rs;
-        package_row_status(r->platform, r->arch, &rs);
+        visible_row_status(r, &rs);
         int right = l.list_x + l.list_w - (scrollbar ? UI_SCROLLBAR_WIDTH + 6 : 0) - 10;
         if (rs.kind != PKG_ROW_IDLE) {
             if (request_click(&rs, r->platform, r->arch, right, ry + (ROW_H - 2) / 2, mx, my)) return;
         } else if (installed != -1 && st != PKG_STATE_UNAVAILABLE) {
-            const labeled_button_t *b = installed ? &g_remove_btn : &g_install_btn;
-            int bx = button_x(&l, b, scrollbar);
-            int by = ry + (ROW_H - b->height) / 2;
-            if (ui_point_in_rect(mx, my, bx, by, b->width, b->height)) {
+            int bx = button_x(&l, installed, scrollbar);
+            int by = ry + (ROW_H - ROW_BTN_H) / 2;
+            if (ui_point_in_rect(mx, my, bx, by, row_btn_w(installed), ROW_BTN_H)) {
                 if (r->arch < 0) {
                     if (installed) package_uninstall_platform(r->platform);
                     else package_install_platform(r->platform);
@@ -427,11 +420,6 @@ void packages_dialog_update(int window_w, int window_h) {
         }
         return;
     }
-}
-
-static void draw_button(const labeled_button_t *b, window_texture_t *shape, window_texture_t *text, int x, int y) {
-    if (shape) window_draw_texture(shape, x, y, b->width, b->height);
-    if (text) window_draw_texture(text, x + b->text_offset_x, y + b->text_offset_y, b->text_img.width, b->text_img.height);
 }
 
 static void state_color(pkg_state_t s, unsigned char *r, unsigned char *g, unsigned char *b) {
@@ -480,8 +468,8 @@ void packages_dialog_draw(int window_w, int window_h) {
         draw_request(&crs, l.list_x, l.list_x + 12 + (l.list_w < 420 ? 0 : g_compiler_w), l.list_x + l.list_w - 12, comp_y + (ROW_H - 4) / 2);
     } else {
         if (cs == PKG_STATE_NOT_INSTALLED) {
-            draw_button(&g_install_btn, g_install_shape, g_install_text, l.list_x + l.list_w - g_install_btn.width, comp_y + (ROW_H - g_install_btn.height) / 2);
-            right = l.list_x + l.list_w - g_install_btn.width - 12;
+            ui_kit_button(row_btn(0), l.list_x + l.list_w - row_btn_w(0), comp_y + (ROW_H - ROW_BTN_H) / 2, row_btn_w(0), ROW_BTN_H, 1, 1);
+            right = l.list_x + l.list_w - row_btn_w(0) - 12;
         }
         draw_state(cs, right, comp_y + (ROW_H - 4) / 2);
     }
@@ -517,16 +505,14 @@ void packages_dialog_draw(int window_w, int window_h) {
         pkg_state_t st = row_state(r);
         int right_edge = l.list_x + l.list_w - (scrollbar ? UI_SCROLLBAR_WIDTH + 6 : 0) - 10;
         pkg_row_t rs;
-        package_row_status(r->platform, r->arch, &rs);
+        visible_row_status(r, &rs);
         if (rs.kind != PKG_ROW_IDLE) {
             draw_request(&rs, l.list_x, tx + (is_arch ? g_arch_w[r->platform][r->arch] : g_platform_w[r->platform]), right_edge, cy);
             continue;
         }
         if (installed != -1 && st != PKG_STATE_UNAVAILABLE) {
-            const labeled_button_t *b = installed ? &g_remove_btn : &g_install_btn;
-            draw_button(b, installed ? g_remove_shape : g_install_shape, installed ? g_remove_text : g_install_text,
-                        right_edge - b->width, ry + (ROW_H - 2 - b->height) / 2);
-            right_edge -= b->width + 14;
+            ui_kit_button_styled(row_btn(installed), right_edge - row_btn_w(installed), ry + (ROW_H - 2 - ROW_BTN_H) / 2, row_btn_w(installed), ROW_BTN_H, 1, installed ? UI_BUTTON_DANGER : UI_BUTTON_PRIMARY);
+            right_edge -= row_btn_w(installed) + 14;
         } else {
             right_edge -= 4;
         }
@@ -702,8 +688,7 @@ void packages_setup_draw(int window_w, int window_h) {
 }
 
 void packages_dialog_shutdown(void) {
-    window_texture_t **singles[] = { &g_title_tex, &g_section_tex, &g_compiler_tex,
-                                     &g_install_shape, &g_install_text, &g_remove_shape, &g_remove_text };
+    window_texture_t **singles[] = { &g_title_tex, &g_section_tex, &g_compiler_tex };
     for (size_t i = 0; i < sizeof(singles) / sizeof(singles[0]); i++) {
         if (*singles[i]) window_destroy_texture(*singles[i]);
         *singles[i] = NULL;
@@ -720,8 +705,6 @@ void packages_dialog_shutdown(void) {
         if (g_state_tex[s]) window_destroy_texture(g_state_tex[s]);
         g_state_tex[s] = NULL;
     }
-    labeled_button_free(&g_install_btn);
-    labeled_button_free(&g_remove_btn);
     cache_free(&g_title_line);
     cache_free(&g_message_line);
     cache_free(&g_percent_line);

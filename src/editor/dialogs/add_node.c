@@ -19,7 +19,7 @@
 #include "editor/dialogs/add_node.h"
 #include "scene/scene_data.h"
 #include "platform/common/window.h"
-#include "editor/ui/labeled_button.h"
+#include "editor/ui/draw_kit.h"
 #include "editor/ui/shape_provider.h"
 #include "editor/ui/icon_atlas.h"
 #include "dev_systems/nodes/runtime/node_registry.h"
@@ -60,9 +60,6 @@ static int g_press_moved = 0;
 
 static text_field_t g_search_field;
 
-static labeled_button_t  g_cancel_btn, g_add_btn;
-static window_texture_t *g_cancel_btn_tex, *g_cancel_txt_tex;
-static window_texture_t *g_add_btn_tex, *g_add_txt_tex;
 static window_texture_t *g_title_tex = NULL;
 static int g_title_w = 0, g_title_h = 0;
 static window_texture_t *g_hover_tex = NULL;
@@ -84,16 +81,6 @@ static void ensure_ready(void) {
     text_field_init(&g_search_field);
 
     g_title_tex = ui_make_text_texture("Add Node", FONT_WEIGHT_BOLD, 17, &g_title_w, &g_title_h);
-
-    g_cancel_btn = labeled_button_create("Cancel", FONT_WEIGHT_REGULAR, 15, 14, 4, 3,
-                                          UI_COLOR_BUTTON_BLUE.r, UI_COLOR_BUTTON_BLUE.g, UI_COLOR_BUTTON_BLUE.b);
-    g_cancel_btn_tex = window_create_texture(g_cancel_btn.shape_img.pixels, g_cancel_btn.shape_img.px_w, g_cancel_btn.shape_img.px_h);
-    g_cancel_txt_tex = labeled_button_text_texture(&g_cancel_btn);
-
-    g_add_btn = labeled_button_create("Add", FONT_WEIGHT_REGULAR, 15, 14, 4, 3,
-                                       UI_COLOR_BUTTON_BLUE.r, UI_COLOR_BUTTON_BLUE.g, UI_COLOR_BUTTON_BLUE.b);
-    g_add_btn_tex = window_create_texture(g_add_btn.shape_img.pixels, g_add_btn.shape_img.px_w, g_add_btn.shape_img.px_h);
-    g_add_txt_tex = labeled_button_text_texture(&g_add_btn);
 
     icon_atlas_init();
 
@@ -152,7 +139,7 @@ void add_node_dialog_update(int window_w, int window_h) {
 
     int mx = window_mouse_x(), my = window_mouse_y();
     int count = node_registry_count();
-    int list_h = dy + DIALOG_HEIGHT - DIALOG_PADDING - g_cancel_btn.height - GAP - list_y;
+    int list_h = dy + DIALOG_HEIGHT - DIALOG_PADDING - UI_KIT_BUTTON_H - GAP - list_y;
     int shown = 0;
     for (int i = 0; i < count; i++) {
         const node_registry_entry_t *entry = node_registry_get_by_index(i);
@@ -205,18 +192,18 @@ void add_node_dialog_update(int window_w, int window_h) {
         }
     }
 
-    int buttons_y = dy + DIALOG_HEIGHT - DIALOG_PADDING - g_cancel_btn.height;
-    int add_x    = dx + DIALOG_WIDTH - DIALOG_PADDING - g_add_btn.width;
-    int cancel_x = add_x - 8 - g_cancel_btn.width;
+    int buttons_y = dy + DIALOG_HEIGHT - DIALOG_PADDING - UI_KIT_BUTTON_H;
+    int add_x    = dx + DIALOG_WIDTH - DIALOG_PADDING - ui_kit_button_width("Add");
+    int cancel_x = add_x - 8 - ui_kit_button_width("Cancel");
 
     if (window_mouse_left_just_pressed()) {
         int inside_dialog = (mx >= dx && mx < dx + DIALOG_WIDTH && my >= dy && my < dy + DIALOG_HEIGHT);
-        if (mx >= cancel_x && mx < cancel_x + g_cancel_btn.width
-            && my >= buttons_y && my < buttons_y + g_cancel_btn.height) {
+        if (mx >= cancel_x && mx < cancel_x + ui_kit_button_width("Cancel")
+            && my >= buttons_y && my < buttons_y + UI_KIT_BUTTON_H) {
             g_is_open = 0;
             window_stop_text_input();
-        } else if (mx >= add_x && mx < add_x + g_add_btn.width
-                   && my >= buttons_y && my < buttons_y + g_add_btn.height) {
+        } else if (mx >= add_x && mx < add_x + ui_kit_button_width("Add")
+                   && my >= buttons_y && my < buttons_y + UI_KIT_BUTTON_H) {
             const node_registry_entry_t *entry = node_registry_get_by_index(g_selected_index);
             if (entry != NULL) {
                 scene_data_add_node(entry->type, entry->name);
@@ -257,7 +244,7 @@ void add_node_dialog_draw(int window_w, int window_h) {
     text_field_draw(&g_search_field, search_field_x, search_y, search_field_w, SEARCH_HEIGHT, 13);
 
     int count = node_registry_count();
-    int list_h = dy + DIALOG_HEIGHT - DIALOG_PADDING - g_cancel_btn.height - GAP - list_y;
+    int list_h = dy + DIALOG_HEIGHT - DIALOG_PADDING - UI_KIT_BUTTON_H - GAP - list_y;
     int visible_row = 0;
     window_set_clip_rect(list_x, list_y, list_w, list_h);
     for (int i = 0; i < count; i++) {
@@ -290,33 +277,22 @@ void add_node_dialog_draw(int window_w, int window_h) {
     window_clear_clip_rect();
     ui_scrollbar_draw(g_scroll, list_x, list_w, list_y, list_h, visible_row * ROW_HEIGHT);
 
-    int buttons_y = dy + DIALOG_HEIGHT - DIALOG_PADDING - g_cancel_btn.height;
-    int add_x    = dx + DIALOG_WIDTH - DIALOG_PADDING - g_add_btn.width;
-    int cancel_x = add_x - 8 - g_cancel_btn.width;
+    int buttons_y = dy + DIALOG_HEIGHT - DIALOG_PADDING - UI_KIT_BUTTON_H;
+    int add_x    = dx + DIALOG_WIDTH - DIALOG_PADDING - ui_kit_button_width("Add");
+    int cancel_x = add_x - 8 - ui_kit_button_width("Cancel");
 
-    window_draw_texture(g_cancel_btn_tex, cancel_x, buttons_y, g_cancel_btn.width, g_cancel_btn.height);
-    window_draw_texture(g_cancel_txt_tex, cancel_x + g_cancel_btn.text_offset_x, buttons_y + g_cancel_btn.text_offset_y,
-                         g_cancel_btn.text_img.width, g_cancel_btn.text_img.height);
-
-    window_draw_texture(g_add_btn_tex, add_x, buttons_y, g_add_btn.width, g_add_btn.height);
-    window_draw_texture(g_add_txt_tex, add_x + g_add_btn.text_offset_x, buttons_y + g_add_btn.text_offset_y,
-                         g_add_btn.text_img.width, g_add_btn.text_img.height);
+    ui_kit_button("Cancel", cancel_x, buttons_y, ui_kit_button_width("Cancel"), UI_KIT_BUTTON_H, 1, 0);
+    ui_kit_button("Add", add_x, buttons_y, ui_kit_button_width("Add"), UI_KIT_BUTTON_H, 1, 1);
 }
 
 void add_node_dialog_shutdown(void) {
     if (g_title_tex) window_destroy_texture(g_title_tex);
-    if (g_cancel_btn_tex) window_destroy_texture(g_cancel_btn_tex);
-    if (g_cancel_txt_tex) window_destroy_texture(g_cancel_txt_tex);
-    if (g_add_btn_tex) window_destroy_texture(g_add_btn_tex);
-    if (g_add_txt_tex) window_destroy_texture(g_add_txt_tex);
     if (g_hover_tex) window_destroy_texture(g_hover_tex);
     if (g_selected_tex) window_destroy_texture(g_selected_tex);
     for (int i = 0; i < MAX_NODE_TYPES; i++) {
         if (g_name_tex[i]) window_destroy_texture(g_name_tex[i]);
     }
     text_field_free(&g_search_field);
-    labeled_button_free(&g_cancel_btn);
-    labeled_button_free(&g_add_btn);
     g_is_open = 0;
     g_ready = 0;
 }

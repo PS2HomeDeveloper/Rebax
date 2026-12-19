@@ -26,7 +26,7 @@
 #include "editor/ui/base.h"
 #include "editor/ui/dialog.h"
 #include "editor/ui/windows.h"
-#include "editor/ui/labeled_button.h"
+#include "editor/ui/draw_kit.h"
 #include "editor/panels/file_manager.h"
 #include "editor/panels/scene_tabs.h"
 #include "exporters/ps2/ps2_exporter.h"
@@ -70,7 +70,7 @@ static const char *const g_android_arches[] = {"arm64-v8a", "armeabi-v7a", "x86"
 static const char *const g_desktop_arches[] = {"arm64", "arm", "x86", "x86_64"};
 static const char *const g_apple_arches[] = {"arm64", "x86_64"};
 
-typedef struct { labeled_button_t b; window_texture_t *bg; window_texture_t *tx; } btn_t;
+typedef struct { char label[48]; int blue; } btn_t;
 enum { B_EXPORT, B_CANCEL, B_CLOSE, B_DETAILS, B_HIDE, B_BROWSE, B_DEBUG_ON, B_DEBUG_OFF, B_RELEASE_ON, B_RELEASE_OFF, B_COUNT };
 static const char *const g_btn_labels[B_COUNT] = {"Export", "Cancel", "Close", "Details", "Hide details", "Browse", "Debug", "Debug", "Release", "Release"};
 static const int g_btn_blue[B_COUNT] = {1, 0, 0, 0, 1, 1, 1, 0, 1, 0};
@@ -92,29 +92,12 @@ static void draw_text(const char *s, int x, int y, int size, unsigned char r, un
     int w, h; window_texture_t *t = text_texture(s, size, &w, &h);
     if (t) { window_draw_texture_tinted(t, x, y, w, h, r, g, b); window_destroy_texture(t); }
 }
-static void btn_make(btn_t *btn, const char *label, int blue) {
-    const ui_color_t *c = blue ? &UI_COLOR_BUTTON_BLUE : &UI_COLOR_GRAY_MUTED;
-    btn->b = labeled_button_create(label, FONT_WEIGHT_REGULAR, BTN_FONT, UI_BUTTON_PADDING_X, UI_BUTTON_PADDING_Y, UI_BUTTON_RADIUS, c->r, c->g, c->b);
-    if (btn->b.width > 0) {
-        btn->bg = window_create_texture(btn->b.shape_img.pixels, btn->b.shape_img.px_w, btn->b.shape_img.px_h);
-        btn->tx = labeled_button_text_texture(&btn->b);
-    }
-}
-static void btn_free(btn_t *btn) {
-    if (btn->bg) window_destroy_texture(btn->bg);
-    if (btn->tx) window_destroy_texture(btn->tx);
-    labeled_button_free(&btn->b);
-    memset(btn, 0, sizeof(*btn));
-}
-static void btn_draw(int id, int x, int y) {
-    btn_t *btn = &g_btn[id];
-    if (!btn->bg) return;
-    window_draw_texture(btn->bg, x, y, btn->b.width, btn->b.height);
-    if (btn->tx) window_draw_texture(btn->tx, x + btn->b.text_offset_x, y + btn->b.text_offset_y, btn->b.text_img.width, btn->b.text_img.height);
-}
-static int btn_hit(int id, int x, int y, int mx, int my) { return ui_point_in_rect(mx, my, x, y, g_btn[id].b.width, g_btn[id].b.height); }
-static int btn_w(int id) { return g_btn[id].b.width; }
-static int btn_h(void) { return g_btn[B_EXPORT].b.height; }
+static void btn_make(btn_t *btn, const char *label, int blue) { snprintf(btn->label, sizeof(btn->label), "%s", label); btn->blue = blue; }
+static void btn_free(btn_t *btn) { memset(btn, 0, sizeof(*btn)); }
+static void btn_draw(int id, int x, int y) { btn_t *btn = &g_btn[id]; ui_kit_button(btn->label, x, y, ui_kit_button_width(btn->label), UI_KIT_BUTTON_H, 1, btn->blue); }
+static int btn_hit(int id, int x, int y, int mx, int my) { return ui_point_in_rect(mx, my, x, y, ui_kit_button_width(g_btn[id].label), UI_KIT_BUTTON_H); }
+static int btn_w(int id) { return ui_kit_button_width(g_btn[id].label); }
+static int btn_h(void) { return UI_KIT_BUTTON_H; }
 
 static int current_status(void) {
     if (!g_started) return 0;

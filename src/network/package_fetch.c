@@ -74,7 +74,7 @@ int rebax_package_download(const char *base_url, const char *file_name, const ch
         if (error && error_cap) snprintf(error, error_cap, "cannot create the folder %s", work_dir);
         return 0;
     }
-    snprintf(manifest, sizeof(manifest), "%s/.manifest.json", work_dir);
+    snprintf(manifest, sizeof(manifest), "%s/.manifest-%s.json", work_dir, file_name);
 
     unsigned long long want_size = 0;
     char want_sha[65];
@@ -126,7 +126,7 @@ int rebax_package_sizes(const char *base_url, const char *work_dir, const char *
     int found = 0;
     for (int i = 0; i < count; i++) sizes[i] = 0;
     if (!rebax_fs_mkdir_p(work_dir)) return 0;
-    snprintf(manifest, sizeof(manifest), "%s/.sizes.json", work_dir);
+    snprintf(manifest, sizeof(manifest), "%s/.sizes-%s.json", work_dir, count > 0 ? files[0] : "x");
     snprintf(url, sizeof(url), "%s/manifest.json", base_url);
     if (!rebax_https_download(url, manifest, NULL, NULL, cancel, merr, sizeof(merr))) return 0;
     if (read_whole(manifest, &json)) {

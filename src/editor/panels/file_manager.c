@@ -35,7 +35,6 @@
 #include "platform/common/window.h"
 #include "editor/ui/shape_provider.h"
 #include "editor/ui/icon_atlas.h"
-#include "editor/ui/labeled_button.h"
 #include "editor/ui/text_field.h"
 #include "editor/ui/font.h"
 #include "project/current_project.h"
@@ -169,9 +168,7 @@ static int g_title_w = 0, g_title_h = 0;
 static window_texture_t *g_filter_label_tex = NULL;
 static int g_filter_label_w = 0, g_filter_label_h = 0;
 
-static labeled_button_t  g_cancel_btn, g_select_btn;
-static window_texture_t *g_cancel_btn_tex = NULL, *g_cancel_txt_tex = NULL;
-static window_texture_t *g_select_btn_tex = NULL, *g_select_txt_tex = NULL;
+static const char *g_select_label = "Select";
 
 static window_texture_t *g_hover_tex = NULL;
 static window_texture_t *g_selected_tex = NULL;
@@ -757,8 +754,7 @@ static void ensure_ready(void) {
     g_filename_label_tex = ui_make_text_texture("File name:", FONT_WEIGHT_REGULAR, 13,
                                               &g_filename_label_w, &g_filename_label_h);
 
-    ui_make_blue_button("Cancel", 15, &g_cancel_btn, &g_cancel_btn_tex, &g_cancel_txt_tex);
-    ui_make_blue_button("Select", 15, &g_select_btn, &g_select_btn_tex, &g_select_txt_tex);
+    g_select_label = "Select";
 
     g_crumb_sep_tex = ui_make_text_texture("/", FONT_WEIGHT_REGULAR, 13, &g_crumb_sep_w, &g_crumb_sep_h);
 
@@ -846,9 +842,7 @@ void file_manager_open(file_manager_root_t root, file_manager_mode_t mode,
     g_title_tex = ui_make_text_texture(mode == FILE_MANAGER_MODE_PICK_FOLDER ? "Select Folder" : (mode == FILE_MANAGER_MODE_PICK_MULTI ? "Select Items" : "Select File"),
                                      FONT_WEIGHT_BOLD, 17, &g_title_w, &g_title_h);
 
-    if (g_select_btn_tex != NULL) { window_destroy_texture(g_select_btn_tex); g_select_btn_tex = NULL; }
-    if (g_select_txt_tex != NULL) { window_destroy_texture(g_select_txt_tex); g_select_txt_tex = NULL; }
-    ui_make_blue_button("Select", 15, &g_select_btn, &g_select_btn_tex, &g_select_txt_tex);
+    g_select_label = "Select";
 
     if (g_filter_label_tex != NULL) { window_destroy_texture(g_filter_label_tex); g_filter_label_tex = NULL; }
     if (g_extension_count > 0) {
@@ -883,9 +877,7 @@ void file_manager_open_save(file_manager_root_t root, const char *default_filena
     if (g_title_tex != NULL) { window_destroy_texture(g_title_tex); g_title_tex = NULL; }
     g_title_tex = ui_make_text_texture("Save As", FONT_WEIGHT_BOLD, 17, &g_title_w, &g_title_h);
 
-    if (g_select_btn_tex != NULL) { window_destroy_texture(g_select_btn_tex); g_select_btn_tex = NULL; }
-    if (g_select_txt_tex != NULL) { window_destroy_texture(g_select_txt_tex); g_select_txt_tex = NULL; }
-    ui_make_blue_button("Save", 15, &g_select_btn, &g_select_btn_tex, &g_select_txt_tex);
+    g_select_label = "Save";
 
     if (g_filter_label_tex != NULL) { window_destroy_texture(g_filter_label_tex); g_filter_label_tex = NULL; }
 
@@ -1168,7 +1160,7 @@ void file_manager_update(int window_w, int window_h) {
     if (g_in_devices) {
         can_select = 0;
     } else if (g_pick_mode == FILE_MANAGER_MODE_SAVE_FILE) {
-        int buttons_y_early = dy + DIALOG_HEIGHT - DIALOG_PADDING - g_cancel_btn.height;
+        int buttons_y_early = dy + DIALOG_HEIGHT - DIALOG_PADDING - UI_KIT_BUTTON_H;
         int filename_row_y = buttons_y_early - FILENAME_ROW_HEIGHT;
         int field_label_w = 70;
         int field_x = grid_x + field_label_w;
@@ -1199,18 +1191,18 @@ void file_manager_update(int window_w, int window_h) {
         strncpy(final_path, g_entries[g_selected_index].full_path, sizeof(final_path) - 1);
     }
 
-    int buttons_y = dy + DIALOG_HEIGHT - DIALOG_PADDING - g_cancel_btn.height;
-    int select_x = dx + DIALOG_WIDTH - DIALOG_PADDING - g_select_btn.width;
-    int cancel_x = select_x - 8 - g_cancel_btn.width;
+    int buttons_y = dy + DIALOG_HEIGHT - DIALOG_PADDING - UI_KIT_BUTTON_H;
+    int select_x = dx + DIALOG_WIDTH - DIALOG_PADDING - ui_kit_button_width(g_select_label);
+    int cancel_x = select_x - 8 - ui_kit_button_width("Cancel");
 
     if (window_mouse_left_just_pressed()) {
-        if (mx >= cancel_x && mx < cancel_x + g_cancel_btn.width
-            && my >= buttons_y && my < buttons_y + g_cancel_btn.height) {
+        if (mx >= cancel_x && mx < cancel_x + ui_kit_button_width("Cancel")
+            && my >= buttons_y && my < buttons_y + UI_KIT_BUTTON_H) {
             finish(NULL);
             return;
         }
-        if (can_select && mx >= select_x && mx < select_x + g_select_btn.width
-            && my >= buttons_y && my < buttons_y + g_select_btn.height) {
+        if (can_select && mx >= select_x && mx < select_x + ui_kit_button_width(g_select_label)
+            && my >= buttons_y && my < buttons_y + UI_KIT_BUTTON_H) {
             if (g_pick_mode == FILE_MANAGER_MODE_PICK_MULTI) finish_multi(); else finish(final_path);
             return;
         }
@@ -1386,7 +1378,7 @@ void file_manager_draw(int window_w, int window_h) {
         can_select = 1;
     }
 
-    int buttons_y = dy + DIALOG_HEIGHT - DIALOG_PADDING - g_cancel_btn.height;
+    int buttons_y = dy + DIALOG_HEIGHT - DIALOG_PADDING - UI_KIT_BUTTON_H;
 
     if (g_pick_mode == FILE_MANAGER_MODE_SAVE_FILE) {
         int filename_row_y = buttons_y - FILENAME_ROW_HEIGHT;
@@ -1402,23 +1394,11 @@ void file_manager_draw(int window_w, int window_h) {
         text_field_draw(&g_filename_field, field_x, field_y, field_w, 22, 13);
     }
 
-    int select_x = dx + DIALOG_WIDTH - DIALOG_PADDING - g_select_btn.width;
-    int cancel_x = select_x - 8 - g_cancel_btn.width;
+    int select_x = dx + DIALOG_WIDTH - DIALOG_PADDING - ui_kit_button_width(g_select_label);
+    int cancel_x = select_x - 8 - ui_kit_button_width("Cancel");
 
-    window_draw_texture(g_cancel_btn_tex, cancel_x, buttons_y, g_cancel_btn.width, g_cancel_btn.height);
-    window_draw_texture(g_cancel_txt_tex, cancel_x + g_cancel_btn.text_offset_x, buttons_y + g_cancel_btn.text_offset_y,
-                         g_cancel_btn.text_img.width, g_cancel_btn.text_img.height);
-
-    if (can_select) {
-        window_draw_texture(g_select_btn_tex, select_x, buttons_y, g_select_btn.width, g_select_btn.height);
-        window_draw_texture(g_select_txt_tex, select_x + g_select_btn.text_offset_x, buttons_y + g_select_btn.text_offset_y,
-                             g_select_btn.text_img.width, g_select_btn.text_img.height);
-    } else {
-        window_draw_texture_tinted(g_select_btn_tex, select_x, buttons_y, g_select_btn.width, g_select_btn.height,
-                                    UI_RGB(UI_COLOR_TEXT_DISABLED));
-        window_draw_texture_tinted(g_select_txt_tex, select_x + g_select_btn.text_offset_x, buttons_y + g_select_btn.text_offset_y,
-                                    g_select_btn.text_img.width, g_select_btn.text_img.height, UI_RGB(UI_COLOR_TEXT_FAINT));
-    }
+    ui_kit_button("Cancel", cancel_x, buttons_y, ui_kit_button_width("Cancel"), UI_KIT_BUTTON_H, 1, 0);
+    ui_kit_button(g_select_label, select_x, buttons_y, ui_kit_button_width(g_select_label), UI_KIT_BUTTON_H, can_select, 1);
 
     {
         char info[200];
@@ -1434,7 +1414,7 @@ void file_manager_draw(int window_w, int window_h) {
         }
         if (g_pick_mode == FILE_MANAGER_MODE_PICK_MULTI) snprintf(info, sizeof(info), "%d selected", g_multi_count);
         int th = ui_kit_text_height(info, 13);
-        ui_kit_text(info, 13, grid_x, buttons_y + (g_cancel_btn.height - th) / 2, UI_RGB(UI_COLOR_TEXT_MUTED));
+        ui_kit_text(info, 13, grid_x, buttons_y + (UI_KIT_BUTTON_H - th) / 2, UI_RGB(UI_COLOR_TEXT_MUTED));
     }
 
     if (g_menu_open) {
@@ -1485,18 +1465,12 @@ void file_manager_shutdown(void) {
     if (g_crumb_sep_tex != NULL) window_destroy_texture(g_crumb_sep_tex);
     if (g_hover_tex != NULL) window_destroy_texture(g_hover_tex);
     if (g_selected_tex != NULL) window_destroy_texture(g_selected_tex);
-    if (g_cancel_btn_tex != NULL) window_destroy_texture(g_cancel_btn_tex);
-    if (g_cancel_txt_tex != NULL) window_destroy_texture(g_cancel_txt_tex);
-    if (g_select_btn_tex != NULL) window_destroy_texture(g_select_btn_tex);
-    if (g_select_txt_tex != NULL) window_destroy_texture(g_select_txt_tex);
     if (g_filename_label_tex != NULL) window_destroy_texture(g_filename_label_tex);
 
     text_field_free(&g_search_field);
     text_field_free(&g_filename_field);
     if (g_prompt_ready) text_field_free(&g_prompt_field);
     g_prompt_ready = 0;
-    labeled_button_free(&g_cancel_btn);
-    labeled_button_free(&g_select_btn);
 
     g_title_tex = NULL;
     g_filter_label_tex = NULL;

@@ -22,7 +22,6 @@
 #include "editor/dialogs/project.h"
 #include "core/i18n.h"
 #include "platform/common/window.h"
-#include "editor/ui/labeled_button.h"
 #include "editor/ui/font.h"
 #include "editor/ui/text_field.h"
 #include "project/current_project.h"
@@ -97,15 +96,6 @@ static const char *g_path_msg_cached_text = NULL;
 static int g_path_msg_cached_valid = -1;
 static int g_path_msg_w = 0, g_path_msg_h = 0;
 
-static labeled_button_t  g_browse_btn;
-static labeled_button_t  g_cancel_btn;
-static labeled_button_t  g_create_btn;
-static window_texture_t *g_browse_btn_tex = NULL;
-static window_texture_t *g_browse_txt_tex = NULL;
-static window_texture_t *g_cancel_btn_tex = NULL;
-static window_texture_t *g_cancel_txt_tex = NULL;
-static window_texture_t *g_create_btn_tex = NULL;
-static window_texture_t *g_create_txt_tex = NULL;
 
 static window_texture_t *g_title_tex = NULL;
 static int g_title_w = 0, g_title_h = 0;
@@ -150,9 +140,6 @@ static void ensure_ready(void) {
         g_dev_tex[i] = ui_make_text_texture(dev_system_label((dev_system_t)i), FONT_WEIGHT_REGULAR, 14, &g_dev_w[i], &g_dev_h[i]);
     g_soon_tex = ui_make_text_texture("soon", FONT_WEIGHT_REGULAR, 11, &g_soon_w, &g_soon_h);
 
-    ui_make_blue_button("Browse", LABEL_FONT_SIZE, &g_browse_btn, &g_browse_btn_tex, &g_browse_txt_tex);
-    ui_make_blue_button("Cancel", LABEL_FONT_SIZE, &g_cancel_btn, &g_cancel_btn_tex, &g_cancel_txt_tex);
-    ui_make_blue_button("Create", LABEL_FONT_SIZE, &g_create_btn, &g_create_btn_tex, &g_create_txt_tex);
 }
 
 void project_dialog_open(void) {
@@ -278,7 +265,7 @@ void project_dialog_update(int window_w, int window_h) {
     int name_field_y = dy + 80;
     int path_field_y = dy + 148;
 
-    int path_field_w = field_w - g_browse_btn.width - 8;
+    int path_field_w = field_w - ui_kit_button_width("Browse") - 8;
 
     text_field_update(&g_name_field, field_x, name_field_y, field_w, FIELD_HEIGHT, field_w);
     text_field_update(&g_path_field, field_x, path_field_y, path_field_w, FIELD_HEIGHT, path_field_w);
@@ -295,8 +282,8 @@ void project_dialog_update(int window_w, int window_h) {
     int browse_y = path_field_y;
     if (window_mouse_left_just_pressed()) {
         int mx = window_mouse_x(), my = window_mouse_y();
-        if (mx >= browse_x && mx < browse_x + g_browse_btn.width
-            && my >= browse_y && my < browse_y + g_browse_btn.height) {
+        if (mx >= browse_x && mx < browse_x + ui_kit_button_width("Browse")
+            && my >= browse_y && my < browse_y + FIELD_HEIGHT) {
             file_manager_open(FILE_MANAGER_ROOT_DEVICE, FILE_MANAGER_MODE_PICK_FOLDER,
                                 NULL, 0, on_browse_result, NULL);
         }
@@ -317,14 +304,14 @@ void project_dialog_update(int window_w, int window_h) {
         }
     }
 
-    int create_x = dx + DIALOG_WIDTH - DIALOG_PADDING - g_create_btn.width;
-    int cancel_x = create_x - 8 - g_cancel_btn.width;
-    int buttons_y = dy + DIALOG_HEIGHT - DIALOG_PADDING - g_cancel_btn.height;
+    int create_x = dx + DIALOG_WIDTH - DIALOG_PADDING - ui_kit_button_width("Create");
+    int cancel_x = create_x - 8 - ui_kit_button_width("Cancel");
+    int buttons_y = dy + DIALOG_HEIGHT - DIALOG_PADDING - UI_KIT_BUTTON_H;
 
     if (window_mouse_left_just_pressed()) {
         int mx = window_mouse_x(), my = window_mouse_y();
-        if (mx >= cancel_x && mx < cancel_x + g_cancel_btn.width
-            && my >= buttons_y && my < buttons_y + g_cancel_btn.height) {
+        if (mx >= cancel_x && mx < cancel_x + ui_kit_button_width("Cancel")
+            && my >= buttons_y && my < buttons_y + UI_KIT_BUTTON_H) {
             g_is_open = 0;
             g_name_field.focused = 0;
             g_path_field.focused = 0;
@@ -334,8 +321,8 @@ void project_dialog_update(int window_w, int window_h) {
 
     if (window_mouse_left_just_pressed()) {
         int mx = window_mouse_x(), my = window_mouse_y();
-        if (mx >= create_x && mx < create_x + g_create_btn.width
-            && my >= buttons_y && my < buttons_y + g_create_btn.height) {
+        if (mx >= create_x && mx < create_x + ui_kit_button_width("Create")
+            && my >= buttons_y && my < buttons_y + UI_KIT_BUTTON_H) {
             if (g_name_field.text[0] != '\0' && g_path_valid) {
                 char full_path[1200], folder[PROJECT_NAME_MAX + 8], base[1024];
                 normalized_path(base, (int)sizeof(base));
@@ -389,7 +376,7 @@ void project_dialog_draw(int window_w, int window_h) {
     int field_w = DIALOG_WIDTH - DIALOG_PADDING * 2;
     int name_field_y = dy + 80;
     int path_field_y = dy + 148;
-    int path_field_w = field_w - g_browse_btn.width - 8;
+    int path_field_w = field_w - ui_kit_button_width("Browse") - 8;
 
     if (g_label_name_tex != NULL) {
         window_draw_texture(g_label_name_tex, field_x, name_field_y - g_label_name_h - 4,
@@ -405,14 +392,7 @@ void project_dialog_draw(int window_w, int window_h) {
 
     int browse_x = field_x + path_field_w + 8;
     int browse_y = path_field_y;
-    if (g_browse_btn_tex != NULL) {
-        window_draw_texture(g_browse_btn_tex, browse_x, browse_y,
-                             g_browse_btn.width, g_browse_btn.height);
-        window_draw_texture(g_browse_txt_tex,
-                             browse_x + g_browse_btn.text_offset_x,
-                             browse_y + g_browse_btn.text_offset_y,
-                             g_browse_btn.text_img.width, g_browse_btn.text_img.height);
-    }
+    ui_kit_button("Browse", browse_x, browse_y, ui_kit_button_width("Browse"), FIELD_HEIGHT, 1, 0);
 
     if (g_label_type_tex != NULL)
         window_draw_texture(g_label_type_tex, field_x, dy + TYPE_ROW_Y - g_label_type_h - 4, g_label_type_w, g_label_type_h);
@@ -457,38 +437,18 @@ void project_dialog_draw(int window_w, int window_h) {
                                     g_path_msg_w, g_path_msg_h, cr, cg, cb);
     }
 
-    int buttons_y = dy + DIALOG_HEIGHT - DIALOG_PADDING - g_cancel_btn.height;
-    int create_x = dx + DIALOG_WIDTH - DIALOG_PADDING - g_create_btn.width;
-    int cancel_x = create_x - 8 - g_cancel_btn.width;
+    int buttons_y = dy + DIALOG_HEIGHT - DIALOG_PADDING - UI_KIT_BUTTON_H;
+    int create_x = dx + DIALOG_WIDTH - DIALOG_PADDING - ui_kit_button_width("Create");
+    int cancel_x = create_x - 8 - ui_kit_button_width("Cancel");
 
-    if (g_cancel_btn_tex != NULL) {
-        window_draw_texture(g_cancel_btn_tex, cancel_x, buttons_y,
-                             g_cancel_btn.width, g_cancel_btn.height);
-        window_draw_texture(g_cancel_txt_tex,
-                             cancel_x + g_cancel_btn.text_offset_x,
-                             buttons_y + g_cancel_btn.text_offset_y,
-                             g_cancel_btn.text_img.width, g_cancel_btn.text_img.height);
-    }
-    if (g_create_btn_tex != NULL) {
-        window_draw_texture(g_create_btn_tex, create_x, buttons_y,
-                             g_create_btn.width, g_create_btn.height);
-        window_draw_texture(g_create_txt_tex,
-                             create_x + g_create_btn.text_offset_x,
-                             buttons_y + g_create_btn.text_offset_y,
-                             g_create_btn.text_img.width, g_create_btn.text_img.height);
-    }
+    ui_kit_button("Cancel", cancel_x, buttons_y, ui_kit_button_width("Cancel"), UI_KIT_BUTTON_H, 1, 0);
+    ui_kit_button("Create", create_x, buttons_y, ui_kit_button_width("Create"), UI_KIT_BUTTON_H, 1, 1);
 }
 
 void project_dialog_shutdown(void) {
     if (g_title_tex) window_destroy_texture(g_title_tex);
     if (g_label_name_tex) window_destroy_texture(g_label_name_tex);
     if (g_label_path_tex) window_destroy_texture(g_label_path_tex);
-    if (g_browse_btn_tex) window_destroy_texture(g_browse_btn_tex);
-    if (g_browse_txt_tex) window_destroy_texture(g_browse_txt_tex);
-    if (g_cancel_btn_tex) window_destroy_texture(g_cancel_btn_tex);
-    if (g_cancel_txt_tex) window_destroy_texture(g_cancel_txt_tex);
-    if (g_create_btn_tex) window_destroy_texture(g_create_btn_tex);
-    if (g_create_txt_tex) window_destroy_texture(g_create_txt_tex);
     if (g_path_msg_tex) window_destroy_texture(g_path_msg_tex);
     if (g_label_type_tex) window_destroy_texture(g_label_type_tex);
     if (g_label_dev_tex) window_destroy_texture(g_label_dev_tex);
@@ -501,9 +461,6 @@ void project_dialog_shutdown(void) {
     memset(g_dev_tex, 0, sizeof(g_dev_tex));
     g_soon_tex = g_label_type_tex = g_label_dev_tex = NULL;
 
-    labeled_button_free(&g_browse_btn);
-    labeled_button_free(&g_cancel_btn);
-    labeled_button_free(&g_create_btn);
     text_field_free(&g_name_field);
     text_field_free(&g_path_field);
 

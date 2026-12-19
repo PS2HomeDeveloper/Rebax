@@ -18,7 +18,7 @@
 #include "editor/dialogs/close_scene.h"
 #include "platform/common/window.h"
 #include "editor/ui/font.h"
-#include "editor/ui/labeled_button.h"
+#include "editor/ui/draw_kit.h"
 #include "editor/ui/theme.h"
 #include "editor/ui/base.h"
 #include "editor/ui/dialog.h"
@@ -43,10 +43,6 @@ static close_scene_result_t g_pending_result = CLOSE_SCENE_RESULT_NONE;
 static window_texture_t *g_title_tex = NULL;
 static int g_title_w = 0, g_title_h = 0;
 
-static labeled_button_t  g_btn_save, g_btn_dont_save, g_btn_cancel;
-static window_texture_t *g_save_bg = NULL,      *g_save_txt = NULL;
-static window_texture_t *g_dont_save_bg = NULL, *g_dont_save_txt = NULL;
-static window_texture_t *g_cancel_bg = NULL,    *g_cancel_txt = NULL;
 
 static int g_ready = 0;
 
@@ -59,21 +55,6 @@ static void ensure_ready(void) {
     g_ready = 1;
 
     g_title_tex = ui_make_text_texture("Unsaved changes", FONT_WEIGHT_BOLD, 16, &g_title_w, &g_title_h);
-
-    g_btn_save = labeled_button_create("Save", FONT_WEIGHT_REGULAR, 13, 18, 5, 4,
-                                        UI_COLOR_BUTTON_BLUE.r, UI_COLOR_BUTTON_BLUE.g, UI_COLOR_BUTTON_BLUE.b);
-    g_save_bg  = window_create_texture(g_btn_save.shape_img.pixels, g_btn_save.shape_img.px_w, g_btn_save.shape_img.px_h);
-    g_save_txt = labeled_button_text_texture(&g_btn_save);
-
-    g_btn_dont_save = labeled_button_create("Don't Save", FONT_WEIGHT_REGULAR, 13, 18, 5, 4,
-                                             UI_COLOR_GRAY_MUTED.r, UI_COLOR_GRAY_MUTED.g, UI_COLOR_GRAY_MUTED.b);
-    g_dont_save_bg  = window_create_texture(g_btn_dont_save.shape_img.pixels, g_btn_dont_save.shape_img.px_w, g_btn_dont_save.shape_img.px_h);
-    g_dont_save_txt = labeled_button_text_texture(&g_btn_dont_save);
-
-    g_btn_cancel = labeled_button_create("Cancel", FONT_WEIGHT_REGULAR, 13, 18, 5, 4,
-                                          UI_COLOR_GRAY_MUTED.r, UI_COLOR_GRAY_MUTED.g, UI_COLOR_GRAY_MUTED.b);
-    g_cancel_bg  = window_create_texture(g_btn_cancel.shape_img.pixels, g_btn_cancel.shape_img.px_w, g_btn_cancel.shape_img.px_h);
-    g_cancel_txt = labeled_button_text_texture(&g_btn_cancel);
 }
 
 void close_scene_dialog_open(int tab_index) {
@@ -90,9 +71,9 @@ int close_scene_dialog_get_tab_index(void) { return g_tab_index; }
 
 static void compute_button_positions(int dx, int dy, int *cancel_x, int *dont_save_x, int *save_x, int *buttons_y) {
     *buttons_y = dy + DIALOG_HEIGHT - 16 - BUTTON_ROW_H;
-    *cancel_x = dx + DIALOG_WIDTH - 16 - g_btn_cancel.width;
-    *dont_save_x = *cancel_x - BUTTON_GAP - g_btn_dont_save.width;
-    *save_x = *dont_save_x - BUTTON_GAP - g_btn_save.width;
+    *cancel_x = dx + DIALOG_WIDTH - 16 - ui_kit_button_width("Cancel");
+    *dont_save_x = *cancel_x - BUTTON_GAP - ui_kit_button_width("Don't Save");
+    *save_x = *dont_save_x - BUTTON_GAP - ui_kit_button_width("Save");
 }
 
 void close_scene_dialog_update(int window_w, int window_h) {
@@ -114,13 +95,13 @@ void close_scene_dialog_update(int window_w, int window_h) {
     }
     if (!window_mouse_left_just_pressed()) return;
 
-    if (mx >= save_x && mx < save_x + g_btn_save.width && my >= buttons_y && my < buttons_y + g_btn_save.height) {
+    if (mx >= save_x && mx < save_x + ui_kit_button_width("Save") && my >= buttons_y && my < buttons_y + UI_KIT_BUTTON_H) {
         g_pending_result = CLOSE_SCENE_RESULT_SAVE;
         g_is_open = 0;
-    } else if (mx >= dont_save_x && mx < dont_save_x + g_btn_dont_save.width && my >= buttons_y && my < buttons_y + g_btn_dont_save.height) {
+    } else if (mx >= dont_save_x && mx < dont_save_x + ui_kit_button_width("Don't Save") && my >= buttons_y && my < buttons_y + UI_KIT_BUTTON_H) {
         g_pending_result = CLOSE_SCENE_RESULT_DONT_SAVE;
         g_is_open = 0;
-    } else if (mx >= cancel_x && mx < cancel_x + g_btn_cancel.width && my >= buttons_y && my < buttons_y + g_btn_cancel.height) {
+    } else if (mx >= cancel_x && mx < cancel_x + ui_kit_button_width("Cancel") && my >= buttons_y && my < buttons_y + UI_KIT_BUTTON_H) {
         g_pending_result = CLOSE_SCENE_RESULT_CANCEL;
         g_is_open = 0;
     }
@@ -142,17 +123,9 @@ void close_scene_dialog_draw(int window_w, int window_h) {
     int cancel_x, dont_save_x, save_x, buttons_y;
     compute_button_positions(dx, dy, &cancel_x, &dont_save_x, &save_x, &buttons_y);
 
-    window_draw_texture(g_save_bg, save_x, buttons_y, g_btn_save.width, g_btn_save.height);
-    window_draw_texture(g_save_txt, save_x + g_btn_save.text_offset_x, buttons_y + g_btn_save.text_offset_y,
-                         g_btn_save.text_img.width, g_btn_save.text_img.height);
-
-    window_draw_texture(g_dont_save_bg, dont_save_x, buttons_y, g_btn_dont_save.width, g_btn_dont_save.height);
-    window_draw_texture(g_dont_save_txt, dont_save_x + g_btn_dont_save.text_offset_x, buttons_y + g_btn_dont_save.text_offset_y,
-                         g_btn_dont_save.text_img.width, g_btn_dont_save.text_img.height);
-
-    window_draw_texture(g_cancel_bg, cancel_x, buttons_y, g_btn_cancel.width, g_btn_cancel.height);
-    window_draw_texture(g_cancel_txt, cancel_x + g_btn_cancel.text_offset_x, buttons_y + g_btn_cancel.text_offset_y,
-                         g_btn_cancel.text_img.width, g_btn_cancel.text_img.height);
+    ui_kit_button("Save", save_x, buttons_y, ui_kit_button_width("Save"), UI_KIT_BUTTON_H, 1, 1);
+    ui_kit_button("Don't Save", dont_save_x, buttons_y, ui_kit_button_width("Don't Save"), UI_KIT_BUTTON_H, 1, 0);
+    ui_kit_button("Cancel", cancel_x, buttons_y, ui_kit_button_width("Cancel"), UI_KIT_BUTTON_H, 1, 0);
 }
 
 close_scene_result_t close_scene_dialog_consume_result(void) {
@@ -163,17 +136,7 @@ close_scene_result_t close_scene_dialog_consume_result(void) {
 
 void close_scene_dialog_shutdown(void) {
     if (g_title_tex) window_destroy_texture(g_title_tex);
-    if (g_save_bg) window_destroy_texture(g_save_bg);
-    if (g_save_txt) window_destroy_texture(g_save_txt);
-    if (g_dont_save_bg) window_destroy_texture(g_dont_save_bg);
-    if (g_dont_save_txt) window_destroy_texture(g_dont_save_txt);
-    if (g_cancel_bg) window_destroy_texture(g_cancel_bg);
-    if (g_cancel_txt) window_destroy_texture(g_cancel_txt);
-    labeled_button_free(&g_btn_save);
-    labeled_button_free(&g_btn_dont_save);
-    labeled_button_free(&g_btn_cancel);
     g_title_tex = NULL;
-    g_save_bg = g_save_txt = g_dont_save_bg = g_dont_save_txt = g_cancel_bg = g_cancel_txt = NULL;
     g_ready = 0;
     g_is_open = 0;
 }

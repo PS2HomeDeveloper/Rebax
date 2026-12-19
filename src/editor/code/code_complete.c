@@ -339,6 +339,7 @@ void code_complete_refresh_headers(const char *text, size_t length, const char *
         snprintf(path, sizeof(path), "%s/graphics/include/SDL2", sdk.first); add_root(path);
     }
     for (int i = 0; i < g_root_count; i++) rebax_fs_list_dir(g_roots[i], list_root_names, NULL);
+    resolve_include("rebax.h", 0, document_dir, 0);
     parse_includes_in(text, length, document_dir, 0);
     code_symbols_finish(&g_headers);
 }

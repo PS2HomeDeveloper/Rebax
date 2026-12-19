@@ -76,15 +76,13 @@ typedef struct {
 } job_t;
 
 static SDL_mutex *g_lock;
-static SDL_Thread *g_thread;
 static int g_ready;
-static volatile int g_cancel;
 static volatile int g_shutdown;
-static volatile int g_worker_running;
 static volatile int g_refresh_pending;
 
 #define MAX_REQ 16
 #define MAX_REQ_JOBS 12
+#define MAX_WORKERS 3
 
 typedef struct {
     int id;
@@ -93,19 +91,32 @@ typedef struct {
     int remove;
     int paused;
     int cancelled;
-    int done_jobs;
+    int failed;
     int job_count;
-    int cur_pct;
-    int extracting;
+    int sizes_state;
     int bytes_ok;
+    unsigned char jstate[MAX_REQ_JOBS];
+    unsigned char jextr[MAX_REQ_JOBS];
+    unsigned char jpct[MAX_REQ_JOBS];
     unsigned long long size[MAX_REQ_JOBS];
     job_t jobs[MAX_REQ_JOBS];
 } req_t;
 
+typedef struct {
+    SDL_Thread *thread;
+    volatile int running;
+    volatile int cancel;
+    int req_id;
+    int job;
+    char dest[PATH_CAP];
+} slot_t;
+
+static slot_t g_slots[MAX_WORKERS];
+static int g_worker_limit = 1;
+
 static req_t g_reqs[MAX_REQ];
 static int g_req_count;
 static int g_next_id = 1;
-static int g_active_id;
 static pkg_msg_kind_t g_msg_kind;
 static char g_msg[400];
 static unsigned long long g_status_rev;
@@ -240,26 +251,24 @@ static void remove_req(req_t *r) {
     g_req_count--;
 }
 
-static void set_progress(int extracting, unsigned long long done, unsigned long long total) {
+static void set_progress(slot_t *slot, int extracting, unsigned long long done, unsigned long long total) {
     int pct = total ? (int)(done * 100 / total) : 0;
     int v = extracting ? 85 + pct * 15 / 100 : pct * 85 / 100;
     SDL_LockMutex(g_lock);
-    req_t *r = find_req(g_active_id);
-    if (r != NULL) {
-        r->extracting = extracting;
-        if (v > r->cur_pct) { r->cur_pct = v; g_status_rev++; }
+    req_t *r = find_req(slot->req_id);
+    if (r != NULL && slot->job >= 0 && slot->job < r->job_count) {
+        r->jextr[slot->job] = (unsigned char)extracting;
+        if (v > r->jpct[slot->job]) { r->jpct[slot->job] = (unsigned char)v; g_status_rev++; }
     }
     SDL_UnlockMutex(g_lock);
 }
 
 static void on_download(unsigned long long done, unsigned long long total, void *user) {
-    (void)user;
-    set_progress(0, done, total);
+    set_progress((slot_t *)user, 0, done, total);
 }
 
 static void on_extract(unsigned long long done, unsigned long long total, void *user) {
-    (void)user;
-    set_progress(1, done, total);
+    set_progress((slot_t *)user, 1, done, total);
 }
 
 static void on_warning(const char *text, void *user) {
@@ -294,7 +303,7 @@ static void save_queue(void) {
     for (int i = 0; i < g_req_count; i++) {
         const req_t *r = &g_reqs[i];
         if (r->remove) continue;
-        fprintf(f, "R\t%d\t%d\t%d\t%d\n", r->platform, r->arch, r->done_jobs, r->cur_pct);
+        fprintf(f, "R\t%d\t%d\t%d\t%d\n", r->platform, r->arch, 0, 0);
         for (int k = 0; k < r->job_count; k++) {
             const job_t *j = &r->jobs[k];
             fprintf(f, "J\t%d\t%d\t%s\t%s\t%s\t%s\n", (int)j->kind, j->arch, j->file, j->label, j->dest_parent, j->dest_name);
@@ -328,7 +337,7 @@ static int normalise_into(const char *tmp, const char *dest) {
     return rebax_fs_move(tmp, dest);
 }
 
-static int run_install(const job_t *j, char *err, size_t cap) {
+static int run_install(const job_t *j, slot_t *slot, char *err, size_t cap) {
     char dest[PATH_CAP], tmp[PATH_CAP], work[PATH_CAP];
     snprintf(dest, sizeof(dest), "%s/%s", j->dest_parent, j->dest_name);
     snprintf(tmp, sizeof(tmp), "%s/.rebax-tmp-%s", j->dest_parent, j->dest_name);
@@ -341,7 +350,8 @@ static int run_install(const job_t *j, char *err, size_t cap) {
     hooks.on_download = on_download;
     hooks.on_extract = on_extract;
     hooks.on_warning = on_warning;
-    hooks.cancel = &g_cancel;
+    hooks.cancel = &slot->cancel;
+    hooks.user = slot;
     const char *base = j->kind == KIND_SDK ? SDKS_URL : TOOLCHAINS_URL;
     if (!rebax_package_fetch(base, j->file, work, tmp, &hooks, err, cap)) {
         rebax_fs_remove_recursive(tmp);
@@ -361,7 +371,7 @@ static int run_install(const job_t *j, char *err, size_t cap) {
     return 1;
 }
 
-static void fetch_sizes(int id) {
+static void fetch_sizes(int id, slot_t *slot) {
     char work[PATH_CAP];
     const char *files[MAX_REQ_JOBS];
     int idx[MAX_REQ_JOBS];
@@ -373,7 +383,8 @@ static void fetch_sizes(int id) {
     memset(out, 0, sizeof(out));
     SDL_LockMutex(g_lock);
     req_t *r = find_req(id);
-    if (r == NULL || r->remove || r->bytes_ok) { SDL_UnlockMutex(g_lock); return; }
+    if (r == NULL || r->remove || r->sizes_state != 0) { SDL_UnlockMutex(g_lock); return; }
+    r->sizes_state = 1;
     for (int k = 0; k < r->job_count; k++) {
         char dest[PATH_CAP];
         const job_t *j = &r->jobs[k];
@@ -385,98 +396,146 @@ static void fetch_sizes(int id) {
         count++;
     }
     SDL_UnlockMutex(g_lock);
-    if (count == 0) return;
+    if (count == 0) goto finish;
     downloads_dir(work, sizeof(work));
     for (int sdk = 0; sdk < 2; sdk++) {
         int n = 0, map[MAX_REQ_JOBS];
         for (int i = 0; i < count; i++) if (kinds[i] == sdk) { files[n] = names[i]; map[n] = i; n++; }
         if (n == 0) continue;
         need += n;
-        rebax_package_sizes(sdk ? SDKS_URL : TOOLCHAINS_URL, work, files, n, sizes, &g_cancel);
+        rebax_package_sizes(sdk ? SDKS_URL : TOOLCHAINS_URL, work, files, n, sizes, &slot->cancel);
         for (int i = 0; i < n; i++) if (sizes[i] > 0) { out[idx[map[i]]] = sizes[i]; got++; }
     }
+finish:
     SDL_LockMutex(g_lock);
     r = find_req(id);
-    if (r != NULL && need > 0 && got == need) {
-        for (int k = 0; k < r->job_count; k++) r->size[k] = out[k];
-        r->bytes_ok = 1;
+    if (r != NULL) {
+        r->sizes_state = slot->cancel ? 0 : 2;
+        if (need > 0 && got == need) {
+            for (int k = 0; k < r->job_count; k++) r->size[k] = out[k];
+            r->bytes_ok = 1;
+        }
         g_status_rev++;
     }
     SDL_UnlockMutex(g_lock);
 }
 
-static int worker(void *unused) {
-    (void)unused;
+static int running_count(const req_t *r) {
+    int n = 0;
+    for (int k = 0; k < r->job_count; k++) if (r->jstate[k] == 1) n++;
+    return n;
+}
+
+static int done_count(const req_t *r) {
+    int n = 0;
+    for (int k = 0; k < r->job_count; k++) if (r->jstate[k] == 2) n++;
+    return n;
+}
+
+static void cancel_slots(int req_id, int only_downloading) {
+    for (int i = 0; i < MAX_WORKERS; i++) {
+        slot_t *s = &g_slots[i];
+        if (!s->running || s->req_id != req_id) continue;
+        if (only_downloading) {
+            const req_t *r = find_req(req_id);
+            if (r != NULL && s->job >= 0 && s->job < r->job_count && r->jextr[s->job]) continue;
+        }
+        s->cancel = 1;
+    }
+}
+
+static int dest_busy(const slot_t *self, const job_t *j) {
+    char dest[PATH_CAP];
+    snprintf(dest, sizeof(dest), "%s/%s", j->dest_parent, j->dest_name);
+    for (int i = 0; i < MAX_WORKERS; i++) {
+        const slot_t *s = &g_slots[i];
+        if (s != self && s->running && s->dest[0] && strcmp(s->dest, dest) == 0) return 1;
+    }
+    return 0;
+}
+
+static void finish_request(req_t *r) {
+    if (running_count(r) > 0) return;
+    if (r->cancelled) {
+        discard_partials(r);
+        remove_req(r);
+        g_msg_kind = PKG_MSG_INFO;
+        snprintf(g_msg, sizeof(g_msg), "Cancelled.");
+    } else if (r->failed || done_count(r) >= r->job_count) {
+        remove_req(r);
+    }
+    g_status_rev++;
+}
+
+static int worker(void *arg) {
+    slot_t *slot = (slot_t *)arg;
     for (;;) {
         char err[400];
         SDL_LockMutex(g_lock);
         req_t *r = NULL;
-        for (int i = 0; i < g_req_count; i++) {
-            if (!g_reqs[i].paused) { r = &g_reqs[i]; break; }
+        int k = -1;
+        if (!g_shutdown) {
+            for (int i = 0; i < g_req_count && r == NULL; i++) {
+                req_t *c = &g_reqs[i];
+                if (c->paused || c->cancelled || c->failed) continue;
+                for (int j = 0; j < c->job_count; j++) {
+                    if (c->jstate[j] != 0 || dest_busy(slot, &c->jobs[j])) continue;
+                    r = c;
+                    k = j;
+                    break;
+                }
+            }
         }
-        if (r == NULL || g_shutdown) {
-            g_worker_running = 0;
-            g_active_id = 0;
+        if (r == NULL) {
+            slot->dest[0] = '\0';
+            slot->running = 0;
             SDL_UnlockMutex(g_lock);
             return 0;
         }
         int id = r->id;
-        g_active_id = id;
-        g_cancel = 0;
+        job_t j = r->jobs[k];
+        r->jstate[k] = 1;
+        r->jpct[k] = 0;
+        r->jextr[k] = 0;
+        slot->req_id = id;
+        slot->job = k;
+        slot->cancel = 0;
+        snprintf(slot->dest, sizeof(slot->dest), "%s/%s", j.dest_parent, j.dest_name);
         SDL_UnlockMutex(g_lock);
-        fetch_sizes(id);
 
-        int failed = 0;
-        for (;;) {
-            SDL_LockMutex(g_lock);
-            r = find_req(id);
-            if (r == NULL || r->paused || r->cancelled || g_shutdown || r->done_jobs >= r->job_count) {
-                SDL_UnlockMutex(g_lock);
-                break;
-            }
-            job_t j = r->jobs[r->done_jobs];
-            SDL_UnlockMutex(g_lock);
+        fetch_sizes(id, slot);
 
-            int ok = 1;
-            char dest[PATH_CAP];
-            snprintf(dest, sizeof(dest), "%s/%s", j.dest_parent, j.dest_name);
-            err[0] = '\0';
-            if (j.install) {
-                if (!component_ok(j.kind, dest)) ok = run_install(&j, err, sizeof(err));
-            } else if (!rebax_fs_remove_recursive(dest)) {
-                snprintf(err, sizeof(err), "cannot remove %s", j.label);
-                ok = 0;
-            }
-            if (ok) {
-                SDL_LockMutex(g_lock);
-                r = find_req(id);
-                if (r != NULL) { r->done_jobs++; r->cur_pct = 0; r->extracting = 0; g_status_rev++; }
-                g_refresh_pending = 1;
-                SDL_UnlockMutex(g_lock);
-                save_queue();
-                continue;
-            }
-            if (g_shutdown) break;
-            if (g_cancel) { g_cancel = 0; continue; }
-            set_message(PKG_MSG_ERROR, err);
-            failed = 1;
-            break;
+        int ok = 1;
+        err[0] = '\0';
+        if (j.install) {
+            if (!component_ok(j.kind, slot->dest)) ok = run_install(&j, slot, err, sizeof(err));
+        } else if (!rebax_fs_remove_recursive(slot->dest)) {
+            snprintf(err, sizeof(err), "cannot remove %s", j.label);
+            ok = 0;
         }
 
         SDL_LockMutex(g_lock);
         r = find_req(id);
         if (r != NULL) {
-            if (r->cancelled) {
-                discard_partials(r);
-                remove_req(r);
-                g_msg_kind = PKG_MSG_INFO;
-                snprintf(g_msg, sizeof(g_msg), "Cancelled.");
-            } else if (failed || r->done_jobs >= r->job_count) {
-                remove_req(r);
+            if (ok) {
+                r->jstate[k] = 2;
+                r->jpct[k] = 100;
+                r->jextr[k] = 0;
+                g_refresh_pending = 1;
+            } else {
+                r->jstate[k] = 0;
+                r->jextr[k] = 0;
+                if (!g_shutdown && !slot->cancel) {
+                    g_msg_kind = PKG_MSG_ERROR;
+                    snprintf(g_msg, sizeof(g_msg), "%s", err);
+                    r->failed = 1;
+                    cancel_slots(id, 0);
+                }
             }
             g_status_rev++;
+            finish_request(r);
         }
-        g_active_id = 0;
+        slot->dest[0] = '\0';
         g_refresh_pending = 1;
         SDL_UnlockMutex(g_lock);
         save_queue();
@@ -484,13 +543,25 @@ static int worker(void *unused) {
 }
 
 static void ensure_worker(void) {
-    if (g_worker_running) return;
-    if (g_thread) { SDL_WaitThread(g_thread, NULL); g_thread = NULL; }
-    g_worker_running = 1;
-    g_thread = SDL_CreateThread(worker, "rebax-packages", NULL);
-    if (!g_thread) {
-        g_worker_running = 0;
-        set_message(PKG_MSG_ERROR, "cannot start the download thread");
+    for (int i = 0; i < g_worker_limit; i++) {
+        slot_t *s = &g_slots[i];
+        SDL_LockMutex(g_lock);
+        int busy = s->running;
+        SDL_UnlockMutex(g_lock);
+        if (busy) continue;
+        if (s->thread) { SDL_WaitThread(s->thread, NULL); s->thread = NULL; }
+        SDL_LockMutex(g_lock);
+        s->running = 1;
+        s->cancel = 0;
+        SDL_UnlockMutex(g_lock);
+        s->thread = SDL_CreateThread(worker, "rebax-packages", s);
+        if (!s->thread) {
+            SDL_LockMutex(g_lock);
+            s->running = 0;
+            SDL_UnlockMutex(g_lock);
+            set_message(PKG_MSG_ERROR, "cannot start the download thread");
+            return;
+        }
     }
 }
 
@@ -642,11 +713,15 @@ int package_row_pause(int platform, int arch) {
     if (!g_ready) return 0;
     SDL_LockMutex(g_lock);
     req_t *r = find_row_req(platform, arch);
-    if (r != NULL && !r->remove && !r->paused && !(r->id == g_active_id && r->extracting)) {
-        r->paused = 1;
-        if (r->id == g_active_id) g_cancel = 1;
-        g_status_rev++;
-        ok = 1;
+    if (r != NULL && !r->remove && !r->paused) {
+        int running = running_count(r), extracting = 0;
+        for (int k = 0; k < r->job_count; k++) if (r->jstate[k] == 1 && r->jextr[k]) extracting++;
+        if (!(running > 0 && extracting == running)) {
+            r->paused = 1;
+            cancel_slots(r->id, 1);
+            g_status_rev++;
+            ok = 1;
+        }
     }
     SDL_UnlockMutex(g_lock);
     if (ok) save_queue();
@@ -674,13 +749,9 @@ int package_row_cancel(int platform, int arch) {
     SDL_LockMutex(g_lock);
     req_t *r = find_row_req(platform, arch);
     if (r != NULL) {
-        if (r->id == g_active_id) {
-            r->cancelled = 1;
-            g_cancel = 1;
-        } else {
-            discard_partials(r);
-            remove_req(r);
-        }
+        r->cancelled = 1;
+        cancel_slots(r->id, 0);
+        finish_request(r);
         g_status_rev++;
         ok = 1;
     }
@@ -693,9 +764,10 @@ static void row_bytes(const req_t *r, unsigned long long *done, unsigned long lo
     unsigned long long t = 0, d = 0;
     *done = *total = 0;
     if (!r->bytes_ok || r->remove) return;
-    for (int k = 0; k < r->job_count; k++) t += r->size[k];
-    for (int k = 0; k < r->done_jobs && k < r->job_count; k++) d += r->size[k];
-    if (r->done_jobs < r->job_count) d += r->size[r->done_jobs] * (unsigned long long)r->cur_pct / 100ull;
+    for (int k = 0; k < r->job_count; k++) {
+        t += r->size[k];
+        d += r->jstate[k] == 2 ? r->size[k] : r->size[k] * (unsigned long long)r->jpct[k] / 100ull;
+    }
     if (d > t) d = t;
     *done = d;
     *total = t;
@@ -703,21 +775,27 @@ static void row_bytes(const req_t *r, unsigned long long *done, unsigned long lo
 
 static void fill_row(const req_t *r, pkg_row_t *o) {
     unsigned long long d, t;
-    o->kind = r->paused ? PKG_ROW_PAUSED : (r->id == g_active_id ? PKG_ROW_ACTIVE : PKG_ROW_QUEUED);
-    o->percent = r->job_count > 0 ? (r->done_jobs * 100 + r->cur_pct) / r->job_count : 0;
+    int running = running_count(r), extracting = 0, sum = 0;
+    for (int k = 0; k < r->job_count; k++) {
+        sum += r->jstate[k] == 2 ? 100 : r->jpct[k];
+        if (r->jstate[k] == 1 && r->jextr[k]) extracting++;
+    }
+    o->kind = r->paused ? PKG_ROW_PAUSED : (running > 0 ? PKG_ROW_ACTIVE : PKG_ROW_QUEUED);
+    o->percent = r->job_count > 0 ? sum / r->job_count : 0;
     row_bytes(r, &d, &t);
     o->bytes_done = d;
     o->bytes_total = t;
     if (t > 0) o->percent = (int)(d * 100ull / t);
-    o->extracting = r->id == g_active_id ? r->extracting : 0;
+    o->extracting = running > 0 && extracting == running;
     o->remove = r->remove;
 }
 
 static void poll_refresh(void) {
-    if (g_refresh_pending) {
-        g_refresh_pending = 0;
-        package_refresh_states();
-    }
+    SDL_LockMutex(g_lock);
+    int pending = g_refresh_pending;
+    g_refresh_pending = 0;
+    SDL_UnlockMutex(g_lock);
+    if (pending) package_refresh_states();
 }
 
 void package_row_status(int platform, int arch, pkg_row_t *o) {
@@ -732,15 +810,15 @@ void package_row_status(int platform, int arch, pkg_row_t *o) {
     } else if (platform >= 0 && arch >= 0 && (own = find_row_req(platform, -1)) != NULL) {
         int idx = -1;
         for (int k = 0; k < own->job_count; k++) if (own->jobs[k].arch == arch) { idx = k; break; }
-        if (idx >= 0 && idx >= own->done_jobs) {
-            fill_row(own, o);
+        if (idx >= 0 && own->jstate[idx] != 2) {
+            o->kind = own->paused ? PKG_ROW_PAUSED : (own->jstate[idx] == 1 ? PKG_ROW_ACTIVE : PKG_ROW_QUEUED);
+            o->percent = own->jpct[idx];
+            o->extracting = own->jstate[idx] == 1 && own->jextr[idx];
             o->remove = own->remove;
-            if (idx == own->done_jobs) {
-                o->percent = own->cur_pct;
-            } else {
-                o->percent = 0;
-                if (o->kind == PKG_ROW_ACTIVE) o->kind = PKG_ROW_QUEUED;
-                o->extracting = 0;
+            if (own->bytes_ok && !own->remove) {
+                o->bytes_total = own->size[idx];
+                o->bytes_done = own->size[idx] * (unsigned long long)own->jpct[idx] / 100ull;
+                if (o->bytes_total > 0) o->percent = (int)(o->bytes_done * 100ull / o->bytes_total);
             }
         }
     } else if (platform >= 0 && arch < 0) {
@@ -791,8 +869,8 @@ static void restore_queue(void) {
             if (platform >= PKG_PLATFORM_COUNT) continue;
             cur = new_req(platform, arch, 0);
             if (cur == NULL) continue;
-            cur->done_jobs = atoi(dn);
-            cur->cur_pct = atoi(cp);
+            (void)dn;
+            (void)cp;
             cur->paused = 1;
         } else if (strcmp(tag, "J") == 0 && cur != NULL) {
             char *kind = strtok_r(NULL, "\t", &save);
@@ -811,7 +889,11 @@ static void restore_queue(void) {
     for (int i = g_req_count - 1; i >= 0; i--) {
         req_t *r = &g_reqs[i];
         if (r->job_count == 0) { remove_req(r); continue; }
-        if (r->done_jobs > r->job_count) r->done_jobs = r->job_count;
+        for (int k = 0; k < r->job_count; k++) {
+            char dest[PATH_CAP];
+            snprintf(dest, sizeof(dest), "%s/%s", r->jobs[k].dest_parent, r->jobs[k].dest_name);
+            if (r->jobs[k].install && component_ok(r->jobs[k].kind, dest)) { r->jstate[k] = 2; r->jpct[k] = 100; }
+        }
     }
     if (g_req_count == 0) remove(path);
 }
@@ -859,6 +941,10 @@ void package_manager_init(void) {
     if (g_ready) return;
     g_shutdown = 0;
     g_lock = SDL_CreateMutex();
+    {
+        int cores = SDL_GetCPUCount();
+        g_worker_limit = cores < 1 ? 1 : (cores > MAX_WORKERS ? MAX_WORKERS : cores);
+    }
     detect_host();
     size_t size = 0;
     unsigned char *pem = resource_file_read("certs/cacert.pem", &size);
@@ -873,10 +959,16 @@ void package_manager_init(void) {
 
 void package_manager_shutdown(void) {
     if (!g_ready) return;
+    SDL_LockMutex(g_lock);
     g_shutdown = 1;
-    g_cancel = 1;
-    if (g_thread) { SDL_WaitThread(g_thread, NULL); g_thread = NULL; }
+    for (int i = 0; i < MAX_WORKERS; i++) g_slots[i].cancel = 1;
+    SDL_UnlockMutex(g_lock);
+    for (int i = 0; i < MAX_WORKERS; i++) {
+        if (g_slots[i].thread) { SDL_WaitThread(g_slots[i].thread, NULL); g_slots[i].thread = NULL; }
+        g_slots[i].running = 0;
+    }
     save_queue();
+    g_req_count = 0;
     SDL_DestroyMutex(g_lock);
     g_lock = NULL;
     g_ready = 0;
