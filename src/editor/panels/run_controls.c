@@ -89,7 +89,6 @@ static void open_setup(run_mode_t mode, project_type_t type) {
 }
 
 void run_controls_update(int window_w) {
-    run_session_update();
     int mx = window_mouse_x(), my = window_mouse_y();
     int clicked = window_mouse_left_just_pressed();
     layout_t l;

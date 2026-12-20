@@ -24,6 +24,7 @@
 #include "editor/dialogs/packages.h"
 #include "editor/ui/loading_screen.h"
 #include "editor/core/workspace.h"
+#include "run/run_session.h"
 #include "core/app_state.h"
 #include "filesystem/storage_paths.h"
 #include "editor/panels/file_manager.h"
@@ -165,6 +166,7 @@ int main(int argc, char **argv) {
         if (loading_screen_is_visible()) {
             loading_screen_draw(window_get_width(), window_get_height());
         } else if (app_state_get_screen() == APP_SCREEN_EDITOR) {
+            run_session_update();
             if (ui_windows_any_open()) ui_windows_update(window_get_width(), window_get_height());
             else editor_workspace_update(window_get_width(), window_get_height());
             editor_workspace_poll();

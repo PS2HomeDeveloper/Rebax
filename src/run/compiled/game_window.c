@@ -22,13 +22,8 @@
 #include "editor/ui/draw_kit.h"
 #include "editor/ui/dialog.h"
 #include "editor/ui/windows.h"
+#include "editor/ui/run_window.h"
 #include "core/i18n.h"
-
-#define TITLEBAR_HEIGHT 40
-#define TOOLBAR_HEIGHT 44
-#define BUTTON_HEIGHT 30
-#define CLOSE_SIZE 22
-#define VIEW_MARGIN 8
 
 static int g_open;
 static int g_close_requested;
@@ -59,34 +54,13 @@ static void release_texture(void) {
 }
 
 static void place_window(int interactive, int window_w, int window_h, int *x, int *y, int *w, int *h) {
-    int def_w = g_game_w + VIEW_MARGIN * 2;
-    int def_h = g_game_h + TITLEBAR_HEIGHT + TOOLBAR_HEIGHT + VIEW_MARGIN * 2;
-    if (def_w < 520) def_w = 520;
-    if (def_h < 320) def_h = 320;
-    ui_dialog_place(&g_drag, interactive, window_w, window_h, def_w, def_h,
-                    420, 260, TITLEBAR_HEIGHT, 1, x, y, w, h);
+    run_window_place(&g_drag, interactive, window_w, window_h, g_game_w, g_game_h, x, y, w, h);
 }
 
 static void layout_view(int x, int y, int w, int h, int *vx, int *vy, int *vw, int *vh) {
     int fw = g_frame_w > 0 ? g_frame_w : g_game_w;
     int fh = g_frame_h > 0 ? g_frame_h : g_game_h;
-    int avail_w = w - VIEW_MARGIN * 2;
-    int avail_h = h - TITLEBAR_HEIGHT - TOOLBAR_HEIGHT - VIEW_MARGIN * 2;
-    float scale;
-    if (avail_w < 1) avail_w = 1;
-    if (avail_h < 1) avail_h = 1;
-    scale = (float)avail_w / (float)fw;
-    if ((float)avail_h / (float)fh < scale) scale = (float)avail_h / (float)fh;
-    *vw = (int)((float)fw * scale);
-    *vh = (int)((float)fh * scale);
-    if (*vw < 1) *vw = 1;
-    if (*vh < 1) *vh = 1;
-    *vx = x + VIEW_MARGIN + (avail_w - *vw) / 2;
-    *vy = y + TITLEBAR_HEIGHT + TOOLBAR_HEIGHT + VIEW_MARGIN + (avail_h - *vh) / 2;
-}
-
-static int button_width(const char *label) {
-    return ui_kit_text_width(label, 14) + 28;
+    run_window_layout_view(x, y, w, h, fw, fh, 0, vx, vy, vw, vh);
 }
 
 static int clamp(int value, int low, int high) {
@@ -112,28 +86,34 @@ static void forward_button(int index, int sdl_button, int down_now, int gx, int 
     }
 }
 
+static void toolbar_fill(run_window_button_t *buttons) {
+    buttons[0].label = tr("Stop");
+    buttons[0].enabled = 1;
+    buttons[0].primary = 1;
+    buttons[1].label = tr("Restart");
+    buttons[1].enabled = 1;
+    buttons[1].primary = 0;
+}
+
 static void window_update(int window_w, int window_h) {
     int x, y, w, h, vx, vy, vw, vh, gx, gy, inside;
     int scancode, down;
     if (!g_open) return;
     place_window(1, window_w, window_h, &x, &y, &w, &h);
-    if (window_mouse_left_just_pressed() &&
-        ui_dialog_close_button_hit(window_mouse_x(), window_mouse_y(), x + w - 16 - CLOSE_SIZE,
-                                   y + (TITLEBAR_HEIGHT - CLOSE_SIZE) / 2, CLOSE_SIZE)) {
+    if (run_window_close_hit(x, y, w)) {
         g_close_requested = 1;
         return;
     }
     {
-        int by = y + TITLEBAR_HEIGHT + (TOOLBAR_HEIGHT - BUTTON_HEIGHT) / 2;
-        int stop_w = button_width(tr("Stop"));
-        int restart_w = button_width(tr("Restart"));
-        int stop_x = x + VIEW_MARGIN;
-        int restart_x = stop_x + stop_w + 6;
-        if (ui_kit_clicked(stop_x, by, stop_w, BUTTON_HEIGHT)) {
+        run_window_button_t buttons[2];
+        int clicked;
+        toolbar_fill(buttons);
+        clicked = run_window_button_clicked(buttons, 2, x, y);
+        if (clicked == 0) {
             g_close_requested = 1;
             return;
         }
-        if (ui_kit_clicked(restart_x, by, restart_w, BUTTON_HEIGHT)) {
+        if (clicked == 1) {
             g_restart_requested = 1;
             return;
         }
@@ -181,24 +161,23 @@ static void window_draw(int window_w, int window_h) {
     if (!g_open) return;
     if (g_frame_w > 0) snprintf(title, sizeof(title), "%s  -  %dx%d", tr("Game"), g_frame_w, g_frame_h);
     else snprintf(title, sizeof(title), "%s", tr("Game"));
-    ui_dialog_draw_backdrop(window_w, window_h);
     place_window(0, window_w, window_h, &x, &y, &w, &h);
-    ui_dialog_draw_frame(x, y, w, h);
-    ui_kit_text(title, 14, x + 16, y + (TITLEBAR_HEIGHT - ui_kit_text_height(title, 14)) / 2, 235, 235, 235);
-    ui_dialog_draw_close_button(x + w - 16 - CLOSE_SIZE, y + (TITLEBAR_HEIGHT - CLOSE_SIZE) / 2, CLOSE_SIZE);
+    run_window_draw_frame(window_w, window_h, x, y, w, h, title);
     {
-        int by = y + TITLEBAR_HEIGHT + (TOOLBAR_HEIGHT - BUTTON_HEIGHT) / 2;
-        int stop_w = button_width(tr("Stop"));
-        int restart_w = button_width(tr("Restart"));
-        ui_kit_button(tr("Stop"), x + VIEW_MARGIN, by, stop_w, BUTTON_HEIGHT, 1, 1);
-        ui_kit_button(tr("Restart"), x + VIEW_MARGIN + stop_w + 6, by, restart_w, BUTTON_HEIGHT, 1, 0);
+        run_window_button_t buttons[2];
+        toolbar_fill(buttons);
+        run_window_draw_buttons(buttons, 2, x, y);
     }
     upload_frame();
     layout_view(x, y, w, h, &vx, &vy, &vw, &vh);
     window_fill_rect(vx, vy, vw, vh, 0, 0, 0);
     window_set_clip_rect(vx, vy, vw, vh);
     if (g_texture != NULL) window_draw_texture(g_texture, vx, vy, vw, vh);
-    else ui_kit_spinner(vx + vw / 2, vy + vh / 2, 14);
+    else {
+        const char *wait_text = tr("Starting the game...");
+        ui_kit_spinner(vx + vw / 2, vy + vh / 2 - 12, 14);
+        ui_kit_text(wait_text, 13, vx + (vw - ui_kit_text_width(wait_text, 13)) / 2, vy + vh / 2 + 18, 170, 170, 170);
+    }
     window_clear_clip_rect();
 }
 

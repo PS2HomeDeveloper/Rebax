@@ -11,6 +11,7 @@
 #include "core/i18n.h"
 #include "editor/ui/dialog.h"
 #include "editor/ui/windows.h"
+#include "editor/ui/run_window.h"
 
 static int g_running;
 static int g_paused;
@@ -137,72 +138,22 @@ void simulation_runner_update(void) {
     }
 }
 
-#define TITLEBAR_HEIGHT 40
-#define TOOLBAR_HEIGHT 44
-#define CLOSE_SIZE 22
-#define BUTTON_HEIGHT 30
-#define VIEW_MARGIN 8
-
 static int window_is_open(void) {
     return g_running;
 }
 
 static void layout_view(int x, int y, int w, int h, int *view_x, int *view_y,
                         int *view_w, int *view_h) {
-    int available_w = w - VIEW_MARGIN * 2;
-    int available_h = h - TITLEBAR_HEIGHT - TOOLBAR_HEIGHT - VIEW_MARGIN * 2;
-    float scale_x;
-    float scale_y;
-    float scale;
-    if (available_w < 1) available_w = 1;
-    if (available_h < 1) available_h = 1;
-    scale_x = (float)available_w / (float)g_target_width;
-    scale_y = (float)available_h / (float)g_target_height;
-    scale = scale_x < scale_y ? scale_x : scale_y;
-    if (g_profile.integer_scale && scale >= 1.0f) scale = (float)((int)scale);
-    if (scale <= 0.0f) scale = 0.01f;
-    *view_w = (int)((float)g_target_width * scale);
-    *view_h = (int)((float)g_target_height * scale);
-    *view_x = x + VIEW_MARGIN + (available_w - *view_w) / 2;
-    *view_y = y + TITLEBAR_HEIGHT + TOOLBAR_HEIGHT + VIEW_MARGIN +
-              (available_h - *view_h) / 2;
+    run_window_layout_view(x, y, w, h, g_target_width, g_target_height, g_profile.integer_scale,
+                           view_x, view_y, view_w, view_h);
 }
 
 static void place_window(int interactive, int window_w, int window_h,
                          int *x, int *y, int *w, int *h) {
-    int def_w = g_target_width + VIEW_MARGIN * 2;
-    int def_h = g_target_height + TITLEBAR_HEIGHT + TOOLBAR_HEIGHT + VIEW_MARGIN * 2;
-    if (def_w < 520) def_w = 520;
-    if (def_h < 320) def_h = 320;
-    ui_dialog_place(&g_drag, interactive, window_w, window_h, def_w, def_h,
-                    420, 260, TITLEBAR_HEIGHT, 1, x, y, w, h);
+    run_window_place(&g_drag, interactive, window_w, window_h, g_target_width, g_target_height, x, y, w, h);
 }
 
-static int button_width(const char *label) {
-    return ui_kit_text_width(label, 14) + 28;
-}
-
-typedef struct {
-    const char *label;
-    int enabled;
-    int primary;
-    int x;
-    int w;
-} toolbar_button_t;
-
-static int toolbar_layout(toolbar_button_t *buttons, int count, int x, int y) {
-    int cursor = x + VIEW_MARGIN;
-    int i;
-    (void)y;
-    for (i = 0; i < count; i++) {
-        buttons[i].w = button_width(buttons[i].label);
-        buttons[i].x = cursor;
-        cursor += buttons[i].w + 6;
-    }
-    return cursor;
-}
-
-static void toolbar_fill(toolbar_button_t *buttons) {
+static void toolbar_fill(run_window_button_t *buttons) {
     buttons[0].label = g_paused ? tr("Resume") : tr("Pause");
     buttons[0].enabled = 1;
     buttons[0].primary = 0;
@@ -221,46 +172,30 @@ static void toolbar_fill(toolbar_button_t *buttons) {
 }
 
 static void window_update(int window_w, int window_h) {
-    toolbar_button_t buttons[5];
-    int x;
-    int y;
-    int w;
-    int h;
-    int by;
-    int i;
-    int mx;
-    int my;
+    run_window_button_t buttons[5];
+    int x, y, w, h, clicked;
     if (!g_running || g_world == NULL) return;
     simulation_runner_update();
     if (!g_running) return;
     place_window(1, window_w, window_h, &x, &y, &w, &h);
-    mx = window_mouse_x();
-    my = window_mouse_y();
-    if (window_mouse_left_just_pressed() &&
-        ui_dialog_close_button_hit(mx, my, x + w - 16 - CLOSE_SIZE,
-                                   y + (TITLEBAR_HEIGHT - CLOSE_SIZE) / 2, CLOSE_SIZE)) {
+    if (run_window_close_hit(x, y, w)) {
         simulation_runner_stop();
         return;
     }
     toolbar_fill(buttons);
-    toolbar_layout(buttons, 5, x, y);
-    by = y + TITLEBAR_HEIGHT + (TOOLBAR_HEIGHT - BUTTON_HEIGHT) / 2;
-    for (i = 0; i < 5; i++) {
-        if (!buttons[i].enabled || !ui_kit_clicked(buttons[i].x, by, buttons[i].w, BUTTON_HEIGHT)) continue;
-        if (i == 0) {
-            g_paused = !g_paused;
-            sim_clock_pause(&g_clock, g_paused);
-        } else if (i == 1) {
-            rebuild();
-        } else if (i == 2) {
-            sim_clock_step(&g_clock);
-        } else if (i == 3) {
-            g_alternate_aspect = !g_alternate_aspect;
-            target_create();
-        } else {
-            g_overlay = !g_overlay;
-        }
-        break;
+    clicked = run_window_button_clicked(buttons, 5, x, y);
+    if (clicked == 0) {
+        g_paused = !g_paused;
+        sim_clock_pause(&g_clock, g_paused);
+    } else if (clicked == 1) {
+        rebuild();
+    } else if (clicked == 2) {
+        sim_clock_step(&g_clock);
+    } else if (clicked == 3) {
+        g_alternate_aspect = !g_alternate_aspect;
+        target_create();
+    } else if (clicked == 4) {
+        g_overlay = !g_overlay;
     }
 }
 
@@ -281,34 +216,15 @@ static void draw_overlay(int view_x, int view_y, int view_w, int view_h) {
 }
 
 static void window_draw(int window_w, int window_h) {
-    toolbar_button_t buttons[5];
+    run_window_button_t buttons[5];
     char title[160];
-    int x;
-    int y;
-    int w;
-    int h;
-    int view_x;
-    int view_y;
-    int view_w;
-    int view_h;
-    int by;
-    int i;
+    int x, y, w, h, view_x, view_y, view_w, view_h;
     if (!g_running || g_world == NULL || g_target == NULL) return;
-    ui_dialog_draw_backdrop(window_w, window_h);
     place_window(0, window_w, window_h, &x, &y, &w, &h);
-    ui_dialog_draw_frame(x, y, w, h);
     snprintf(title, sizeof(title), "%s  -  %s", tr("Simulation"), g_profile.label);
-    ui_kit_text(title, 14, x + 16, y + (TITLEBAR_HEIGHT - ui_kit_text_height(title, 14)) / 2,
-                235, 235, 235);
-    ui_dialog_draw_close_button(x + w - 16 - CLOSE_SIZE,
-                                y + (TITLEBAR_HEIGHT - CLOSE_SIZE) / 2, CLOSE_SIZE);
+    run_window_draw_frame(window_w, window_h, x, y, w, h, title);
     toolbar_fill(buttons);
-    toolbar_layout(buttons, 5, x, y);
-    by = y + TITLEBAR_HEIGHT + (TOOLBAR_HEIGHT - BUTTON_HEIGHT) / 2;
-    for (i = 0; i < 5; i++) {
-        ui_kit_button(buttons[i].label, buttons[i].x, by, buttons[i].w, BUTTON_HEIGHT,
-                      buttons[i].enabled, buttons[i].primary);
-    }
+    run_window_draw_buttons(buttons, 5, x, y);
     layout_view(x, y, w, h, &view_x, &view_y, &view_w, &view_h);
     if (window_begin_render_target(g_target)) {
         window_clear(0, 0, 0);
