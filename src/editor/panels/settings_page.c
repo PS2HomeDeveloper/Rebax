@@ -309,6 +309,8 @@ static int draw_run_window(int x, int y, int w) {
     if (choice_button(tr("Inside the editor"), x, y, 170, inside)) engine_settings_set_run_window("inside");
     if (choice_button(tr("Separate window"), x + 180, y, 170, !inside)) engine_settings_set_run_window("separate");
     y += 42;
+    text_c(inside ? "The game appears in the editor window with Stop and Restart buttons." : "The game opens like a separate app.", 13, x, y, &muted);
+    y += 20;
     text_c("If it cannot open inside the editor, a separate window is used.", 13, x, y, &muted);
     return y + 22;
 #else

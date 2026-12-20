@@ -26,6 +26,7 @@
 #include <jni.h>
 #include <SDL.h>
 #include "filesystem/rebax_fs.h"
+#include "filesystem/storage_paths.h"
 
 #define STOP_WAIT_MS 1200
 #define MAX_CRASHES 2
@@ -46,6 +47,21 @@ static int g_active;
 static int g_saved_out = -1;
 static int g_saved_err = -1;
 static char g_dir[1024];
+
+static const char g_build_stamp[] = __DATE__ " " __TIME__;
+
+static void embed_log(const char *text) {
+    char dir[1024];
+    char path[1200];
+    FILE *file;
+    snprintf(dir, sizeof(dir), "%s", rebax_logs_dir());
+    rebax_fs_mkdir_p(dir);
+    snprintf(path, sizeof(path), "%s/run.log", dir);
+    file = fopen(path, "a");
+    if (file == NULL) return;
+    fprintf(file, "%u  embed: %s\n", (unsigned)SDL_GetTicks(), text);
+    fclose(file);
+}
 
 static void path_of(char *out, size_t cap, const char *name) {
     snprintf(out, cap, "%s/%s", g_dir, name);
@@ -77,11 +93,33 @@ static void write_strikes(int value) {
 
 int android_embed_available(const char *run_dir) {
     char path[1200];
+    char stamp[96] = "";
+    FILE *file;
     snprintf(g_dir, sizeof(g_dir), "%s", run_dir);
+    path_of(path, sizeof(path), "embedded.build");
+    file = fopen(path, "r");
+    if (file != NULL) {
+        if (fgets(stamp, sizeof(stamp), file) == NULL) stamp[0] = '\0';
+        fclose(file);
+    }
+    stamp[strcspn(stamp, "\r\n")] = '\0';
+    if (strcmp(stamp, g_build_stamp) != 0) {
+        char marker_path[1200];
+        path_of(marker_path, sizeof(marker_path), "embedded.running");
+        remove(marker_path);
+        write_strikes(0);
+        file = fopen(path, "w");
+        if (file != NULL) {
+            fprintf(file, "%s\n", g_build_stamp);
+            fclose(file);
+        }
+        embed_log("new build, crash counter cleared");
+    }
     path_of(path, sizeof(path), "embedded.running");
     if (rebax_fs_exists(path)) {
         remove(path);
         write_strikes(read_strikes() + 1);
+        embed_log("the previous in-editor run did not finish cleanly");
     }
     return read_strikes() < MAX_CRASHES;
 }
@@ -104,6 +142,7 @@ static void restore_streams(void) {
 static void *game_thread(void *arg) {
     (void)arg;
     int code = g_main();
+    embed_log("game main returned");
     atomic_store(&g_code, code);
     atomic_store(&g_state, 2);
     return NULL;
@@ -152,6 +191,7 @@ int android_embed_start(const char *library, const char *run_dir, char *error, s
     fflush(stderr);
     g_saved_out = dup(1);
     g_saved_err = dup(2);
+    embed_log("loading the game library");
     handle = dlopen(library, RTLD_NOW | RTLD_LOCAL);
     if (handle == NULL) {
         snprintf(error, error_cap, "Could not load the game: %s", dlerror());
@@ -164,11 +204,13 @@ int android_embed_start(const char *library, const char *run_dir, char *error, s
         snprintf(error, error_cap, "The game was built without in-window support");
         goto fail;
     }
+    embed_log("library loaded, preparing");
     on_load = (jni_onload_fn)dlsym(handle, "JNI_OnLoad");
     if (on_load != NULL) on_load(vm, NULL);
     call_setup(handle, env, "Java_org_libsdl_app_SDLActivity_nativeSetupJNI", "org/libsdl/app/SDLActivity");
     call_setup(handle, env, "Java_org_libsdl_app_SDLControllerManager_nativeSetupJNI", "org/libsdl/app/SDLControllerManager");
     call_setup(handle, env, "Java_org_libsdl_app_SDLAudioManager_nativeSetupJNI", "org/libsdl/app/SDLAudioManager");
+    embed_log("starting the game thread");
     atomic_store(&g_state, 1);
     atomic_store(&g_code, 0);
     pthread_attr_init(&attr);
@@ -181,6 +223,7 @@ int android_embed_start(const char *library, const char *run_dir, char *error, s
     }
     pthread_attr_destroy(&attr);
     g_active = 1;
+    embed_log("game thread started");
     return 1;
 fail:
     restore_streams();
@@ -206,6 +249,7 @@ static void finish_cleanup(int joined) {
     path_of(marker, sizeof(marker), "embedded.running");
     remove(marker);
     write_strikes(0);
+    embed_log(joined ? "stopped cleanly" : "stopped, the game did not answer");
     g_main = NULL;
     g_frame = NULL;
     g_input = NULL;

@@ -220,6 +220,9 @@ static int g_key_escape    = 0;
 static unsigned char g_key_events[64];
 static int g_raw_keys_on;
 static int g_rebuild_pending;
+static unsigned g_follow_at[2];
+static unsigned g_probe_until;
+static unsigned g_probe_last;
 static int g_raw_key_head;
 static int g_raw_key_tail;
 static short g_raw_key_codes[64];
@@ -511,6 +514,12 @@ void window_poll_events(void) {
                 log_event("sizes: window=%dx%d output=%dx%d logical=%dx%d scale=%.3f", ww, wh, ow, oh, g_width, g_height, (double)g_scale);
             }
             if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED || event.window.event == SDL_WINDOWEVENT_RESTORED) reapply_immersive();
+            if (event.window.event == SDL_WINDOWEVENT_RESTORED && window_is_floating()) {
+                unsigned t0 = SDL_GetTicks();
+                g_follow_at[0] = t0 + 250u;
+                g_follow_at[1] = t0 + 1000u;
+                g_probe_until = t0 + 5000u;
+            }
             if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) g_hold_until = 0;
             if (event.window.event == SDL_WINDOWEVENT_SHOWN || event.window.event == SDL_WINDOWEVENT_EXPOSED ||
                 event.window.event == SDL_WINDOWEVENT_RESTORED || event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED ||
@@ -689,6 +698,19 @@ void window_poll_events(void) {
             last_try = now;
             g_rebuild_pending = 0;
             rebuild_graphics();
+        }
+    }
+    if (g_renderer != NULL) {
+        unsigned now = SDL_GetTicks();
+        for (int i = 0; i < 2; i++) {
+            if (g_follow_at[i] != 0 && (int)(now - g_follow_at[i]) >= 0) {
+                g_follow_at[i] = 0;
+                if (window_is_floating() && !g_background) {
+                    log_event("extra rebuild %d", i + 1);
+                    rebuild_graphics();
+                }
+                break;
+            }
         }
     }
     if (g_renderer == NULL) return;
@@ -1159,6 +1181,20 @@ void window_present(void) {
     }
     compose_frame();
     draw_resize_fade();
+    if (g_probe_until != 0) {
+        unsigned now = SDL_GetTicks();
+        if ((int)(now - g_probe_until) >= 0) {
+            g_probe_until = 0;
+        } else if (now - g_probe_last >= 500u) {
+            Uint32 px = 0;
+            SDL_Rect r = { g_width / 2, g_height / 2, 1, 1 };
+            g_probe_last = now;
+            if (SDL_RenderReadPixels(g_renderer, &r, SDL_PIXELFORMAT_RGBA32, &px, 4) == 0)
+                log_event("probe: center pixel %08x", (unsigned)px);
+            else
+                log_event("probe: read failed: %s", SDL_GetError());
+        }
+    }
     SDL_RenderPresent(g_renderer);
     if (g_refresh_frames > 0) g_refresh_frames--;
     if (!g_vsync_active) {

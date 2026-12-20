@@ -388,3 +388,5 @@ Inside the editor=>داخل المحرر
 Separate window=>نافذة منفصلة
 If it cannot open inside the editor, a separate window is used.=>إذا تعذّر فتحها داخل المحرر تُستخدم نافذة منفصلة.
 On this device the game opens in its own window.=>على هذا الجهاز تفتح اللعبة في نافذتها الخاصة.
+The game appears in the editor window with Stop and Restart buttons.=>تظهر اللعبة داخل نافذة المحرر مع زرّي الإيقاف وإعادة التشغيل.
+The game opens like a separate app.=>تُفتح اللعبة كتطبيق منفصل.
