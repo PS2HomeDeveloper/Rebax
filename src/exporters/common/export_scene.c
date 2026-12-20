@@ -333,6 +333,7 @@ static void identifier_from(const char *text, char *out, size_t out_size) {
 static FILE *g_scene_source = NULL;
 static FILE *g_scene_header = NULL;
 static char g_scene_names[256][128];
+static char g_scene_raw_names[256][128];
 static int g_scene_name_count = 0;
 static int g_scene_total = 0;
 static char g_header_types[EXPORT_MAX_USED_TYPES][64];
@@ -394,7 +395,10 @@ static void generate_scene(const char *path) {
             return;
         }
     }
-    if (g_scene_name_count < 256) snprintf(g_scene_names[g_scene_name_count++], 128, "%s", scene_id);
+    if (g_scene_name_count < 256) {
+        snprintf(g_scene_raw_names[g_scene_name_count], 128, "%s", raw_name);
+        snprintf(g_scene_names[g_scene_name_count++], 128, "%s", scene_id);
+    }
 
     parse_rscene_content(content);
 
@@ -518,6 +522,71 @@ static void generate_scene(const char *path) {
     free(content);
 }
 
+static void write_scene_switch(FILE *out) {
+    fputs("#include <string.h>\n\n"
+          "typedef struct {\n"
+          "    const char *name;\n"
+          "    void (*load)(void);\n"
+          "    void (*update)(float);\n"
+          "    void (*draw)(void);\n"
+          "    void (*unload)(void);\n"
+          "} scene_entry_t;\n\n"
+          "static const scene_entry_t g_scene_table[] = {\n", out);
+    for (int i = 0; i < g_scene_name_count; i++) {
+        fputs("    { \"", out);
+        for (const char *c = g_scene_raw_names[i]; *c != '\0'; c++) {
+            if (*c == '"' || *c == '\\') fputc('\\', out);
+            fputc(*c, out);
+        }
+        fprintf(out, "\", scene_%s_load, scene_%s_update, scene_%s_draw, scene_%s_unload },\n",
+                g_scene_names[i], g_scene_names[i], g_scene_names[i], g_scene_names[i]);
+    }
+    fputs("    { NULL, NULL, NULL, NULL, NULL }\n"
+          "};\n\n"
+          "static const scene_entry_t *g_scene_active;\n\n"
+          "static const scene_entry_t *scene_find(const char *path) {\n"
+          "    const char *name = path;\n"
+          "    size_t length;\n"
+          "    if (path == NULL) return NULL;\n"
+          "    for (const char *p = path; *p != '\\0'; p++) {\n"
+          "        if (*p == '/' || *p == '\\\\' || *p == ':') name = p + 1;\n"
+          "    }\n"
+          "    length = strlen(name);\n"
+          "    if (length > 7 && strcmp(name + length - 7, \".rscene\") == 0) length -= 7;\n"
+          "    for (const scene_entry_t *entry = g_scene_table; entry->name != NULL; entry++) {\n"
+          "        if (strlen(entry->name) == length && strncmp(entry->name, name, length) == 0) return entry;\n"
+          "    }\n"
+          "    return NULL;\n"
+          "}\n\n"
+          "int scene_load(const char *path) {\n"
+          "    const scene_entry_t *next = scene_find(path);\n"
+          "    if (next == NULL) return 0;\n"
+          "    if (g_scene_active != NULL) g_scene_active->unload();\n"
+          "    g_scene_active = next;\n"
+          "    next->load();\n"
+          "    return 1;\n"
+          "}\n\n"
+          "void scene_reload(void) {\n"
+          "    if (g_scene_active == NULL) return;\n"
+          "    g_scene_active->unload();\n"
+          "    g_scene_active->load();\n"
+          "}\n\n"
+          "void scene_update(float delta_time) {\n"
+          "    if (g_scene_active != NULL) g_scene_active->update(delta_time);\n"
+          "}\n\n"
+          "void scene_draw(void) {\n"
+          "    if (g_scene_active != NULL) g_scene_active->draw();\n"
+          "}\n\n"
+          "void scene_unload(void) {\n"
+          "    if (g_scene_active == NULL) return;\n"
+          "    g_scene_active->unload();\n"
+          "    g_scene_active = NULL;\n"
+          "}\n\n"
+          "const char *scene_current(void) {\n"
+          "    return g_scene_active != NULL ? g_scene_active->name : NULL;\n"
+          "}\n", out);
+}
+
 int export_scenes_generate(const char *project_root, const char *src_dir) {
     char source_path[1600], header_path[1600];
     snprintf(source_path, sizeof(source_path), "%s/rebax_scenes.c", src_dir);
@@ -561,6 +630,12 @@ int export_scenes_generate(const char *project_root, const char *src_dir) {
     long size = 0;
     char *text = export_read_whole_file(header_body_path, &size);
     if (text != NULL) { fputs(text, real_header); free(text); }
+    fputs("int scene_load(const char *path);\n"
+          "void scene_reload(void);\n"
+          "void scene_update(float delta_time);\n"
+          "void scene_draw(void);\n"
+          "void scene_unload(void);\n"
+          "const char *scene_current(void);\n\n", real_header);
     fputs("#ifdef __cplusplus\n}\n#endif\n\n#endif\n", real_header);
     fclose(real_header);
     remove(header_body_path);
@@ -570,6 +645,7 @@ int export_scenes_generate(const char *project_root, const char *src_dir) {
     fputs("#include \"rebax_scenes.h\"\n\n", out);
     text = export_read_whole_file(body_path, &size);
     if (text != NULL) { fputs(text, out); free(text); }
+    write_scene_switch(out);
     fclose(out);
     remove(body_path);
     log_pushf("[exporter] scenes converted to native code: %d", g_scene_total);

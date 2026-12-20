@@ -15,7 +15,6 @@
 
 #include <math.h>
 #include <stdio.h>
-#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <SDL.h>
@@ -23,7 +22,6 @@
 #include "editor/ui/font.h"
 #include "editor/ui/shape_provider.h"
 #include "filesystem/rebax_fs.h"
-#include "filesystem/storage_paths.h"
 #include "platform/common/window.h"
 
 static SDL_Window   *g_window   = NULL;
@@ -86,7 +84,6 @@ static void reapply_immersive(void) {
 static void apply_window_size(int raw_width, int raw_height);
 static int window_is_floating(void);
 static void rebuild_graphics(void);
-static void log_event(const char *format, ...);
 
 static float compute_scale(int raw_height) {
     float ddpi = 0.0f;
@@ -294,10 +291,6 @@ int window_init(const char *title, int width, int height) {
         return 0;
     }
 
-    {
-        SDL_RendererInfo info;
-        if (SDL_GetRendererInfo(g_renderer, &info) == 0) log_event("start: renderer=%s", info.name);
-    }
     apply_window_size(width, height);
     g_controller = SDL_NumJoysticks() > 0 && SDL_IsGameController(0) ? SDL_GameControllerOpen(0) : NULL;
     g_should_close = 0;
@@ -393,54 +386,6 @@ static void begin_frame_area(void) {
 }
 
 
-static FILE *g_event_log;
-static int g_event_log_lines;
-static int g_event_log_failed;
-
-static void log_event(const char *format, ...) {
-    if (g_event_log_failed || g_event_log_lines >= 3000) return;
-    if (g_event_log == NULL) {
-        const char *dir = rebax_logs_dir();
-        if (dir == NULL || dir[0] == '\0') return;
-        rebax_fs_mkdir_p(dir);
-        char path[1200];
-        snprintf(path, sizeof(path), "%s/window_events.log", dir);
-        g_event_log = fopen(path, "w");
-        if (g_event_log == NULL) {
-            g_event_log_failed = 1;
-            return;
-        }
-    }
-    va_list args;
-    va_start(args, format);
-    fprintf(g_event_log, "%8u  ", (unsigned)SDL_GetTicks());
-    vfprintf(g_event_log, format, args);
-    fputc('\n', g_event_log);
-    va_end(args);
-    fflush(g_event_log);
-    g_event_log_lines++;
-}
-
-static const char *window_event_name(int id) {
-    switch (id) {
-        case SDL_WINDOWEVENT_SHOWN: return "shown";
-        case SDL_WINDOWEVENT_HIDDEN: return "hidden";
-        case SDL_WINDOWEVENT_EXPOSED: return "exposed";
-        case SDL_WINDOWEVENT_MOVED: return "moved";
-        case SDL_WINDOWEVENT_RESIZED: return "resized";
-        case SDL_WINDOWEVENT_SIZE_CHANGED: return "size-changed";
-        case SDL_WINDOWEVENT_MINIMIZED: return "minimized";
-        case SDL_WINDOWEVENT_MAXIMIZED: return "maximized";
-        case SDL_WINDOWEVENT_RESTORED: return "restored";
-        case SDL_WINDOWEVENT_ENTER: return "enter";
-        case SDL_WINDOWEVENT_LEAVE: return "leave";
-        case SDL_WINDOWEVENT_FOCUS_GAINED: return "focus-gained";
-        case SDL_WINDOWEVENT_FOCUS_LOST: return "focus-lost";
-        case SDL_WINDOWEVENT_CLOSE: return "close";
-        default: return "other";
-    }
-}
-
 static int window_is_visible(void) {
     if (g_window == NULL) return 0;
     Uint32 flags = SDL_GetWindowFlags(g_window);
@@ -502,31 +447,18 @@ void window_poll_events(void) {
         }
         if (event.type == SDL_DISPLAYEVENT && event.display.event == SDL_DISPLAYEVENT_ORIENTATION) note_orientation((int)SDL_GetDisplayOrientation(0));
         if (event.type == SDL_WINDOWEVENT) {
-            log_event("window %s %d %d (background=%d visible=%d)", window_event_name(event.window.event), event.window.data1, event.window.data2, g_background, window_is_visible());
-            if (g_window != NULL && g_renderer != NULL && (event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
-                event.window.event == SDL_WINDOWEVENT_RESTORED || event.window.event == SDL_WINDOWEVENT_EXPOSED)) {
-                int ww = 0, wh = 0, ow = 0, oh = 0;
-                SDL_GetWindowSize(g_window, &ww, &wh);
-                SDL_GetRendererOutputSize(g_renderer, &ow, &oh);
-                log_event("sizes: window=%dx%d output=%dx%d logical=%dx%d scale=%.3f", ww, wh, ow, oh, g_width, g_height, (double)g_scale);
-            }
             if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED || event.window.event == SDL_WINDOWEVENT_RESTORED) reapply_immersive();
             if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) g_hold_until = 0;
             if (event.window.event == SDL_WINDOWEVENT_SHOWN || event.window.event == SDL_WINDOWEVENT_EXPOSED ||
                 event.window.event == SDL_WINDOWEVENT_RESTORED || event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED ||
                 event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
                 if (g_background && window_is_visible()) {
-                    log_event("background flag cleared by window event");
                     g_background = 0;
                     g_hold_until = 0;
                     release_frame_textures();
                 }
                 g_refresh_frames = 30;
             }
-        } else if (event.type >= SDL_APP_TERMINATING && event.type <= SDL_APP_DIDENTERFOREGROUND) {
-            log_event("app event %d (background=%d)", (int)event.type, g_background);
-        } else if (event.type == SDL_RENDER_DEVICE_RESET || event.type == SDL_RENDER_TARGETS_RESET) {
-            log_event("render reset %d", (int)event.type);
         }
         if (event.type == SDL_QUIT) {
             g_close_requested = 1;
@@ -1139,17 +1071,11 @@ static void compose_frame(void) {
 }
 
 void window_present(void) {
-    static int skipping;
     if (g_background && window_is_visible() && SDL_GetTicks() - g_background_since > 700u) {
-        log_event("background flag cleared: window is visible but no foreground event arrived");
         g_background = 0;
         g_hold_until = 0;
         release_frame_textures();
         g_refresh_frames = 30;
-    }
-    if (g_background != skipping) {
-        skipping = g_background;
-        log_event(skipping ? "drawing paused" : "drawing resumed");
     }
     if (g_background || g_renderer == NULL) return;
     apply_cursor();
@@ -1302,7 +1228,6 @@ float window_controller_axis(int axis) {
 static void rebuild_graphics(void) {
     int raw_w = 0, raw_h = 0;
     if (g_window == NULL) return;
-    log_event("rebuilding graphics");
     release_frame_textures();
     for (window_texture_t *t = g_textures; t != NULL; t = t->next) {
         if (t->sdl_texture != NULL) SDL_DestroyTexture(t->sdl_texture);
@@ -1315,13 +1240,8 @@ static void rebuild_graphics(void) {
     if (g_renderer != NULL) SDL_DestroyRenderer(g_renderer);
     g_renderer = create_renderer(g_window);
     if (g_renderer == NULL) {
-        log_event("rebuild failed: %s", SDL_GetError());
         g_rebuild_pending = 1;
         return;
-    }
-    {
-        SDL_RendererInfo info;
-        if (SDL_GetRendererInfo(g_renderer, &info) == 0) log_event("renderer: %s", info.name);
     }
     SDL_GetWindowSize(g_window, &raw_w, &raw_h);
     if (raw_w > 0 && raw_h > 0) apply_window_size(raw_w, raw_h);

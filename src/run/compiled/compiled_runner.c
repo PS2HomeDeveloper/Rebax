@@ -58,19 +58,6 @@ static int g_fallback_noted;
 static int g_serial;
 static char g_last_library[RUN_PATH_CAP];
 
-static void run_log(const char *text) {
-    char dir[1024];
-    char path[1200];
-    FILE *file;
-    snprintf(dir, sizeof(dir), "%s", rebax_logs_dir());
-    rebax_fs_mkdir_p(dir);
-    snprintf(path, sizeof(path), "%s/run.log", dir);
-    file = fopen(path, "a");
-    if (file == NULL) return;
-    fprintf(file, "%u  %s\n", (unsigned)SDL_GetTicks(), text);
-    fclose(file);
-}
-
 static void finish(const char *message) {
     g_state = RUN_ENDED;
     snprintf(g_error, sizeof(g_error), "%s", message);
@@ -144,7 +131,6 @@ static int begin_launch(void) {
         remove(library);
         if (!rebax_fs_copy_file(binary, library)) {
             snprintf(message, sizeof(message), "copy failed: %s -> %s", binary, library);
-            run_log(message);
             output_log_error("Could not copy the game library to the device storage.");
             finish("Run failed. See Output");
             return 0;
@@ -157,7 +143,6 @@ static int begin_launch(void) {
         message[0] = '\0';
         if (g_embed_allowed) {
             if (android_embed_start(library, g_run_dir, message, sizeof(message))) {
-                run_log("run: started inside the editor");
                 game_window_open(settings->display_width, settings->display_height);
                 g_embed_done = 0;
                 g_embed_code = 0;
@@ -167,7 +152,6 @@ static int begin_launch(void) {
                 return 1;
             }
             if (message[0] != '\0') {
-                run_log(message);
                 output_log_push(message);
                 output_log_push("The game opens in its own window instead.");
             }
@@ -222,11 +206,6 @@ int compiled_runner_start(void) {
         }
         snprintf(log_path, sizeof(log_path), "%s/output.log", g_run_dir);
         g_embed_allowed = android_embed_available(g_run_dir) && engine_settings_run_inside_editor();
-        {
-            char note[160];
-            snprintf(note, sizeof(note), "run: inside_setting=%d embed_allowed=%d", engine_settings_run_inside_editor(), g_embed_allowed);
-            run_log(note);
-        }
     }
     snprintf(g_output_dir, sizeof(g_output_dir), "%s/run", rebax_temp_export_dir());
     rebax_fs_remove_recursive(g_output_dir);

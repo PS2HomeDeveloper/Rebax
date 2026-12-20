@@ -160,7 +160,8 @@ static void window_draw(int window_w, int window_h) {
     int x, y, w, h, vx, vy, vw, vh;
     char title[96];
     if (!g_open) return;
-    if (g_frame_w > 0) snprintf(title, sizeof(title), "%s  -  %dx%d", tr("Game"), g_frame_w, g_frame_h);
+    if (g_finished) snprintf(title, sizeof(title), "%s  -  %s", tr("Game"), tr("Finished"));
+    else if (g_frame_w > 0) snprintf(title, sizeof(title), "%s  -  %dx%d", tr("Game"), g_frame_w, g_frame_h);
     else snprintf(title, sizeof(title), "%s", tr("Game"));
     place_window(0, window_w, window_h, &x, &y, &w, &h);
     run_window_draw_frame(window_w, window_h, x, y, w, h, title);
