@@ -34,11 +34,11 @@
 #define SIDEBAR_COMPACT 64
 #define TOP_H 56
 #define ROW_H 44
-#define CATEGORY_COUNT 5
+#define CATEGORY_COUNT 6
 #define GROUP_PAD 20
 #define GROUP_GAP 16
 
-typedef enum { CAT_GENERAL, CAT_APPEARANCE, CAT_EDITOR, CAT_PACKAGES, CAT_ABOUT } category_t;
+typedef enum { CAT_GENERAL, CAT_APPEARANCE, CAT_EDITOR, CAT_RUN, CAT_PACKAGES, CAT_ABOUT } category_t;
 
 typedef struct {
     int category;
@@ -51,16 +51,18 @@ static int draw_language(int x, int y, int w);
 static int draw_scale(int x, int y, int w);
 static int draw_mode(int x, int y, int w);
 static int draw_colour(int x, int y, int w);
+static int draw_run_window(int x, int y, int w);
 static int draw_packages(int x, int y, int w);
 static int draw_about(int x, int y, int w);
 
-static const char *g_categories[CATEGORY_COUNT] = {"General", "Appearance", "Editor", "Packages", "About"};
+static const char *g_categories[CATEGORY_COUNT] = {"General", "Appearance", "Editor", "Run", "Packages", "About"};
 
 static const group_t g_groups[] = {
     {CAT_GENERAL, "Language", "language lang translate arabic english لغة", draw_language},
     {CAT_APPEARANCE, "Interface size", "size scale zoom bigger smaller ui حجم", draw_scale},
     {CAT_APPEARANCE, "Appearance mode", "mode light dark system day night theme فاتح داكن وضع", draw_mode},
     {CAT_APPEARANCE, "Colour", "color colour theme palette accent لون", draw_colour},
+    {CAT_RUN, "Game window", "run window game inside editor separate native compiled نافذة تشغيل لعبة", draw_run_window},
     {CAT_PACKAGES, "Installed packages", "packages install uninstall storage platform حزم", draw_packages},
     {CAT_ABOUT, "Rebax Engine", "about version license copyright", draw_about}
 };
@@ -297,6 +299,24 @@ static int draw_colour(int x, int y, int w) {
     return y + 2;
 }
 
+static int draw_run_window(int x, int y, int w) {
+    ui_color_t muted = UI_COLOR_TEXT_MUTED;
+    (void)w;
+#if defined(__ANDROID__)
+    int inside = engine_settings_run_inside_editor();
+    text_c("Where the game opens when you run it with the build tools.", 14, x, y, &muted);
+    y += 30;
+    if (choice_button(tr("Inside the editor"), x, y, 170, inside)) engine_settings_set_run_window("inside");
+    if (choice_button(tr("Separate window"), x + 180, y, 170, !inside)) engine_settings_set_run_window("separate");
+    y += 42;
+    text_c("If it cannot open inside the editor, a separate window is used.", 13, x, y, &muted);
+    return y + 22;
+#else
+    text_c("On this device the game opens in its own window.", 14, x, y, &muted);
+    return y + 24;
+#endif
+}
+
 static int draw_packages(int x, int y, int w) {
     ui_color_t muted = UI_COLOR_TEXT_MUTED;
     ui_color_t bright = UI_COLOR_TEXT_PRIMARY;
@@ -422,7 +442,7 @@ void settings_page_update_and_draw(int window_w, int window_h) {
     }
 
     {
-        static const int icons[CATEGORY_COUNT] = {ICON_settings, ICON_palette, ICON_code, ICON_storage, ICON_info};
+        static const int icons[CATEGORY_COUNT] = {ICON_settings, ICON_palette, ICON_code, ICON_arrow_right, ICON_storage, ICON_info};
         int base_y = TOP_H + 12;
         float target_y = (float)(base_y + g_category * 46);
         int row_w = g_sidebar_w - 16;

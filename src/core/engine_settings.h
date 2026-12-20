@@ -21,6 +21,7 @@ typedef struct {
     char language[16];
     char theme[24];
     char mode[12];
+    char run_window[12];
 } engine_settings_t;
 
 void engine_settings_load(void);
@@ -30,5 +31,7 @@ void engine_settings_set_ui_scale(int percent);
 void engine_settings_set_language(const char *code);
 void engine_settings_set_mode(const char *id);
 void engine_settings_set_theme(const char *id);
+void engine_settings_set_run_window(const char *id);
+int engine_settings_run_inside_editor(void);
 
 #endif

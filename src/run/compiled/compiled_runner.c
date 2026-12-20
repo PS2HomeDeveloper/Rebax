@@ -27,6 +27,7 @@
 #include "filesystem/rebax_fs.h"
 #include "filesystem/storage_paths.h"
 #include "packages/package_manager.h"
+#include "core/engine_settings.h"
 #include "project/current_project.h"
 #include "run/compiled/android_embed.h"
 #include "run/compiled/android_launch.h"
@@ -154,6 +155,7 @@ static int begin_launch(void) {
         message[0] = '\0';
         if (g_embed_allowed) {
             if (android_embed_start(library, g_run_dir, message, sizeof(message))) {
+                run_log("run: started inside the editor");
                 game_window_open(settings->display_width, settings->display_height);
                 g_embedded = 1;
                 g_state = RUN_STARTED;
@@ -166,9 +168,9 @@ static int begin_launch(void) {
                 output_log_push("The game opens in its own window instead.");
             }
             message[0] = '\0';
-        } else if (!g_fallback_noted) {
+        } else if (engine_settings_run_inside_editor() && !g_fallback_noted) {
             g_fallback_noted = 1;
-            output_log_push("The game opens in its own window on this device.");
+            output_log_push("The game opens in its own window because the in-editor window stopped the editor before.");
         }
         if (!android_game_launch(library, settings->display_width >= settings->display_height, message, sizeof(message))) {
             output_log_error(message);
@@ -215,7 +217,12 @@ int compiled_runner_start(void) {
             return 0;
         }
         snprintf(log_path, sizeof(log_path), "%s/output.log", g_run_dir);
-        g_embed_allowed = android_embed_available(g_run_dir);
+        g_embed_allowed = android_embed_available(g_run_dir) && engine_settings_run_inside_editor();
+        {
+            char note[160];
+            snprintf(note, sizeof(note), "run: inside_setting=%d embed_allowed=%d", engine_settings_run_inside_editor(), g_embed_allowed);
+            run_log(note);
+        }
     }
     snprintf(g_output_dir, sizeof(g_output_dir), "%s/run", rebax_temp_export_dir());
     rebax_fs_remove_recursive(g_output_dir);

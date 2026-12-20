@@ -84,6 +84,7 @@ static void reapply_immersive(void) {
 #endif
 
 static void apply_window_size(int raw_width, int raw_height);
+static int window_is_floating(void);
 static void rebuild_graphics(void);
 static void log_event(const char *format, ...);
 
@@ -549,7 +550,7 @@ void window_poll_events(void) {
         } else if (event.type == SDL_APP_DIDENTERFOREGROUND) {
             g_refresh_frames = 30;
             reapply_immersive();
-            g_hold_until = SDL_GetTicks() + 400;
+            g_hold_until = window_is_floating() ? 0 : SDL_GetTicks() + 400;
             int raw_w = 0, raw_h = 0;
             g_background = 0;
             SDL_GetWindowSize(g_window, &raw_w, &raw_h);
@@ -1061,8 +1062,17 @@ void window_destroy_texture(window_texture_t *tex) {
 
 #define WINDOW_FADE_MS 420
 
+static int window_is_floating(void) {
+    SDL_DisplayMode mode;
+    int ww = 0, wh = 0;
+    if (g_window == NULL || SDL_GetCurrentDisplayMode(0, &mode) != 0) return 0;
+    SDL_GetWindowSize(g_window, &ww, &wh);
+    return ww != mode.w || wh != mode.h;
+}
+
 static void draw_resize_fade(void) {
     if (g_fade_start == 0) return;
+    if (window_is_floating()) { g_fade_start = 0; return; }
     unsigned elapsed = SDL_GetTicks() - g_fade_start;
     if (elapsed >= WINDOW_FADE_MS) { g_fade_start = 0; return; }
     int alpha = 255 - (int)(255u * elapsed / WINDOW_FADE_MS);
