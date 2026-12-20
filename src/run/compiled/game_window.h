@@ -18,6 +18,7 @@
 
 void game_window_open(int game_width, int game_height);
 void game_window_close(void);
+void game_window_set_finished(int finished);
 int game_window_is_open(void);
 int game_window_close_requested(void);
 int game_window_restart_requested(void);

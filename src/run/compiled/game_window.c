@@ -28,6 +28,7 @@
 static int g_open;
 static int g_close_requested;
 static int g_restart_requested;
+static int g_finished;
 static int g_game_w = 1280;
 static int g_game_h = 720;
 static int g_frame_w;
@@ -87,7 +88,7 @@ static void forward_button(int index, int sdl_button, int down_now, int gx, int 
 }
 
 static void toolbar_fill(run_window_button_t *buttons) {
-    buttons[0].label = tr("Stop");
+    buttons[0].label = g_finished ? tr("Close") : tr("Stop");
     buttons[0].enabled = 1;
     buttons[0].primary = 1;
     buttons[1].label = tr("Restart");
@@ -174,8 +175,8 @@ static void window_draw(int window_w, int window_h) {
     window_set_clip_rect(vx, vy, vw, vh);
     if (g_texture != NULL) window_draw_texture(g_texture, vx, vy, vw, vh);
     else {
-        const char *wait_text = tr("Starting the game...");
-        ui_kit_spinner(vx + vw / 2, vy + vh / 2 - 12, 14);
+        const char *wait_text = g_finished ? tr("The game finished. Close this window when you are done.") : tr("Starting the game...");
+        if (!g_finished) ui_kit_spinner(vx + vw / 2, vy + vh / 2 - 12, 14);
         ui_kit_text(wait_text, 13, vx + (vw - ui_kit_text_width(wait_text, 13)) / 2, vy + vh / 2 + 18, 170, 170, 170);
     }
     window_clear_clip_rect();
@@ -191,6 +192,7 @@ void game_window_open(int game_width, int game_height) {
     g_last_y = -1;
     g_close_requested = 0;
     g_restart_requested = 0;
+    g_finished = 0;
     release_texture();
     ui_dialog_drag_reset(&g_drag);
     window_raw_keys_enable(1);
@@ -204,6 +206,7 @@ void game_window_close(void) {
     release_texture();
 }
 
+void game_window_set_finished(int finished) { g_finished = finished; }
 int game_window_is_open(void) { return g_open; }
 int game_window_close_requested(void) { return g_close_requested; }
 int game_window_restart_requested(void) { return g_restart_requested; }
