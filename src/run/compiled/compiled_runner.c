@@ -52,6 +52,7 @@ static char g_run_dir[RUN_PATH_CAP];
 static int g_android;
 static int g_embed_allowed;
 static int g_embedded;
+static unsigned g_embed_opened_at;
 static int g_fallback_noted;
 static int g_serial;
 static char g_last_library[RUN_PATH_CAP];
@@ -157,6 +158,7 @@ static int begin_launch(void) {
             if (android_embed_start(library, g_run_dir, message, sizeof(message))) {
                 run_log("run: started inside the editor");
                 game_window_open(settings->display_width, settings->display_height);
+                g_embed_opened_at = SDL_GetTicks();
                 g_embedded = 1;
                 g_state = RUN_STARTED;
                 snprintf(g_status, sizeof(g_status), "Running...");
@@ -270,6 +272,7 @@ void compiled_runner_update(void) {
             begin_launch();
             return;
         }
+        if (ended && !game_window_close_requested() && SDL_GetTicks() - g_embed_opened_at < 700u) return;
         if (game_window_close_requested() || ended) {
             android_embed_stop();
             game_window_close();

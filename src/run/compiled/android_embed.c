@@ -124,6 +124,8 @@ int android_embed_available(const char *run_dir) {
     return read_strikes() < MAX_CRASHES;
 }
 
+JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved);
+
 static void restore_streams(void) {
     fflush(stdout);
     fflush(stderr);
@@ -210,6 +212,8 @@ int android_embed_start(const char *library, const char *run_dir, char *error, s
     call_setup(handle, env, "Java_org_libsdl_app_SDLActivity_nativeSetupJNI", "org/libsdl/app/SDLActivity");
     call_setup(handle, env, "Java_org_libsdl_app_SDLControllerManager_nativeSetupJNI", "org/libsdl/app/SDLControllerManager");
     call_setup(handle, env, "Java_org_libsdl_app_SDLAudioManager_nativeSetupJNI", "org/libsdl/app/SDLAudioManager");
+    JNI_OnLoad(vm, NULL);
+    embed_log("editor input restored");
     embed_log("starting the game thread");
     atomic_store(&g_state, 1);
     atomic_store(&g_code, 0);
