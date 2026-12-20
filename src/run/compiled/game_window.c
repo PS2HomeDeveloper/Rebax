@@ -25,11 +25,14 @@
 #include "core/i18n.h"
 
 #define TITLEBAR_HEIGHT 40
+#define TOOLBAR_HEIGHT 44
+#define BUTTON_HEIGHT 30
 #define CLOSE_SIZE 22
 #define VIEW_MARGIN 8
 
 static int g_open;
 static int g_close_requested;
+static int g_restart_requested;
 static int g_game_w = 1280;
 static int g_game_h = 720;
 static int g_frame_w;
@@ -57,18 +60,18 @@ static void release_texture(void) {
 
 static void place_window(int interactive, int window_w, int window_h, int *x, int *y, int *w, int *h) {
     int def_w = g_game_w + VIEW_MARGIN * 2;
-    int def_h = g_game_h + TITLEBAR_HEIGHT + VIEW_MARGIN * 2;
-    if (def_w > window_w - 16) def_w = window_w - 16;
-    if (def_h > window_h - 16) def_h = window_h - 16;
+    int def_h = g_game_h + TITLEBAR_HEIGHT + TOOLBAR_HEIGHT + VIEW_MARGIN * 2;
+    if (def_w < 520) def_w = 520;
+    if (def_h < 320) def_h = 320;
     ui_dialog_place(&g_drag, interactive, window_w, window_h, def_w, def_h,
-                    320, 200, TITLEBAR_HEIGHT, 1, x, y, w, h);
+                    420, 260, TITLEBAR_HEIGHT, 1, x, y, w, h);
 }
 
 static void layout_view(int x, int y, int w, int h, int *vx, int *vy, int *vw, int *vh) {
     int fw = g_frame_w > 0 ? g_frame_w : g_game_w;
     int fh = g_frame_h > 0 ? g_frame_h : g_game_h;
     int avail_w = w - VIEW_MARGIN * 2;
-    int avail_h = h - TITLEBAR_HEIGHT - VIEW_MARGIN * 2;
+    int avail_h = h - TITLEBAR_HEIGHT - TOOLBAR_HEIGHT - VIEW_MARGIN * 2;
     float scale;
     if (avail_w < 1) avail_w = 1;
     if (avail_h < 1) avail_h = 1;
@@ -79,7 +82,11 @@ static void layout_view(int x, int y, int w, int h, int *vx, int *vy, int *vw, i
     if (*vw < 1) *vw = 1;
     if (*vh < 1) *vh = 1;
     *vx = x + VIEW_MARGIN + (avail_w - *vw) / 2;
-    *vy = y + TITLEBAR_HEIGHT + VIEW_MARGIN + (avail_h - *vh) / 2;
+    *vy = y + TITLEBAR_HEIGHT + TOOLBAR_HEIGHT + VIEW_MARGIN + (avail_h - *vh) / 2;
+}
+
+static int button_width(const char *label) {
+    return ui_kit_text_width(label, 14) + 28;
 }
 
 static int clamp(int value, int low, int high) {
@@ -115,6 +122,21 @@ static void window_update(int window_w, int window_h) {
                                    y + (TITLEBAR_HEIGHT - CLOSE_SIZE) / 2, CLOSE_SIZE)) {
         g_close_requested = 1;
         return;
+    }
+    {
+        int by = y + TITLEBAR_HEIGHT + (TOOLBAR_HEIGHT - BUTTON_HEIGHT) / 2;
+        int stop_w = button_width(tr("Stop"));
+        int restart_w = button_width(tr("Restart"));
+        int stop_x = x + VIEW_MARGIN;
+        int restart_x = stop_x + stop_w + 6;
+        if (ui_kit_clicked(stop_x, by, stop_w, BUTTON_HEIGHT)) {
+            g_close_requested = 1;
+            return;
+        }
+        if (ui_kit_clicked(restart_x, by, restart_w, BUTTON_HEIGHT)) {
+            g_restart_requested = 1;
+            return;
+        }
     }
     layout_view(x, y, w, h, &vx, &vy, &vw, &vh);
     map_pointer(vx, vy, vw, vh, &gx, &gy);
@@ -164,6 +186,13 @@ static void window_draw(int window_w, int window_h) {
     ui_dialog_draw_frame(x, y, w, h);
     ui_kit_text(title, 14, x + 16, y + (TITLEBAR_HEIGHT - ui_kit_text_height(title, 14)) / 2, 235, 235, 235);
     ui_dialog_draw_close_button(x + w - 16 - CLOSE_SIZE, y + (TITLEBAR_HEIGHT - CLOSE_SIZE) / 2, CLOSE_SIZE);
+    {
+        int by = y + TITLEBAR_HEIGHT + (TOOLBAR_HEIGHT - BUTTON_HEIGHT) / 2;
+        int stop_w = button_width(tr("Stop"));
+        int restart_w = button_width(tr("Restart"));
+        ui_kit_button(tr("Stop"), x + VIEW_MARGIN, by, stop_w, BUTTON_HEIGHT, 1, 1);
+        ui_kit_button(tr("Restart"), x + VIEW_MARGIN + stop_w + 6, by, restart_w, BUTTON_HEIGHT, 1, 0);
+    }
     upload_frame();
     layout_view(x, y, w, h, &vx, &vy, &vw, &vh);
     window_fill_rect(vx, vy, vw, vh, 0, 0, 0);
@@ -182,6 +211,7 @@ void game_window_open(int game_width, int game_height) {
     g_last_x = -1;
     g_last_y = -1;
     g_close_requested = 0;
+    g_restart_requested = 0;
     release_texture();
     ui_dialog_drag_reset(&g_drag);
     window_raw_keys_enable(1);
@@ -197,3 +227,4 @@ void game_window_close(void) {
 
 int game_window_is_open(void) { return g_open; }
 int game_window_close_requested(void) { return g_close_requested; }
+int game_window_restart_requested(void) { return g_restart_requested; }

@@ -60,6 +60,15 @@ static unsigned g_hold_until = 0;
 #if defined(__ANDROID__)
 #include <jni.h>
 static void reapply_immersive(void) {
+    static unsigned last_call;
+    SDL_DisplayMode mode;
+    int ww = 0, wh = 0;
+    unsigned now = SDL_GetTicks();
+    if (g_window == NULL || SDL_GetCurrentDisplayMode(0, &mode) != 0) return;
+    SDL_GetWindowSize(g_window, &ww, &wh);
+    if (ww != mode.w || wh != mode.h) return;
+    if (last_call != 0 && now - last_call < 1000u) return;
+    last_call = now;
     JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
     jobject activity = (jobject)SDL_AndroidGetActivity();
     if (env == NULL || activity == NULL) return;
@@ -673,9 +682,15 @@ void window_poll_events(void) {
         }
     }
     if (g_rebuild_pending) {
-        g_rebuild_pending = 0;
-        rebuild_graphics();
+        static unsigned last_try;
+        unsigned now = SDL_GetTicks();
+        if (last_try == 0 || now - last_try >= 150u) {
+            last_try = now;
+            g_rebuild_pending = 0;
+            rebuild_graphics();
+        }
     }
+    if (g_renderer == NULL) return;
     bind_frame_target();
     begin_frame_area();
 }
@@ -1126,7 +1141,7 @@ void window_present(void) {
         skipping = g_background;
         log_event(skipping ? "drawing paused" : "drawing resumed");
     }
-    if (g_background) return;
+    if (g_background || g_renderer == NULL) return;
     apply_cursor();
     if (g_hold_until != 0) {
         if (SDL_GetTicks() < g_hold_until) return;
@@ -1291,6 +1306,7 @@ static void rebuild_graphics(void) {
     g_renderer = create_renderer(g_window);
     if (g_renderer == NULL) {
         log_event("rebuild failed: %s", SDL_GetError());
+        g_rebuild_pending = 1;
         return;
     }
     {

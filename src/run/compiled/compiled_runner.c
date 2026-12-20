@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <SDL.h>
 
 #include "editor/core/output_log.h"
@@ -52,6 +53,20 @@ static int g_embed_allowed;
 static int g_embedded;
 static int g_fallback_noted;
 static int g_serial;
+static char g_last_library[RUN_PATH_CAP];
+
+static void run_log(const char *text) {
+    char dir[1024];
+    char path[1200];
+    FILE *file;
+    snprintf(dir, sizeof(dir), "%s", rebax_logs_dir());
+    rebax_fs_mkdir_p(dir);
+    snprintf(path, sizeof(path), "%s/run.log", dir);
+    file = fopen(path, "a");
+    if (file == NULL) return;
+    fprintf(file, "%u  %s\n", (unsigned)SDL_GetTicks(), text);
+    fclose(file);
+}
 
 static void finish(const char *message) {
     g_state = RUN_ENDED;
@@ -121,12 +136,17 @@ static int begin_launch(void) {
     }
     if (g_android) {
         char library[RUN_PATH_CAP];
-        snprintf(library, sizeof(library), "%s/libgame_%d.so", g_run_dir, ++g_serial);
+        if (g_last_library[0] != '\0') remove(g_last_library);
+        snprintf(library, sizeof(library), "%s/libgame_%u_%d.so", g_run_dir, (unsigned)time(NULL), ++g_serial);
+        remove(library);
         if (!rebax_fs_copy_file(binary, library)) {
+            snprintf(message, sizeof(message), "copy failed: %s -> %s", binary, library);
+            run_log(message);
             output_log_error("Could not copy the game library to the device storage.");
             finish("Run failed. See Output");
             return 0;
         }
+        snprintf(g_last_library, sizeof(g_last_library), "%s", library);
 #if !defined(_WIN32)
         chmod(library, 0444);
 #endif
@@ -139,6 +159,11 @@ static int begin_launch(void) {
                 g_state = RUN_STARTED;
                 snprintf(g_status, sizeof(g_status), "Running...");
                 return 1;
+            }
+            if (message[0] != '\0') {
+                run_log(message);
+                output_log_push(message);
+                output_log_push("The game opens in its own window instead.");
             }
             message[0] = '\0';
         } else if (!g_fallback_noted) {
@@ -230,6 +255,14 @@ void compiled_runner_update(void) {
     if (g_embedded) {
         int code = 0;
         int ended = android_embed_finished(&code);
+        if (game_window_restart_requested() && !ended) {
+            android_embed_stop();
+            game_window_close();
+            g_embedded = 0;
+            while (android_game_read_line(line, sizeof(line))) output_log_push(line);
+            begin_launch();
+            return;
+        }
         if (game_window_close_requested() || ended) {
             android_embed_stop();
             game_window_close();
