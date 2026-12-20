@@ -75,6 +75,8 @@ static void reapply_immersive(void) {
 #endif
 
 static void apply_window_size(int raw_width, int raw_height);
+static void rebuild_graphics(void);
+static void log_event(const char *format, ...);
 
 static float compute_scale(int raw_height) {
     float ddpi = 0.0f;
@@ -207,6 +209,7 @@ static int g_key_f         = 0;
 static int g_key_escape    = 0;
 static unsigned char g_key_events[64];
 static int g_raw_keys_on;
+static int g_rebuild_pending;
 static int g_raw_key_head;
 static int g_raw_key_tail;
 static short g_raw_key_codes[64];
@@ -281,6 +284,10 @@ int window_init(const char *title, int width, int height) {
         return 0;
     }
 
+    {
+        SDL_RendererInfo info;
+        if (SDL_GetRendererInfo(g_renderer, &info) == 0) log_event("start: renderer=%s", info.name);
+    }
     apply_window_size(width, height);
     g_controller = SDL_NumJoysticks() > 0 && SDL_IsGameController(0) ? SDL_GameControllerOpen(0) : NULL;
     g_should_close = 0;
@@ -527,7 +534,8 @@ void window_poll_events(void) {
             g_background = 1;
             g_background_since = SDL_GetTicks();
         } else if (event.type == SDL_RENDER_DEVICE_RESET || event.type == SDL_RENDER_TARGETS_RESET) {
-            release_frame_textures();
+            if (event.type == SDL_RENDER_DEVICE_RESET) g_rebuild_pending = 1;
+            else release_frame_textures();
             g_refresh_frames = 30;
         } else if (event.type == SDL_APP_DIDENTERFOREGROUND) {
             g_refresh_frames = 30;
@@ -664,6 +672,10 @@ void window_poll_events(void) {
             }
         }
     }
+    if (g_rebuild_pending) {
+        g_rebuild_pending = 0;
+        rebuild_graphics();
+    }
     bind_frame_target();
     begin_frame_area();
 }
@@ -728,7 +740,28 @@ struct window_texture {
     int has_color;
     unsigned char cr, cg, cb;
     int is_text;
+    int width, height;
+    int streaming;
+    int scale_mode;
+    unsigned char *backup;
+    struct window_texture *prev, *next;
 };
+
+static window_texture_t *g_textures;
+
+static void texture_register(window_texture_t *tex) {
+    tex->prev = NULL;
+    tex->next = g_textures;
+    if (g_textures != NULL) g_textures->prev = tex;
+    g_textures = tex;
+}
+
+static void texture_unregister(window_texture_t *tex) {
+    if (tex->prev != NULL) tex->prev->next = tex->next;
+    else if (g_textures == tex) g_textures = tex->next;
+    if (tex->next != NULL) tex->next->prev = tex->prev;
+    tex->prev = tex->next = NULL;
+}
 
 static unsigned char g_text_r = 255, g_text_g = 255, g_text_b = 255;
 
@@ -742,7 +775,11 @@ struct window_render_target {
     SDL_Texture *texture;
     int width;
     int height;
+    int nearest;
+    struct window_render_target *prev, *next;
 };
+
+static window_render_target_t *g_targets;
 
 window_render_target_t *window_create_render_target(int width, int height,
                                                      int nearest_filter) {
@@ -762,12 +799,19 @@ window_render_target_t *window_create_render_target(int width, int height,
     target->texture = texture;
     target->width = width;
     target->height = height;
+    target->nearest = nearest_filter;
+    target->next = g_targets;
+    if (g_targets != NULL) g_targets->prev = target;
+    g_targets = target;
     return target;
 }
 
 void window_destroy_render_target(window_render_target_t *target) {
     if (target == NULL) return;
-    SDL_DestroyTexture(target->texture);
+    if (target->prev != NULL) target->prev->next = target->next;
+    else if (g_targets == target) g_targets = target->next;
+    if (target->next != NULL) target->next->prev = target->prev;
+    if (target->texture != NULL) SDL_DestroyTexture(target->texture);
     free(target);
 }
 
@@ -809,7 +853,10 @@ void window_draw_render_target(window_render_target_t *target,
 }
 
 void window_texture_set_linear(window_texture_t *tex) {
-    if (tex != NULL) SDL_SetTextureScaleMode(tex->sdl_texture, SDL_ScaleModeLinear);
+    if (tex != NULL) {
+        tex->scale_mode = SDL_ScaleModeLinear;
+        SDL_SetTextureScaleMode(tex->sdl_texture, SDL_ScaleModeLinear);
+    }
 }
 
 void window_texture_set_modulate(window_texture_t *tex, unsigned char r, unsigned char g, unsigned char b) {
@@ -817,7 +864,10 @@ void window_texture_set_modulate(window_texture_t *tex, unsigned char r, unsigne
 }
 
 void window_texture_set_nearest(window_texture_t *tex) {
-    if (tex != NULL) SDL_SetTextureScaleMode(tex->sdl_texture, SDL_ScaleModeNearest);
+    if (tex != NULL) {
+        tex->scale_mode = SDL_ScaleModeNearest;
+        SDL_SetTextureScaleMode(tex->sdl_texture, SDL_ScaleModeNearest);
+    }
 }
 
 float window_get_render_scale(void) {
@@ -843,6 +893,14 @@ window_texture_t *window_create_texture(const unsigned char *rgba_pixels,
         return NULL;
     }
     tex->sdl_texture = sdl_tex;
+    tex->width = width;
+    tex->height = height;
+    tex->scale_mode = -1;
+#if defined(__ANDROID__) || defined(REBAX_KEEP_TEXTURE_BACKUP)
+    tex->backup = (unsigned char *)malloc((size_t)width * (size_t)height * 4u);
+    if (tex->backup != NULL) memcpy(tex->backup, rgba_pixels, (size_t)width * (size_t)height * 4u);
+#endif
+    texture_register(tex);
     return tex;
 }
 
@@ -950,6 +1008,11 @@ window_texture_t *window_create_streaming_texture(int width, int height) {
         return NULL;
     }
     tex->sdl_texture = sdl_tex;
+    tex->width = width;
+    tex->height = height;
+    tex->streaming = 1;
+    tex->scale_mode = -1;
+    texture_register(tex);
     return tex;
 }
 
@@ -973,9 +1036,11 @@ int window_raw_key_next(int *scancode, int *down) {
 
 void window_destroy_texture(window_texture_t *tex) {
     if (tex == NULL) return;
+    texture_unregister(tex);
     if (tex->sdl_texture != NULL) {
         SDL_DestroyTexture(tex->sdl_texture);
     }
+    free(tex->backup);
     free(tex);
 }
 
@@ -1207,6 +1272,50 @@ int window_controller_button(int button) {
 float window_controller_axis(int axis) {
     if (g_controller == NULL || axis < 0 || axis >= SDL_CONTROLLER_AXIS_MAX) return 0.0f;
     return (float)SDL_GameControllerGetAxis(g_controller, (SDL_GameControllerAxis)axis) / 32767.0f;
+}
+
+static void rebuild_graphics(void) {
+    int raw_w = 0, raw_h = 0;
+    if (g_window == NULL) return;
+    log_event("rebuilding graphics");
+    release_frame_textures();
+    for (window_texture_t *t = g_textures; t != NULL; t = t->next) {
+        if (t->sdl_texture != NULL) SDL_DestroyTexture(t->sdl_texture);
+        t->sdl_texture = NULL;
+    }
+    for (window_render_target_t *r = g_targets; r != NULL; r = r->next) {
+        if (r->texture != NULL) SDL_DestroyTexture(r->texture);
+        r->texture = NULL;
+    }
+    if (g_renderer != NULL) SDL_DestroyRenderer(g_renderer);
+    g_renderer = create_renderer(g_window);
+    if (g_renderer == NULL) {
+        log_event("rebuild failed: %s", SDL_GetError());
+        return;
+    }
+    {
+        SDL_RendererInfo info;
+        if (SDL_GetRendererInfo(g_renderer, &info) == 0) log_event("renderer: %s", info.name);
+    }
+    SDL_GetWindowSize(g_window, &raw_w, &raw_h);
+    if (raw_w > 0 && raw_h > 0) apply_window_size(raw_w, raw_h);
+    for (window_texture_t *t = g_textures; t != NULL; t = t->next) {
+        t->sdl_texture = SDL_CreateTexture(g_renderer, t->streaming ? SDL_PIXELFORMAT_RGB888 : SDL_PIXELFORMAT_RGBA32,
+                                           t->streaming ? SDL_TEXTUREACCESS_STREAMING : SDL_TEXTUREACCESS_STATIC,
+                                           t->width, t->height);
+        if (t->sdl_texture == NULL) continue;
+        if (!t->streaming) {
+            SDL_SetTextureBlendMode(t->sdl_texture, SDL_BLENDMODE_BLEND);
+            if (t->backup != NULL) SDL_UpdateTexture(t->sdl_texture, NULL, t->backup, t->width * 4);
+        }
+        if (t->scale_mode >= 0) SDL_SetTextureScaleMode(t->sdl_texture, (SDL_ScaleMode)t->scale_mode);
+    }
+    for (window_render_target_t *r = g_targets; r != NULL; r = r->next) {
+        r->texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, r->width, r->height);
+        if (r->texture == NULL) continue;
+        SDL_SetTextureBlendMode(r->texture, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(r->texture, r->nearest ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+    }
 }
 
 void window_shutdown(void) {

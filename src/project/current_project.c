@@ -55,5 +55,6 @@ void current_project_set_run_mode(const char *mode_id) {
     if (strcmp(old->run_mode, mode_id) == 0) return;
     project_settings_t updated = *old;
     snprintf(updated.run_mode, sizeof(updated.run_mode), "%s", mode_id);
-    if (project_file_save(root, &updated)) current_project_set(root, &updated);
+    project_file_save(root, &updated);
+    current_project_set(root, &updated);
 }

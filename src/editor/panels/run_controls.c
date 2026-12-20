@@ -111,6 +111,7 @@ void run_controls_update(int window_w) {
                 return;
             }
             g_selected = list[i].mode;
+            current_project_set_run_mode(run_mode_id(g_selected));
             g_notice[0] = '\0';
             if (on_settings) {
                 if (list[i].mode == RUN_MODE_EMULATOR) open_emulator_window(type, 0);
