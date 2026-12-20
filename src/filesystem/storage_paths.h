@@ -23,6 +23,7 @@ const char *rebax_sdks_dir(void);
 const char *rebax_tools_dir(void);
 const char *rebax_temp_export_dir(void);
 const char *rebax_editor_dir(void);
+const char *rebax_logs_dir(void);
 
 int rebax_paths_is_setup_needed(void);
 void rebax_paths_setup_start(void);

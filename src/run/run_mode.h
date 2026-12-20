@@ -39,6 +39,10 @@ int run_modes_for_project(project_type_t type, run_mode_info_t *out, int max);
 
 run_mode_t run_mode_default(project_type_t type);
 
+const char *run_mode_id(run_mode_t mode);
+
+int run_mode_from_id(const char *id, run_mode_t *mode);
+
 int run_host_platform_index(void);
 
 int run_host_is_desktop(void);

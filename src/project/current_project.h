@@ -28,4 +28,6 @@ const project_settings_t *current_project_get_settings(void);
 
 int current_project_is_open(void);
 
+void current_project_set_run_mode(const char *mode_id);
+
 #endif

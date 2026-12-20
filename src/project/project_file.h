@@ -36,6 +36,7 @@ typedef struct {
     int display_width;
     int display_height;
     int autosave_seconds;
+    char run_mode[24];
 } project_settings_t;
 
 void project_settings_defaults(project_settings_t *settings, const char *name, project_type_t type, dev_system_t dev_system);

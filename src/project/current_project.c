@@ -13,6 +13,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+#include <stdio.h>
+#include <string.h>
 #include "project/current_project.h"
 
 #include <stddef.h>
@@ -45,3 +47,13 @@ const char *current_project_get_path(void) { return g_is_open ? g_path : NULL; }
 const project_settings_t *current_project_get_settings(void) { return g_is_open ? &g_settings : NULL; }
 
 int current_project_is_open(void) { return g_is_open; }
+
+void current_project_set_run_mode(const char *mode_id) {
+    const project_settings_t *old = current_project_get_settings();
+    const char *root = current_project_get_path();
+    if (old == NULL || root == NULL || mode_id == NULL) return;
+    if (strcmp(old->run_mode, mode_id) == 0) return;
+    project_settings_t updated = *old;
+    snprintf(updated.run_mode, sizeof(updated.run_mode), "%s", mode_id);
+    if (project_file_save(root, &updated)) current_project_set(root, &updated);
+}

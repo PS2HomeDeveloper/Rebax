@@ -16,6 +16,7 @@
 #include "run/compiled/compiled_runner.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <SDL.h>
 
@@ -26,7 +27,9 @@
 #include "filesystem/storage_paths.h"
 #include "packages/package_manager.h"
 #include "project/current_project.h"
+#include "run/compiled/android_embed.h"
 #include "run/compiled/android_launch.h"
+#include "run/compiled/game_window.h"
 #include "run/compiled/game_process.h"
 
 #if !defined(_WIN32)
@@ -45,6 +48,9 @@ static char g_arch[32];
 static char g_output_dir[RUN_PATH_CAP];
 static char g_run_dir[RUN_PATH_CAP];
 static int g_android;
+static int g_embed_allowed;
+static int g_embedded;
+static int g_fallback_noted;
 static int g_serial;
 
 static void finish(const char *message) {
@@ -52,9 +58,48 @@ static void finish(const char *message) {
     snprintf(g_error, sizeof(g_error), "%s", message);
 }
 
+static char *g_build_log;
+static size_t g_build_log_len;
+static size_t g_build_log_cap;
+
+static void build_log_reset(void) {
+    g_build_log_len = 0;
+    if (g_build_log != NULL) g_build_log[0] = '\0';
+}
+
+static void build_log_add(const char *line) {
+    size_t length = strlen(line);
+    if (g_build_log_len + length + 2 > g_build_log_cap) {
+        size_t cap = g_build_log_cap == 0 ? 8192 : g_build_log_cap * 2;
+        while (cap < g_build_log_len + length + 2) cap *= 2;
+        if (cap > 4u * 1024u * 1024u) return;
+        char *grown = (char *)realloc(g_build_log, cap);
+        if (grown == NULL) return;
+        g_build_log = grown;
+        g_build_log_cap = cap;
+    }
+    memcpy(g_build_log + g_build_log_len, line, length);
+    g_build_log_len += length;
+    g_build_log[g_build_log_len++] = '\n';
+    g_build_log[g_build_log_len] = '\0';
+}
+
 static void drain_build_log(void) {
     const char *line;
-    while ((line = ps2_export_poll_next_line()) != NULL) output_log_push(line);
+    while ((line = ps2_export_poll_next_line()) != NULL) build_log_add(line);
+}
+
+static void show_build_log(void) {
+    if (g_build_log == NULL) return;
+    char *cursor = g_build_log;
+    while (*cursor != '\0') {
+        char *end = strchr(cursor, '\n');
+        if (end != NULL) *end = '\0';
+        output_log_push(cursor);
+        if (end == NULL) break;
+        cursor = end + 1;
+    }
+    build_log_reset();
 }
 
 static int split_host(void) {
@@ -70,7 +115,7 @@ static int begin_launch(void) {
     const char *binary = modern_export_run_binary();
     char message[300];
     if (binary == NULL || binary[0] == '\0') {
-        output_log_error("[run] The build finished but no game was produced.");
+        output_log_error("The build finished but no game was produced.");
         finish("Run failed. See Output");
         return 0;
     }
@@ -78,7 +123,7 @@ static int begin_launch(void) {
         char library[RUN_PATH_CAP];
         snprintf(library, sizeof(library), "%s/libgame_%d.so", g_run_dir, ++g_serial);
         if (!rebax_fs_copy_file(binary, library)) {
-            output_log_error("[run] Could not copy the game library to the device storage.");
+            output_log_error("Could not copy the game library to the device storage.");
             finish("Run failed. See Output");
             return 0;
         }
@@ -87,6 +132,19 @@ static int begin_launch(void) {
 #endif
         const project_settings_t *settings = current_project_get_settings();
         message[0] = '\0';
+        if (g_embed_allowed) {
+            if (android_embed_start(library, g_run_dir, message, sizeof(message))) {
+                game_window_open(settings->display_width, settings->display_height);
+                g_embedded = 1;
+                g_state = RUN_STARTED;
+                snprintf(g_status, sizeof(g_status), "Running...");
+                return 1;
+            }
+            message[0] = '\0';
+        } else if (!g_fallback_noted) {
+            g_fallback_noted = 1;
+            output_log_push("The game opens in its own window on this device.");
+        }
         if (!android_game_launch(library, settings->display_width >= settings->display_height, message, sizeof(message))) {
             output_log_error(message);
             finish("Run failed. See Output");
@@ -132,16 +190,18 @@ int compiled_runner_start(void) {
             return 0;
         }
         snprintf(log_path, sizeof(log_path), "%s/output.log", g_run_dir);
+        g_embed_allowed = android_embed_available(g_run_dir);
     }
     snprintf(g_output_dir, sizeof(g_output_dir), "%s/run", rebax_temp_export_dir());
     rebax_fs_remove_recursive(g_output_dir);
     rebax_fs_mkdir_p(g_output_dir);
     output_log_clear();
-    output_log_push("[run] Compiling the game...");
+    build_log_reset();
     modern_export_start_run(g_output_dir, g_platform, g_arch, log_path);
     drain_build_log();
     if (modern_export_get_status() == MODERN_EXPORT_FAILED) {
-        output_log_error("[run] The build failed.");
+        show_build_log();
+        output_log_error("The build failed.");
         snprintf(g_error, sizeof(g_error), "Build failed. See Output");
         return 0;
     }
@@ -157,24 +217,44 @@ void compiled_runner_update(void) {
         drain_build_log();
         modern_export_status_t status = modern_export_get_status();
         if (status == MODERN_EXPORT_FAILED) {
-            output_log_error("[run] The build failed.");
+            show_build_log();
+            output_log_error("The build failed.");
             finish("Build failed. See Output");
         } else if (status == MODERN_EXPORT_SUCCESS) {
-            output_log_push("[run] Build finished. Starting the game...");
+            build_log_reset();
             begin_launch();
         }
         return;
     }
     if (g_state != RUN_STARTED) return;
+    if (g_embedded) {
+        int code = 0;
+        int ended = android_embed_finished(&code);
+        if (game_window_close_requested() || ended) {
+            android_embed_stop();
+            game_window_close();
+            g_embedded = 0;
+            while (android_game_read_line(line, sizeof(line))) output_log_push(line);
+            if (ended && code != 0) {
+                snprintf(line, sizeof(line), "The game stopped with an error (code %d).", code);
+                output_log_error(line);
+                finish("The game stopped with an error. See Output");
+            } else {
+                finish("The game closed");
+            }
+        } else {
+            while (android_game_read_line(line, sizeof(line))) output_log_push(line);
+        }
+        return;
+    }
     if (g_android) {
         while (android_game_read_line(line, sizeof(line))) output_log_push(line);
         android_game_state_t state = android_game_state();
         if (state == ANDROID_GAME_ENDED) {
             while (android_game_read_line(line, sizeof(line))) output_log_push(line);
-            output_log_push("[run] The game closed.");
             finish("The game closed");
         } else if (state == ANDROID_GAME_FAILED) {
-            output_log_error("[run] The game window did not open. Update the Android SDK package and rebuild the editor.");
+            output_log_error("The game window did not open. Update the Android SDK package and rebuild the editor.");
             finish("Run failed. See Output");
         }
         return;
@@ -185,10 +265,9 @@ void compiled_runner_update(void) {
         while (game_process_read_line(line, sizeof(line))) output_log_push(line);
         game_process_kill();
         if (code == 0) {
-            output_log_push("[run] The game closed.");
             finish("The game closed");
         } else {
-            snprintf(line, sizeof(line), "[run] The game stopped with an error (code %d).", code);
+            snprintf(line, sizeof(line), "The game stopped with an error (code %d).", code);
             output_log_error(line);
             finish("The game stopped with an error. See Output");
         }
@@ -199,11 +278,14 @@ void compiled_runner_stop(void) {
     if (g_state == RUN_BUILDING) {
         modern_export_cancel();
         drain_build_log();
-        output_log_push("[run] Stopped.");
+        build_log_reset();
     } else if (g_state == RUN_STARTED) {
-        if (g_android) android_game_kill();
+        if (g_embedded) {
+            android_embed_stop();
+            game_window_close();
+            g_embedded = 0;
+        } else if (g_android) android_game_kill();
         else game_process_kill();
-        output_log_push("[run] Stopped.");
     }
     g_state = RUN_IDLE;
     g_error[0] = '\0';

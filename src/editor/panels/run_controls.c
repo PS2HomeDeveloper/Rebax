@@ -60,7 +60,15 @@ static void layout(int window_w, layout_t *l) {
     l->menu_y = l->group_y + GROUP_H + 6;
 }
 
+static void sync_selected(void) {
+    const project_settings_t *s = current_project_get_settings();
+    run_mode_t mode;
+    if (s != NULL && run_mode_from_id(s->run_mode, &mode)) g_selected = mode;
+    else g_selected = run_mode_default(current_type());
+}
+
 static int selected_index(const run_mode_info_t *list, int n) {
+    sync_selected();
     for (int i = 0; i < n; i++) if (list[i].mode == g_selected && list[i].available) return i;
     return 0;
 }

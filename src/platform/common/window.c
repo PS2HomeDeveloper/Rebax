@@ -22,6 +22,7 @@
 
 #include "editor/ui/font.h"
 #include "editor/ui/shape_provider.h"
+#include "filesystem/rebax_fs.h"
 #include "filesystem/storage_paths.h"
 #include "platform/common/window.h"
 
@@ -205,6 +206,19 @@ static int g_key_undo = 0, g_key_redo = 0, g_key_select_all = 0;
 static int g_key_f         = 0;
 static int g_key_escape    = 0;
 static unsigned char g_key_events[64];
+static int g_raw_keys_on;
+static int g_raw_key_head;
+static int g_raw_key_tail;
+static short g_raw_key_codes[64];
+static unsigned char g_raw_key_down[64];
+
+static void raw_key_push(int scancode, int down) {
+    int next = (g_raw_key_head + 1) % 64;
+    if (next == g_raw_key_tail) return;
+    g_raw_key_codes[g_raw_key_head] = (short)scancode;
+    g_raw_key_down[g_raw_key_head] = (unsigned char)down;
+    g_raw_key_head = next;
+}
 static int g_virtual_mods = 0;
 
 #if defined(__ANDROID__)
@@ -369,9 +383,10 @@ static int g_event_log_failed;
 static void log_event(const char *format, ...) {
     if (g_event_log_failed || g_event_log_lines >= 3000) return;
     if (g_event_log == NULL) {
-        const char *dir = rebax_editor_dir();
+        const char *dir = rebax_logs_dir();
         if (dir == NULL || dir[0] == '\0') return;
-        char path[1100];
+        rebax_fs_mkdir_p(dir);
+        char path[1200];
         snprintf(path, sizeof(path), "%s/window_events.log", dir);
         g_event_log = fopen(path, "w");
         if (g_event_log == NULL) {
@@ -465,9 +480,19 @@ void window_poll_events(void) {
 
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
+        if (g_raw_keys_on && (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) && event.key.repeat == 0) {
+            raw_key_push((int)event.key.keysym.scancode, event.type == SDL_KEYDOWN);
+        }
         if (event.type == SDL_DISPLAYEVENT && event.display.event == SDL_DISPLAYEVENT_ORIENTATION) note_orientation((int)SDL_GetDisplayOrientation(0));
         if (event.type == SDL_WINDOWEVENT) {
             log_event("window %s %d %d (background=%d visible=%d)", window_event_name(event.window.event), event.window.data1, event.window.data2, g_background, window_is_visible());
+            if (g_window != NULL && g_renderer != NULL && (event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
+                event.window.event == SDL_WINDOWEVENT_RESTORED || event.window.event == SDL_WINDOWEVENT_EXPOSED)) {
+                int ww = 0, wh = 0, ow = 0, oh = 0;
+                SDL_GetWindowSize(g_window, &ww, &wh);
+                SDL_GetRendererOutputSize(g_renderer, &ow, &oh);
+                log_event("sizes: window=%dx%d output=%dx%d logical=%dx%d scale=%.3f", ww, wh, ow, oh, g_width, g_height, (double)g_scale);
+            }
             if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED || event.window.event == SDL_WINDOWEVENT_RESTORED) reapply_immersive();
             if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) g_hold_until = 0;
             if (event.window.event == SDL_WINDOWEVENT_SHOWN || event.window.event == SDL_WINDOWEVENT_EXPOSED ||
@@ -913,6 +938,37 @@ void window_draw_texture_region_rotated(window_texture_t *tex,
     SDL_Rect dst = { dst_x, dst_y, dst_w, dst_h };
     SDL_RenderCopyEx(g_renderer, tex->sdl_texture, &src, &dst,
                       angle_degrees, NULL, SDL_FLIP_NONE);
+}
+
+window_texture_t *window_create_streaming_texture(int width, int height) {
+    SDL_Texture *sdl_tex = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_RGB888,
+                                             SDL_TEXTUREACCESS_STREAMING, width, height);
+    if (sdl_tex == NULL) return NULL;
+    window_texture_t *tex = (window_texture_t *)calloc(1, sizeof(window_texture_t));
+    if (tex == NULL) {
+        SDL_DestroyTexture(sdl_tex);
+        return NULL;
+    }
+    tex->sdl_texture = sdl_tex;
+    return tex;
+}
+
+int window_texture_update(window_texture_t *tex, const void *pixels, int pitch) {
+    if (tex == NULL || tex->sdl_texture == NULL || pixels == NULL) return 0;
+    return SDL_UpdateTexture(tex->sdl_texture, NULL, pixels, pitch) == 0;
+}
+
+void window_raw_keys_enable(int enabled) {
+    g_raw_keys_on = enabled != 0;
+    g_raw_key_head = g_raw_key_tail = 0;
+}
+
+int window_raw_key_next(int *scancode, int *down) {
+    if (g_raw_key_tail == g_raw_key_head) return 0;
+    *scancode = g_raw_key_codes[g_raw_key_tail];
+    *down = g_raw_key_down[g_raw_key_tail];
+    g_raw_key_tail = (g_raw_key_tail + 1) % 64;
+    return 1;
 }
 
 void window_destroy_texture(window_texture_t *tex) {

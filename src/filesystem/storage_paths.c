@@ -94,6 +94,17 @@ const char *rebax_tools_dir(void) { compute_paths(); return g_tools_dir; }
 const char *rebax_temp_export_dir(void) { compute_paths(); return g_temp_export_dir; }
 const char *rebax_editor_dir(void) { compute_paths(); return g_editor_dir; }
 
+const char *rebax_logs_dir(void) {
+    static char dir[1100];
+    compute_paths();
+#if defined(__ANDROID__)
+    snprintf(dir, sizeof(dir), "%s", "/storage/emulated/0/Rebax_logs");
+#else
+    snprintf(dir, sizeof(dir), "%s/logs", g_root_dir);
+#endif
+    return dir;
+}
+
 #if !defined(__ANDROID__)
 static int shipped_path(const char *name, char *out, size_t cap) {
     if (g_shipped_dir[0] == '\0') return 0;

@@ -90,11 +90,7 @@ static void trace_crash_handler(int sig, siginfo_t *info, void *ctx) {
 void export_trace_begin(void) {
     char path[1700], folder[1700];
     unsigned long long stamp = (unsigned long long)time(NULL);
-#if defined(__ANDROID__)
-    snprintf(folder, sizeof(folder), "%s", "/storage/emulated/0/Rebax_logs");
-#else
-    snprintf(folder, sizeof(folder), "%s/logs", rebax_root_dir());
-#endif
+    snprintf(folder, sizeof(folder), "%s", rebax_logs_dir());
     rebax_fs_mkdir_p(folder);
     if (g_trace_fd >= 0) close(g_trace_fd);
     g_trace_fd = -1;

@@ -14,6 +14,7 @@
  */
 
 #include <stdio.h>
+#include <string.h>
 #include "run/run_mode.h"
 #include "packages/package_manager.h"
 
@@ -74,4 +75,21 @@ int run_modes_for_project(project_type_t type, run_mode_info_t *out, int max) {
              ok ? "" : "Download the PlayStation 1 tools first", PLATFORM_PS1);
     }
     return n;
+}
+
+static const char *const MODE_IDS[RUN_MODE_COUNT] = { "simulation", "compiled", "emulator", "ps2device" };
+
+const char *run_mode_id(run_mode_t mode) {
+    return (int)mode >= 0 && mode < RUN_MODE_COUNT ? MODE_IDS[mode] : "";
+}
+
+int run_mode_from_id(const char *id, run_mode_t *mode) {
+    if (id == NULL) return 0;
+    for (int i = 0; i < RUN_MODE_COUNT; i++) {
+        if (strcmp(id, MODE_IDS[i]) == 0) {
+            *mode = (run_mode_t)i;
+            return 1;
+        }
+    }
+    return 0;
 }
