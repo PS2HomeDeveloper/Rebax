@@ -162,7 +162,7 @@ void problems_draw(int x, int y, int w, int h, int tab_height) {
             window_texture_t *tex = ui_make_text_texture(line, FONT_WEIGHT_MONO, 11, &tw, &th);
             if (tex == NULL) continue;
             int bad = strstr(line, "error") != NULL || strstr(line, "Error") != NULL || strstr(line, "failed") != NULL;
-            int warn = !bad && (strstr(line, "warning") != NULL || strstr(line, "Warning") != NULL);
+            int warn = !bad && (strstr(line, "warning") != NULL || strstr(line, "Warning") != NULL || strstr(line, "not found") != NULL);
             window_draw_texture_tinted(tex, x + 14, ry + (OUTPUT_ROW_HEIGHT - th) / 2, tw, th, bad ? 0xF1 : (warn ? 0xE0 : 0xC8), bad ? 0x6C : (warn ? 0xC0 : 0xC8), bad ? 0x6C : (warn ? 0x40 : 0xC8));
             window_destroy_texture(tex);
         }

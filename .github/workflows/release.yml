@@ -112,10 +112,51 @@ jobs:
           ls -l release
 
       - name: Upload
+        if: matrix.platform != 'android'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}-${{ matrix.arch }}
           path: release/*
+          if-no-files-found: error
+
+      - name: Upload Android universal
+        if: matrix.platform == 'android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-universal
+          path: release/*-universal.apk
+          if-no-files-found: error
+
+      - name: Upload Android arm64-v8a
+        if: matrix.platform == 'android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64-v8a
+          path: release/*-arm64-v8a.apk
+          if-no-files-found: error
+
+      - name: Upload Android armeabi-v7a
+        if: matrix.platform == 'android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-armeabi-v7a
+          path: release/*-armeabi-v7a.apk
+          if-no-files-found: error
+
+      - name: Upload Android x86
+        if: matrix.platform == 'android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-x86
+          path: release/*-x86.apk
+          if-no-files-found: error
+
+      - name: Upload Android x86_64
+        if: matrix.platform == 'android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-x86_64
+          path: release/*-x86_64.apk
           if-no-files-found: error
 
   publish:

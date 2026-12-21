@@ -20,6 +20,7 @@ typedef struct {
     const char *title;
     int width;
     int height;
+    const char *run_assets;
 } rebax_project_config_t;
 
 extern const rebax_project_config_t rebax_project_config;

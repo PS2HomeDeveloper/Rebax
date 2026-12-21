@@ -324,15 +324,28 @@ static int write_scene_data(const char *project_root) {
     return 1;
 }
 
-static void write_project_config(FILE *config, int width, int height, const char *title) {
-    char escaped[160];
+static void write_c_string(FILE *file, const char *text, size_t limit) {
     size_t n = 0;
-    for (const char *p = title; *p != '\0' && n + 2 < sizeof(escaped); p++) {
-        if (*p == '"' || *p == '\\') escaped[n++] = '\\';
-        if ((unsigned char)*p >= 32) escaped[n++] = *p;
+    fputc('"', file);
+    for (const char *p = text; *p != '\0' && n + 2 < limit; p++) {
+        if (*p == '"' || *p == '\\') { fputc('\\', file); n++; }
+        if ((unsigned char)*p >= 32) { fputc(*p, file); n++; }
     }
-    escaped[n] = '\0';
-    fprintf(config, "#include \"rebax_project_config.h\"\n\nconst rebax_project_config_t rebax_project_config = { \"%s\", %d, %d };\n", escaped, width, height);
+    fputc('"', file);
+}
+
+static void write_project_config(FILE *config, int width, int height, const char *title) {
+    char assets[MODERN_PATH_CAP];
+    assets[0] = '\0';
+    if (g_modern_run && strcmp(g_modern_target, "android") == 0) {
+        const char *project = current_project_get_path();
+        if (project != NULL) snprintf(assets, sizeof(assets), "%s/assets", project);
+    }
+    fputs("#include \"rebax_project_config.h\"\n\nconst rebax_project_config_t rebax_project_config = { ", config);
+    write_c_string(config, title, 160);
+    fprintf(config, ", %d, %d, ", width, height);
+    write_c_string(config, assets, sizeof(assets));
+    fputs(" };\n", config);
 }
 
 static int write_run_entry(void) {
