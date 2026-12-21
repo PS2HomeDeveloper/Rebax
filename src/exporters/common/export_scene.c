@@ -553,6 +553,14 @@ static void write_scene_switch(FILE *out) {
         fprintf(out, "        case %d: scene_%s_draw(); break;\n", i, g_scene_names[i]);
     fputs("        default: break;\n    }\n}\n\n"
           "void scene_unload(void) {\n    scene_leave();\n}\n\n"
+          "void scene_run(void) {\n"
+          "    while (rebax_begin_frame()) {\n"
+          "        scene_update(rebax_delta_time());\n"
+          "        scene_draw();\n"
+          "        rebax_end_frame();\n"
+          "    }\n"
+          "    scene_unload();\n"
+          "}\n\n"
           "const char *scene_current(void) {\n    switch (g_scene_active) {\n", out);
     for (int i = 0; i < g_scene_name_count; i++) {
         fprintf(out, "        case %d: return \"", i);
@@ -739,6 +747,7 @@ int export_scenes_generate(const char *project_root, const char *src_dir) {
           "void scene_update(float delta_time);\n"
           "void scene_draw(void);\n"
           "void scene_unload(void);\n"
+          "void scene_run(void);\n"
           "const char *scene_current(void);\n\n", real_header);
     fputs("#ifdef __cplusplus\n}\n#endif\n\n#endif\n", real_header);
     fclose(real_header);
@@ -746,7 +755,7 @@ int export_scenes_generate(const char *project_root, const char *src_dir) {
 
     FILE *out = fopen(source_path, "w");
     if (out == NULL) { remove(body_path); return 0; }
-    fputs("#include \"rebax_scenes.h\"\n\n", out);
+    fputs("#include \"rebax.h\"\n#include \"rebax_scenes.h\"\n\n", out);
     text = export_read_whole_file(body_path, &size);
     if (text != NULL) { fputs(text, out); free(text); }
     write_scene_switch(out);
