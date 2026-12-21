@@ -731,7 +731,11 @@ int export_scenes_generate(const char *project_root, const char *src_dir) {
     char *text = export_read_whole_file(header_body_path, &size);
     if (text != NULL) { fputs(text, real_header); free(text); }
     for (int i = 0; i < g_scene_name_count; i++) fprintf(real_header, "int scene_switch_to_%s(void);\n", g_scene_names[i]);
-    fputs("void scene_reload(void);\n"
+    fputs("static inline int scene_load(const char *scene_name) {\n"
+          "    (void)scene_name;\n"
+          "    return 1;\n"
+          "}\n"
+          "void scene_reload(void);\n"
           "void scene_update(float delta_time);\n"
           "void scene_draw(void);\n"
           "void scene_unload(void);\n"
