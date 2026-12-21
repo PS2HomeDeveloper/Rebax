@@ -29,6 +29,7 @@ enum {
 };
 
 int android_embed_available(const char *run_dir);
+int android_embed_take_crash_note(void);
 int android_embed_start(const char *library, const char *run_dir, char *error, size_t error_cap);
 int android_embed_finished(int *exit_code);
 void android_embed_stop(void);

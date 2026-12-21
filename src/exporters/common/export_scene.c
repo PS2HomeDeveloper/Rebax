@@ -540,6 +540,15 @@ static void write_scene_switch(FILE *out) {
                      "    return 1;\n"
                      "}\n\n", g_scene_names[i], i, g_scene_names[i]);
     }
+    for (int i = 0; i < g_scene_name_count; i++) {
+        fprintf(out, "int scene_play_%s(void) {\n"
+                     "    if (!rebax_init()) return 1;\n"
+                     "    scene_switch_to_%s();\n"
+                     "    scene_run();\n"
+                     "    rebax_shutdown();\n"
+                     "    return 0;\n"
+                     "}\n\n", g_scene_names[i], g_scene_names[i]);
+    }
     fputs("void scene_reload(void) {\n    switch (g_scene_active) {\n", out);
     for (int i = 0; i < g_scene_name_count; i++)
         fprintf(out, "        case %d: scene_%s_unload(); scene_%s_load(); break;\n", i, g_scene_names[i], g_scene_names[i]);
@@ -600,8 +609,9 @@ int export_scene_rewrite_source(const char *source_path, const char *destination
     size_t used = 0;
     int line = 1;
     int ok = 1;
-    const char keyword[] = "scene_load";
-    const size_t keyword_length = sizeof(keyword) - 1;
+    static const char *const keywords[2] = { "scene_load", "scene_play" };
+    static const char *const replacements[2] = { "scene_switch_to_", "scene_play_" };
+    int which;
     for (long i = 0; i < size && ok;) {
         char c = text[i];
         if (used + 512 > capacity) {
@@ -642,7 +652,11 @@ int export_scene_rewrite_source(const char *source_path, const char *destination
         if (is_identifier_char(c)) {
             long start = i;
             while (i < size && is_identifier_char(text[i])) i++;
-            if ((size_t)(i - start) != keyword_length || strncmp(text + start, keyword, keyword_length) != 0) {
+            which = -1;
+            for (int k = 0; k < 2; k++) {
+                if ((size_t)(i - start) == strlen(keywords[k]) && strncmp(text + start, keywords[k], strlen(keywords[k])) == 0) which = k;
+            }
+            if (which < 0) {
                 if (used + (size_t)(i - start) + 8 > capacity) { capacity = capacity * 2 + (size_t)(i - start); out = (char *)realloc(out, capacity); if (out == NULL) { ok = 0; break; } }
                 memcpy(out + used, text + start, (size_t)(i - start));
                 used += (size_t)(i - start);
@@ -667,7 +681,7 @@ int export_scene_rewrite_source(const char *source_path, const char *destination
                                 ok = 0;
                                 break;
                             }
-                            used += (size_t)snprintf(out + used, capacity - used, "scene_switch_to_%s()", g_scene_names[index]);
+                            used += (size_t)snprintf(out + used, capacity - used, "%s%s()", replacements[which], g_scene_names[index]);
                             for (int n = 0; n < newlines; n++) out[used++] = '\n';
                             line += newlines;
                             i = cursor + 1;
@@ -676,7 +690,7 @@ int export_scene_rewrite_source(const char *source_path, const char *destination
                     }
                 }
             }
-            log_pushf("[exporter] FAILED: %s line %d: write the scene name in quotes, for example scene_load(\"main\").", display_name, line);
+            log_pushf("[exporter] FAILED: %s line %d: write the scene name in quotes, for example %s(\"main\").", display_name, line, keywords[which]);
             ok = 0;
             break;
         }
@@ -738,10 +752,17 @@ int export_scenes_generate(const char *project_root, const char *src_dir) {
     long size = 0;
     char *text = export_read_whole_file(header_body_path, &size);
     if (text != NULL) { fputs(text, real_header); free(text); }
-    for (int i = 0; i < g_scene_name_count; i++) fprintf(real_header, "int scene_switch_to_%s(void);\n", g_scene_names[i]);
+    for (int i = 0; i < g_scene_name_count; i++) {
+        fprintf(real_header, "int scene_switch_to_%s(void);\n", g_scene_names[i]);
+        fprintf(real_header, "int scene_play_%s(void);\n", g_scene_names[i]);
+    }
     fputs("static inline int scene_load(const char *scene_name) {\n"
           "    (void)scene_name;\n"
           "    return 1;\n"
+          "}\n"
+          "static inline int scene_play(const char *scene_name) {\n"
+          "    (void)scene_name;\n"
+          "    return 0;\n"
           "}\n"
           "void scene_reload(void);\n"
           "void scene_update(float delta_time);\n"

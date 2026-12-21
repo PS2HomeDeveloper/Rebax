@@ -47,6 +47,7 @@ static const builtin_t g_builtins[] = {
     { "scene_update", "void scene_update(float delta_time)", CODE_CANDIDATE_FUNCTION },
     { "scene_draw", "void scene_draw(void)", CODE_CANDIDATE_FUNCTION },
     { "scene_unload", "void scene_unload(void)", CODE_CANDIDATE_FUNCTION },
+    { "scene_play", "int scene_play(const char *scene_name)", CODE_CANDIDATE_FUNCTION },
     { "scene_run", "void scene_run(void)", CODE_CANDIDATE_FUNCTION },
     { "scene_current", "const char *scene_current(void)", CODE_CANDIDATE_FUNCTION },
     { "rebax_key_down", "int rebax_key_down(int key)", CODE_CANDIDATE_FUNCTION },

@@ -13,6 +13,10 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 #include "run/compiled/android_embed.h"
 
 #include <stdio.h>
@@ -26,6 +30,11 @@
 #include <jni.h>
 #include <SDL.h>
 #include "filesystem/rebax_fs.h"
+#include "filesystem/storage_paths.h"
+#include <signal.h>
+#include <stdlib.h>
+#include <unwind.h>
+#include <fcntl.h>
 
 #define STOP_WAIT_MS 1200
 #define MAX_CRASHES 2
@@ -46,6 +55,7 @@ static int g_active;
 static int g_saved_out = -1;
 static int g_saved_err = -1;
 static char g_dir[1024];
+static int g_crashed_before;
 
 static const char g_build_stamp[] = __DATE__ " " __TIME__;
 
@@ -104,8 +114,15 @@ int android_embed_available(const char *run_dir) {
     if (rebax_fs_exists(path)) {
         remove(path);
         write_strikes(read_strikes() + 1);
+        g_crashed_before = 1;
     }
     return read_strikes() < MAX_CRASHES;
+}
+
+int android_embed_take_crash_note(void) {
+    int value = g_crashed_before;
+    g_crashed_before = 0;
+    return value;
 }
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved);
@@ -125,9 +142,115 @@ static void restore_streams(void) {
     }
 }
 
+static char g_crash_path[1200];
+static pid_t g_game_tid;
+static atomic_int g_crash_busy;
+static int g_exit_hook_installed;
+static int g_signals_installed;
+static struct sigaction g_old_actions[6];
+static const int g_crash_signals[6] = { SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGTRAP };
+
+typedef struct {
+    int fd;
+    int count;
+} trace_state_t;
+
+static void crash_write(int fd, const char *text) {
+    size_t length = strlen(text);
+    while (length > 0) {
+        ssize_t written = write(fd, text, length);
+        if (written <= 0) return;
+        text += written;
+        length -= (size_t)written;
+    }
+}
+
+static _Unwind_Reason_Code trace_step(struct _Unwind_Context *context, void *data) {
+    trace_state_t *state = (trace_state_t *)data;
+    uintptr_t pc = _Unwind_GetIP(context);
+    Dl_info info;
+    char line[512];
+    if (pc == 0) return _URC_END_OF_STACK;
+    if (dladdr((void *)pc, &info) != 0) {
+        snprintf(line, sizeof(line), "  #%d %s+0x%lx  %s\n", state->count,
+                 info.dli_fname != NULL ? info.dli_fname : "?",
+                 (unsigned long)(pc - (uintptr_t)info.dli_fbase),
+                 info.dli_sname != NULL ? info.dli_sname : "");
+    } else {
+        snprintf(line, sizeof(line), "  #%d 0x%lx\n", state->count, (unsigned long)pc);
+    }
+    crash_write(state->fd, line);
+    state->count++;
+    return state->count >= 40 ? _URC_END_OF_STACK : _URC_NO_REASON;
+}
+
+static void crash_report(const char *what, long detail) {
+    char line[256];
+    trace_state_t state;
+    int fd;
+    if (atomic_exchange(&g_crash_busy, 1)) return;
+    fd = open(g_crash_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd < 0) return;
+    snprintf(line, sizeof(line), "%s (%ld) on the %s thread\n", what, detail,
+             (pid_t)gettid() == g_game_tid ? "game" : "editor");
+    crash_write(fd, line);
+    state.fd = fd;
+    state.count = 0;
+    _Unwind_Backtrace(trace_step, &state);
+    crash_write(fd, "\n");
+    close(fd);
+}
+
+static void crash_handler(int signal_number, siginfo_t *info, void *context) {
+    char what[64];
+    int index = 0;
+    (void)context;
+    snprintf(what, sizeof(what), "signal %d at address %p", signal_number, info != NULL ? info->si_addr : NULL);
+    crash_report(what, info != NULL ? info->si_code : 0);
+    for (int i = 0; i < 6; i++) if (g_crash_signals[i] == signal_number) index = i;
+    sigaction(signal_number, &g_old_actions[index], NULL);
+    raise(signal_number);
+}
+
+static void exit_hook(void) {
+    if (g_active) crash_report("exit() was called while the game was running", 0);
+}
+
+static void crash_install(void) {
+    struct sigaction action;
+    const char *logs = rebax_logs_dir();
+    if (logs == NULL || logs[0] == '\0') return;
+    snprintf(g_crash_path, sizeof(g_crash_path), "%s/crash.log", logs);
+    atomic_store(&g_crash_busy, 0);
+    memset(&action, 0, sizeof(action));
+    action.sa_sigaction = crash_handler;
+    action.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigemptyset(&action.sa_mask);
+    for (int i = 0; i < 6; i++) sigaction(g_crash_signals[i], &action, &g_old_actions[i]);
+    g_signals_installed = 1;
+    if (!g_exit_hook_installed) {
+        atexit(exit_hook);
+        g_exit_hook_installed = 1;
+    }
+}
+
+static void crash_remove(void) {
+    if (!g_signals_installed) return;
+    for (int i = 0; i < 6; i++) sigaction(g_crash_signals[i], &g_old_actions[i], NULL);
+    g_signals_installed = 0;
+}
+
 static void *game_thread(void *arg) {
+    static char alt_stack[65536];
+    stack_t stack;
+    int code;
     (void)arg;
-    int code = g_main();
+    stack.ss_sp = alt_stack;
+    stack.ss_size = sizeof(alt_stack);
+    stack.ss_flags = 0;
+    sigaltstack(&stack, NULL);
+    g_game_tid = gettid();
+    code = g_main();
     atomic_store(&g_code, code);
     atomic_store(&g_state, 2);
     return NULL;
@@ -206,6 +329,7 @@ int android_embed_start(const char *library, const char *run_dir, char *error, s
     }
     pthread_attr_destroy(&attr);
     g_active = 1;
+    crash_install();
     return 1;
 fail:
     restore_streams();
@@ -227,6 +351,7 @@ static void finish_cleanup(int joined) {
     char marker[1200];
     if (joined) pthread_join(g_thread, NULL);
     else pthread_detach(g_thread);
+    crash_remove();
     restore_streams();
     path_of(marker, sizeof(marker), "embedded.running");
     remove(marker);
@@ -261,6 +386,7 @@ void android_embed_input(int kind, int a, int b, int c) {
 #else
 
 int android_embed_available(const char *run_dir) { (void)run_dir; return 0; }
+int android_embed_take_crash_note(void) { return 0; }
 int android_embed_start(const char *library, const char *run_dir, char *error, size_t error_cap) {
     (void)library;
     (void)run_dir;

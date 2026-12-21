@@ -14,6 +14,7 @@
  */
 
 #include "run/compiled/compiled_runner.h"
+#include "core/i18n.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -206,6 +207,7 @@ int compiled_runner_start(void) {
         }
         snprintf(log_path, sizeof(log_path), "%s/output.log", g_run_dir);
         g_embed_allowed = android_embed_available(g_run_dir) && engine_settings_run_inside_editor();
+        if (android_embed_take_crash_note()) output_log_error(tr("The previous run closed the editor unexpectedly. Details were saved in Rebax_logs/crash.log."));
     }
     snprintf(g_output_dir, sizeof(g_output_dir), "%s/run", rebax_temp_export_dir());
     rebax_fs_remove_recursive(g_output_dir);

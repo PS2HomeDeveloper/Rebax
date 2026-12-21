@@ -399,3 +399,4 @@ Build failed. See Output=>فشل البناء. راجع المخرجات
 Run failed. See Output=>فشل التشغيل. راجع المخرجات
 The game stopped with an error. See Output=>توقفت اللعبة بسبب خطأ. راجع المخرجات
 The game closed=>أُغلقت اللعبة
+The previous run closed the editor unexpectedly. Details were saved in Rebax_logs/crash.log.=>أغلق التشغيل السابق المحرر بشكل غير متوقع. حُفظت التفاصيل في Rebax_logs/crash.log.
