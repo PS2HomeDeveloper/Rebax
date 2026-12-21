@@ -107,7 +107,7 @@ static int copy_tree_sources(const char *project_root, const char *relative,
             *slash = '\0';
             if (!rebax_fs_mkdir_p(destination_dir)) { free(names); return 0; }
         }
-        if (!rebax_fs_copy_file(child_source, destination)) { free(names); return 0; }
+        if (!export_scene_rewrite_source(child_source, destination, child_relative)) { free(names); return 0; }
         export_scan_file_for_export_flags(child_source);
         (*copied_count)++;
         log_pushf("[exporter] included project source: %s", child_relative);

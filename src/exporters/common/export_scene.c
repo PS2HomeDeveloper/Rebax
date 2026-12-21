@@ -523,68 +523,168 @@ static void generate_scene(const char *path) {
 }
 
 static void write_scene_switch(FILE *out) {
-    fputs("#include <string.h>\n\n"
-          "typedef struct {\n"
-          "    const char *name;\n"
-          "    void (*load)(void);\n"
-          "    void (*update)(float);\n"
-          "    void (*draw)(void);\n"
-          "    void (*unload)(void);\n"
-          "} scene_entry_t;\n\n"
-          "static const scene_entry_t g_scene_table[] = {\n", out);
+    fputs("static int g_scene_active = -1;\n\n"
+          "static void scene_leave(void) {\n"
+          "    switch (g_scene_active) {\n", out);
+    for (int i = 0; i < g_scene_name_count; i++)
+        fprintf(out, "        case %d: scene_%s_unload(); break;\n", i, g_scene_names[i]);
+    fputs("        default: break;\n"
+          "    }\n"
+          "    g_scene_active = -1;\n"
+          "}\n\n", out);
     for (int i = 0; i < g_scene_name_count; i++) {
-        fputs("    { \"", out);
+        fprintf(out, "int scene_switch_to_%s(void) {\n"
+                     "    scene_leave();\n"
+                     "    g_scene_active = %d;\n"
+                     "    scene_%s_load();\n"
+                     "    return 1;\n"
+                     "}\n\n", g_scene_names[i], i, g_scene_names[i]);
+    }
+    fputs("void scene_reload(void) {\n    switch (g_scene_active) {\n", out);
+    for (int i = 0; i < g_scene_name_count; i++)
+        fprintf(out, "        case %d: scene_%s_unload(); scene_%s_load(); break;\n", i, g_scene_names[i], g_scene_names[i]);
+    fputs("        default: break;\n    }\n}\n\n"
+          "void scene_update(float delta_time) {\n    (void)delta_time;\n    switch (g_scene_active) {\n", out);
+    for (int i = 0; i < g_scene_name_count; i++)
+        fprintf(out, "        case %d: scene_%s_update(delta_time); break;\n", i, g_scene_names[i]);
+    fputs("        default: break;\n    }\n}\n\n"
+          "void scene_draw(void) {\n    switch (g_scene_active) {\n", out);
+    for (int i = 0; i < g_scene_name_count; i++)
+        fprintf(out, "        case %d: scene_%s_draw(); break;\n", i, g_scene_names[i]);
+    fputs("        default: break;\n    }\n}\n\n"
+          "void scene_unload(void) {\n    scene_leave();\n}\n\n"
+          "const char *scene_current(void) {\n    switch (g_scene_active) {\n", out);
+    for (int i = 0; i < g_scene_name_count; i++) {
+        fprintf(out, "        case %d: return \"", i);
         for (const char *c = g_scene_raw_names[i]; *c != '\0'; c++) {
             if (*c == '"' || *c == '\\') fputc('\\', out);
             fputc(*c, out);
         }
-        fprintf(out, "\", scene_%s_load, scene_%s_update, scene_%s_draw, scene_%s_unload },\n",
-                g_scene_names[i], g_scene_names[i], g_scene_names[i], g_scene_names[i]);
+        fputs("\";\n", out);
     }
-    fputs("    { NULL, NULL, NULL, NULL, NULL }\n"
-          "};\n\n"
-          "static const scene_entry_t *g_scene_active;\n\n"
-          "static const scene_entry_t *scene_find(const char *path) {\n"
-          "    const char *name = path;\n"
-          "    size_t length;\n"
-          "    if (path == NULL) return NULL;\n"
-          "    for (const char *p = path; *p != '\\0'; p++) {\n"
-          "        if (*p == '/' || *p == '\\\\' || *p == ':') name = p + 1;\n"
-          "    }\n"
-          "    length = strlen(name);\n"
-          "    if (length > 7 && strcmp(name + length - 7, \".rscene\") == 0) length -= 7;\n"
-          "    for (const scene_entry_t *entry = g_scene_table; entry->name != NULL; entry++) {\n"
-          "        if (strlen(entry->name) == length && strncmp(entry->name, name, length) == 0) return entry;\n"
-          "    }\n"
-          "    return NULL;\n"
-          "}\n\n"
-          "int scene_load(const char *path) {\n"
-          "    const scene_entry_t *next = scene_find(path);\n"
-          "    if (next == NULL) return 0;\n"
-          "    if (g_scene_active != NULL) g_scene_active->unload();\n"
-          "    g_scene_active = next;\n"
-          "    next->load();\n"
-          "    return 1;\n"
-          "}\n\n"
-          "void scene_reload(void) {\n"
-          "    if (g_scene_active == NULL) return;\n"
-          "    g_scene_active->unload();\n"
-          "    g_scene_active->load();\n"
-          "}\n\n"
-          "void scene_update(float delta_time) {\n"
-          "    if (g_scene_active != NULL) g_scene_active->update(delta_time);\n"
-          "}\n\n"
-          "void scene_draw(void) {\n"
-          "    if (g_scene_active != NULL) g_scene_active->draw();\n"
-          "}\n\n"
-          "void scene_unload(void) {\n"
-          "    if (g_scene_active == NULL) return;\n"
-          "    g_scene_active->unload();\n"
-          "    g_scene_active = NULL;\n"
-          "}\n\n"
-          "const char *scene_current(void) {\n"
-          "    return g_scene_active != NULL ? g_scene_active->name : NULL;\n"
-          "}\n", out);
+    fputs("        default: return NULL;\n    }\n}\n", out);
+}
+
+static int find_scene_by_path(const char *path, size_t length) {
+    const char *name = path;
+    for (size_t i = 0; i < length; i++) {
+        if (path[i] == '/' || path[i] == '\\' || path[i] == ':') name = path + i + 1;
+    }
+    size_t name_length = (size_t)(path + length - name);
+    if (name_length > 7 && strncmp(name + name_length - 7, ".rscene", 7) == 0) name_length -= 7;
+    for (int i = 0; i < g_scene_name_count; i++) {
+        if (strlen(g_scene_raw_names[i]) == name_length && strncmp(g_scene_raw_names[i], name, name_length) == 0) return i;
+    }
+    return -1;
+}
+
+static int is_identifier_char(char c) {
+    return isalnum((unsigned char)c) || c == '_';
+}
+
+int export_scene_rewrite_source(const char *source_path, const char *destination_path, const char *display_name) {
+    long size = 0;
+    char *text = export_read_whole_file(source_path, &size);
+    if (text == NULL) return 0;
+    size_t capacity = (size_t)size + 1024;
+    char *out = (char *)malloc(capacity);
+    if (out == NULL) { free(text); return 0; }
+    size_t used = 0;
+    int line = 1;
+    int ok = 1;
+    const char keyword[] = "scene_load";
+    const size_t keyword_length = sizeof(keyword) - 1;
+    for (long i = 0; i < size && ok;) {
+        char c = text[i];
+        if (used + 512 > capacity) {
+            capacity *= 2;
+            char *grown = (char *)realloc(out, capacity);
+            if (grown == NULL) { ok = 0; break; }
+            out = grown;
+        }
+        if (c == '/' && i + 1 < size && text[i + 1] == '/') {
+            while (i < size && text[i] != '\n') out[used++] = text[i++];
+            continue;
+        }
+        if (c == '/' && i + 1 < size && text[i + 1] == '*') {
+            out[used++] = text[i++];
+            out[used++] = text[i++];
+            while (i < size && !(text[i] == '*' && i + 1 < size && text[i + 1] == '/')) {
+                if (text[i] == '\n') line++;
+                if (used + 8 > capacity) { capacity *= 2; out = (char *)realloc(out, capacity); if (out == NULL) { ok = 0; break; } }
+                out[used++] = text[i++];
+            }
+            if (!ok) break;
+            if (i < size) { out[used++] = text[i++]; out[used++] = text[i++]; }
+            continue;
+        }
+        if (c == '"' || c == '\'') {
+            char quote = c;
+            out[used++] = text[i++];
+            while (i < size && text[i] != quote && text[i] != '\n') {
+                if (text[i] == '\\' && i + 1 < size) out[used++] = text[i++];
+                if (used + 8 > capacity) { capacity *= 2; out = (char *)realloc(out, capacity); if (out == NULL) { ok = 0; break; } }
+                out[used++] = text[i++];
+            }
+            if (!ok) break;
+            if (i < size && text[i] == quote) out[used++] = text[i++];
+            continue;
+        }
+        if (c == '\n') line++;
+        if (is_identifier_char(c)) {
+            long start = i;
+            while (i < size && is_identifier_char(text[i])) i++;
+            if ((size_t)(i - start) != keyword_length || strncmp(text + start, keyword, keyword_length) != 0) {
+                if (used + (size_t)(i - start) + 8 > capacity) { capacity = capacity * 2 + (size_t)(i - start); out = (char *)realloc(out, capacity); if (out == NULL) { ok = 0; break; } }
+                memcpy(out + used, text + start, (size_t)(i - start));
+                used += (size_t)(i - start);
+                continue;
+            }
+            long cursor = i;
+            int newlines = 0;
+            while (cursor < size && isspace((unsigned char)text[cursor])) { if (text[cursor] == '\n') newlines++; cursor++; }
+            if (cursor < size && text[cursor] == '(') {
+                cursor++;
+                while (cursor < size && isspace((unsigned char)text[cursor])) { if (text[cursor] == '\n') newlines++; cursor++; }
+                if (cursor < size && text[cursor] == '"') {
+                    long literal = ++cursor;
+                    while (cursor < size && text[cursor] != '"' && text[cursor] != '\n') { if (text[cursor] == '\\') cursor++; cursor++; }
+                    if (cursor < size && text[cursor] == '"') {
+                        long literal_end = cursor++;
+                        while (cursor < size && isspace((unsigned char)text[cursor])) { if (text[cursor] == '\n') newlines++; cursor++; }
+                        if (cursor < size && text[cursor] == ')') {
+                            int index = find_scene_by_path(text + literal, (size_t)(literal_end - literal));
+                            if (index < 0) {
+                                log_pushf("[exporter] FAILED: %s line %d: the scene \"%.*s\" does not exist in the project.", display_name, line, (int)(literal_end - literal), text + literal);
+                                ok = 0;
+                                break;
+                            }
+                            used += (size_t)snprintf(out + used, capacity - used, "scene_switch_to_%s()", g_scene_names[index]);
+                            for (int n = 0; n < newlines; n++) out[used++] = '\n';
+                            line += newlines;
+                            i = cursor + 1;
+                            continue;
+                        }
+                    }
+                }
+            }
+            log_pushf("[exporter] FAILED: %s line %d: write the scene name in quotes, for example scene_load(\"main\").", display_name, line);
+            ok = 0;
+            break;
+        }
+        out[used++] = text[i++];
+    }
+    if (ok) {
+        FILE *file = fopen(destination_path, "wb");
+        if (file == NULL) ok = 0;
+        else {
+            ok = fwrite(out, 1, used, file) == used;
+            fclose(file);
+        }
+    }
+    free(out);
+    free(text);
+    return ok;
 }
 
 int export_scenes_generate(const char *project_root, const char *src_dir) {
@@ -630,8 +730,8 @@ int export_scenes_generate(const char *project_root, const char *src_dir) {
     long size = 0;
     char *text = export_read_whole_file(header_body_path, &size);
     if (text != NULL) { fputs(text, real_header); free(text); }
-    fputs("int scene_load(const char *path);\n"
-          "void scene_reload(void);\n"
+    for (int i = 0; i < g_scene_name_count; i++) fprintf(real_header, "int scene_switch_to_%s(void);\n", g_scene_names[i]);
+    fputs("void scene_reload(void);\n"
           "void scene_update(float delta_time);\n"
           "void scene_draw(void);\n"
           "void scene_unload(void);\n"
