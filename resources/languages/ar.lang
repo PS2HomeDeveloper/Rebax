@@ -395,3 +395,7 @@ The game finished. Close this window when you are done.=>انتهت اللعبة
 The game finished=>انتهت اللعبة
 Game=>اللعبة
 Finished=>انتهت
+Build failed. See Output=>فشل البناء. راجع المخرجات
+Run failed. See Output=>فشل التشغيل. راجع المخرجات
+The game stopped with an error. See Output=>توقفت اللعبة بسبب خطأ. راجع المخرجات
+The game closed=>أُغلقت اللعبة

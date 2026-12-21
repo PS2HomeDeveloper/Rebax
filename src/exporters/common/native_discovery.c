@@ -221,16 +221,9 @@ static void scan_tree(const char *root) {
     closedir(dir);
 }
 void export_prelude_flags(const char *src_dir, char *out, size_t cap) {
-    char probe[DISCOVERY_MAX_PATH];
+    (void)src_dir;
     if (out == NULL || cap == 0) return;
-    snprintf(out, cap, " -include rebax.h");
-    snprintf(probe, sizeof(probe), "%s/rebax_scenes.h", src_dir);
-    FILE *f = fopen(probe, "rb");
-    if (f != NULL) {
-        fclose(f);
-        size_t used = strlen(out);
-        snprintf(out + used, cap - used, " -include rebax_scenes.h");
-    }
+    snprintf(out, cap, " -include rebax.h -include rebax_scenes.h");
 }
 
 int export_native_discover(const char *source_root, const char *sdk_root) {

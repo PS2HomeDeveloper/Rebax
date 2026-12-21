@@ -15,6 +15,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include "core/i18n.h"
 #include "editor/panels/run_controls.h"
 #include "editor/dialogs/packages.h"
 #include "editor/dialogs/ps2_network.h"
@@ -149,7 +150,10 @@ void run_controls_draw(int window_w) {
         ui_kit_spinner(text_x + 7, RUN_CONTROLS_HEIGHT / 2, 7);
         text_x += 22;
     }
-    if (msg[0]) ui_kit_text(msg, 12, text_x, (RUN_CONTROLS_HEIGHT - ui_kit_text_height(msg, 12)) / 2, UI_RGB(UI_COLOR_TEXT_MUTED));
+    if (msg[0]) {
+        const char *shown = tr(msg);
+        ui_kit_text(shown, 12, text_x, (RUN_CONTROLS_HEIGHT - ui_kit_text_height(shown, 12)) / 2, UI_RGB(UI_COLOR_TEXT_MUTED));
+    }
 }
 
 void run_controls_draw_menu(int window_w) {
