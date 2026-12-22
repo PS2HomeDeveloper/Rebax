@@ -15,6 +15,7 @@ static int g_running;
 static Uint64 g_previous;
 static int g_frame_cap_ms;
 void (*rebax_present_hook)(void);
+void (*rebax_overlay_hook)(SDL_Renderer *renderer);
 
 void rebax_log(const char *message) { if (message) SDL_Log("[rebax] %s", message); }
 float rebax_delta_time(void) { return engine_context_delta_time(); }
@@ -66,6 +67,7 @@ int rebax_begin_frame(void) {
 
 void rebax_end_frame(void) {
     SDL_Renderer *renderer = engine_context_get_renderer();
+    if (renderer != NULL && rebax_overlay_hook != NULL) rebax_overlay_hook(renderer);
     if (renderer != NULL) SDL_RenderPresent(renderer);
     if (rebax_present_hook != NULL) rebax_present_hook();
     if (g_frame_cap_ms > 0) {

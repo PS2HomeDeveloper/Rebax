@@ -312,6 +312,10 @@ static int draw_run_window(int x, int y, int w) {
     text_c(inside ? "The game appears in the editor window with Stop and Restart buttons." : "The game opens like a separate app.", 13, x, y, &muted);
     y += 20;
     text_c("If it cannot open inside the editor, a separate window is used.", 13, x, y, &muted);
+    if (!inside) {
+        y += 20;
+        text_c("The built-in simulator also fills the screen. Swipe from the right edge to go back to the editor.", 13, x, y, &muted);
+    }
     return y + 22;
 #else
     text_c("On this device the game opens in its own window.", 14, x, y, &muted);

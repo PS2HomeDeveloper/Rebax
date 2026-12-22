@@ -399,3 +399,5 @@ Run failed. See Output=>فشل التشغيل. راجع المخرجات
 The game stopped with an error. See Output=>توقفت اللعبة بسبب خطأ. راجع المخرجات
 The game closed=>أُغلقت اللعبة
 The previous run closed the editor unexpectedly.=>أغلق التشغيل السابق المحرر بشكل غير متوقع.
+Speed=>السرعة
+The built-in simulator also fills the screen. Swipe from the right edge to go back to the editor.=>المحاكي المدمج أيضاً يملأ الشاشة. اسحب من الحافة اليمنى للعودة إلى المحرر.

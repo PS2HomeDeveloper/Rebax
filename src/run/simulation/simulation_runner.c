@@ -15,6 +15,9 @@ static int g_running;
 static int g_paused;
 static float g_fps;
 static int g_alternate_aspect;
+static int g_speed_index = 1;
+static const double g_speeds[] = { 0.5, 1.0, 2.0 };
+static const char *g_speed_labels[] = { "0.5x", "1x", "2x" };
 static char g_error[256];
 static sim_profile_t g_profile;
 static sim_clock_t g_clock;
@@ -57,6 +60,8 @@ static int rebuild(void) {
         return 0;
     }
     sim_clock_init(&g_clock, g_profile.frame_rate);
+    sim_clock_set_speed(&g_clock, g_speeds[g_speed_index]);
+    g_paused = 0;
     return target_create();
 }
 
@@ -85,6 +90,7 @@ int simulation_runner_start(void) {
     }
     sim_input_set_profile(type == PROJECT_TYPE_PS1 || type == PROJECT_TYPE_PS2);
     sim_clock_init(&g_clock, g_profile.frame_rate);
+    g_speed_index = 1;
     g_alternate_aspect = 0;
     g_paused = 0;
     g_running = 1;
@@ -140,6 +146,7 @@ static int integer_scale(void) {
 }
 
 static int toolbar_fill(run_window_button_t *buttons) {
+    static char speed_label[48];
     buttons[0].label = g_paused ? tr("Resume") : tr("Pause");
     buttons[0].enabled = 1;
     buttons[1].label = tr("Restart");
@@ -148,7 +155,10 @@ static int toolbar_fill(run_window_button_t *buttons) {
     buttons[2].enabled = 1;
     buttons[3].label = tr("Aspect");
     buttons[3].enabled = g_profile.alternate_width > 0;
-    return 4;
+    snprintf(speed_label, sizeof(speed_label), "%s: %s", tr("Speed"), g_speed_labels[g_speed_index]);
+    buttons[4].label = speed_label;
+    buttons[4].enabled = 1;
+    return 5;
 }
 
 static void button_clicked(int index) {
@@ -162,6 +172,9 @@ static void button_clicked(int index) {
     } else if (index == 3) {
         g_alternate_aspect = !g_alternate_aspect;
         target_create();
+    } else if (index == 4) {
+        g_speed_index = (g_speed_index + 1) % 3;
+        sim_clock_set_speed(&g_clock, g_speeds[g_speed_index]);
     }
 }
 
@@ -187,6 +200,12 @@ static void draw_content(const run_window_view_t *view) {
 
 static void draw_extra(const run_window_view_t *view) {
     if (!g_running || g_world == NULL) return;
+    if (g_paused) {
+        const char *text = tr("Paused");
+        int tw = ui_kit_text_width(text, 11);
+        window_fill_rect(view->panel_x + view->panel_w - tw - 28, view->panel_y + 8, tw + 20, 24, 0, 0, 0);
+        ui_kit_text(text, 11, view->panel_x + view->panel_w - tw - 18, view->panel_y + 14, 255, 214, 120);
+    }
     for (int i = 0; i < sim_world_warning_count(g_world) && i < 4; i++) {
         window_fill_rect(view->view_x + 8, view->view_y + view->view_h - 24 - i * 22, view->view_w - 16, 20, 92, 54, 28);
         ui_kit_text(tr(sim_world_warning_at(g_world, i)), 10, view->view_x + 14,

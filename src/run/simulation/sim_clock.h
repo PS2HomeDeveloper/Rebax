@@ -14,9 +14,10 @@
  */
 #ifndef SIM_CLOCK_H
 #define SIM_CLOCK_H
-typedef struct { double accumulator; double step; int paused; int step_requested; } sim_clock_t;
+typedef struct { double accumulator; double step; int paused; int step_requested; double speed; } sim_clock_t;
 void sim_clock_init(sim_clock_t *clock, int frame_rate);
 int sim_clock_update(sim_clock_t *clock, float elapsed, int *out_steps);
 void sim_clock_pause(sim_clock_t *clock, int paused);
 void sim_clock_step(sim_clock_t *clock);
+void sim_clock_set_speed(sim_clock_t *clock, double speed);
 #endif
