@@ -58,7 +58,9 @@ static int configure(const modern_config_t *config) {
         g_modern_status = MODERN_EXPORT_FAILED;
         return 0;
     }
-    fputs("{\n global:\n  Java_*;\n  JNI_*;\n  SDL_main;\n  rebax_run_*;\n local:\n  *;\n};\n", map);
+    fputs("{\n global:\n  Java_*;\n  JNI_*;\n  SDL_main;\n  rebax_run_*;\n", map);
+    if (g_modern_run) fputs("  SDL_*;\n  Android_*;\n  engine_*;\n  asset_*;\n  sprite2d_*;\n  scene_*;\n  rebax_*;\n", map);
+    fputs(" local:\n  *;\n};\n", map);
     fclose(map);
     modern_appendf(g_modern_link_pre, sizeof(g_modern_link_pre), " -Wl,--version-script=\"%s\" -Wl,-u,Java_org_libsdl_app_SDLActivity_nativeInit -Wl,-u,Java_org_libsdl_app_HIDDeviceManager_HIDDeviceRegisterCallback", map_path);
     modern_appendf(g_modern_link_post, sizeof(g_modern_link_post), "-L\"%s/lib/%s\" -L\"%s/usr/lib/%s/21\" -L\"%s/usr/lib/%s\" -L\"%s/static/lib\"", config->runtime, config->libdir, config->standard, config->libdir, config->standard, config->libdir, config->graphics);

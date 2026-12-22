@@ -154,9 +154,10 @@ static const char *g_move_region_labels[PANEL_REGION_COUNT] = {
     "Top left", "Top right", "Bottom left", "Bottom right"
 };
 static int g_ui_ready = 0;
-static window_texture_t *g_status_tex = NULL;
+#define STATUS_PARTS 4
+static window_texture_t *g_status_tex[STATUS_PARTS];
 static char g_status_cache[800];
-static int g_status_w, g_status_h;
+static int g_status_w[STATUS_PARTS], g_status_h[STATUS_PARTS];
 static window_texture_t *g_brand_tex = NULL;
 static int g_brand_w, g_brand_h;
 static float g_toolbar_anim[8];
@@ -745,21 +746,43 @@ void editor_workspace_draw(int window_w, int window_h) {
 
     const char *project_path = current_project_get_path();
     char status[800];
+    const char *parts[STATUS_PARTS] = { NULL, NULL, NULL, NULL };
     if (project_path) {
         const char *name = strrchr(project_path, '/');
         const char *win_name = strrchr(project_path, '\\');
         if (win_name && (!name || win_name > name)) name = win_name;
         name = name ? name + 1 : project_path;
-        snprintf(status, sizeof(status), tr("Project: %s    |    Path: %s"), name, project_path);
-    } else snprintf(status, sizeof(status), "No project");
+        parts[0] = tr("Project:");
+        parts[1] = name;
+        parts[2] = tr("Path:");
+        parts[3] = project_path;
+        snprintf(status, sizeof(status), "%s|%s|%s|%s", parts[0], parts[1], parts[2], parts[3]);
+    } else {
+        parts[0] = tr("No project");
+        snprintf(status, sizeof(status), "%s", parts[0]);
+    }
     if (strcmp(status, g_status_cache) != 0) {
-        if (g_status_tex) window_destroy_texture(g_status_tex);
-        g_status_tex = ui_make_text_texture(status, FONT_WEIGHT_REGULAR, 10, &g_status_w, &g_status_h);
+        for (int i = 0; i < STATUS_PARTS; i++) {
+            if (g_status_tex[i]) window_destroy_texture(g_status_tex[i]);
+            g_status_tex[i] = parts[i] != NULL ? ui_make_text_texture(parts[i], FONT_WEIGHT_REGULAR, 10, &g_status_w[i], &g_status_h[i]) : NULL;
+        }
         snprintf(g_status_cache, sizeof(g_status_cache), "%s", status);
     }
     window_fill_rect(0, window_h - STATUS_HEIGHT, window_w, STATUS_HEIGHT, UI_RGB(UI_COLOR_HEADER));
     window_fill_rect(0, window_h - STATUS_HEIGHT, window_w, 1, UI_RGB(UI_COLOR_SURFACE_BORDER));
-    if (g_status_tex) window_draw_texture_tinted(g_status_tex, 12, window_h - STATUS_HEIGHT + (STATUS_HEIGHT - g_status_h) / 2, g_status_w, g_status_h, UI_RGB(UI_COLOR_TEXT_FAINT));
+    {
+        int cursor = 12;
+        for (int i = 0; i < STATUS_PARTS; i++) {
+            if (g_status_tex[i] == NULL) continue;
+            window_draw_texture_tinted(g_status_tex[i], cursor, window_h - STATUS_HEIGHT + (STATUS_HEIGHT - g_status_h[i]) / 2, g_status_w[i], g_status_h[i], UI_RGB(i % 2 == 0 ? UI_COLOR_TEXT_FAINT : UI_COLOR_TEXT_MUTED));
+            cursor += g_status_w[i];
+            if (i == 1) {
+                cursor += 14;
+                window_fill_rect(cursor, window_h - STATUS_HEIGHT + 5, 1, STATUS_HEIGHT - 10, UI_RGB(UI_COLOR_SURFACE_BORDER));
+                cursor += 15;
+            } else cursor += 6;
+        }
+    }
 
     run_controls_draw_menu(window_w);
 }
@@ -773,7 +796,7 @@ void editor_workspace_shutdown(void) {
     problems_shutdown();
     for (int i = 0; i < TOOLBAR_MENU_ITEM_COUNT; i++) if (g_toolbar_menu_tex[i] != NULL) window_destroy_texture(g_toolbar_menu_tex[i]);
     if (g_move_title_tex != NULL) window_destroy_texture(g_move_title_tex);
-    if (g_status_tex != NULL) window_destroy_texture(g_status_tex);
+    for (int i = 0; i < STATUS_PARTS; i++) if (g_status_tex[i] != NULL) window_destroy_texture(g_status_tex[i]);
     if (g_brand_tex != NULL) window_destroy_texture(g_brand_tex);
     g_brand_tex = NULL;
     for (int i = 0; i < PANEL_REGION_COUNT; i++) if (g_move_label_tex[i] != NULL) window_destroy_texture(g_move_label_tex[i]);
@@ -797,6 +820,6 @@ void editor_workspace_shutdown(void) {
     properties_panel_shutdown();
     add_node_dialog_shutdown();
     g_ui_ready = 0;
-    g_status_tex = NULL;
+    for (int i = 0; i < STATUS_PARTS; i++) g_status_tex[i] = NULL;
     g_status_cache[0] = '\0';
 }

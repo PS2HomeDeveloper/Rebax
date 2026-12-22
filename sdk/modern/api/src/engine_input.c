@@ -39,6 +39,7 @@ static void controller_open(int device_index) {
 
 void engine_input_init(void) {
     memset(&g_state, 0, sizeof(g_state));
+    if (SDL_WasInit(SDL_INIT_JOYSTICK) == 0) return;
     int count = SDL_NumJoysticks();
     for (int i = 0; i < count; i++) controller_open(i);
 }

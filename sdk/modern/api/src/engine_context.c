@@ -35,7 +35,10 @@ int engine_context_init(const engine_context_config_t *config) {
     Uint32 window_flags = config->window_flags;
     Uint32 renderer_flags = config->renderer_flags;
     if (SDL_WasInit(SDL_INIT_VIDEO) != 0 || g_window != NULL || g_renderer != NULL) return 0;
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK) != 0) {
+    const char *driver = SDL_GetHint(SDL_HINT_VIDEODRIVER);
+    Uint32 init_flags = SDL_INIT_VIDEO | SDL_INIT_EVENTS;
+    if (driver == NULL || strcmp(driver, "dummy") != 0) init_flags |= SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK;
+    if (SDL_Init(init_flags) != 0) {
         SDL_Quit();
         return 0;
     }
