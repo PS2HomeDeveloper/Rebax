@@ -33,6 +33,7 @@ int android_embed_take_crash_note(void);
 int android_embed_start(const char *library, const char *run_dir, char *error, size_t error_cap);
 int android_embed_finished(int *exit_code);
 void android_embed_stop(void);
+/* returns the number of the latest finished frame, or 0 when there is none yet */
 int android_embed_frame(const void **pixels, int *width, int *height, int *pitch);
 void android_embed_input(int kind, int a, int b, int c);
 

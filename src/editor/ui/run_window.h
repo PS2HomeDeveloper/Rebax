@@ -16,8 +16,6 @@
 #ifndef UI_RUN_WINDOW_H
 #define UI_RUN_WINDOW_H
 
-#include "editor/ui/dialog.h"
-
 #define RUN_WINDOW_TITLEBAR_HEIGHT 40
 #define RUN_WINDOW_TOOLBAR_HEIGHT 44
 #define RUN_WINDOW_BUTTON_HEIGHT 30
@@ -28,16 +26,30 @@
 typedef struct {
     const char *label;
     int enabled;
-    int primary;
 } run_window_button_t;
 
-void run_window_place(ui_dialog_drag_t *drag, int interactive, int window_w, int window_h,
-                      int content_w, int content_h, int *x, int *y, int *w, int *h);
-void run_window_layout_view(int x, int y, int w, int h, int content_w, int content_h, int integer_scale,
-                            int *view_x, int *view_y, int *view_w, int *view_h);
-int run_window_close_hit(int x, int y, int w);
-int run_window_button_clicked(const run_window_button_t *buttons, int count, int x, int y);
-void run_window_draw_frame(int window_w, int window_h, int x, int y, int w, int h, const char *title);
-void run_window_draw_buttons(const run_window_button_t *buttons, int count, int x, int y);
+typedef struct {
+    int x, y, w, h;
+    int panel_x, panel_y, panel_w, panel_h;
+    int view_x, view_y, view_w, view_h;
+    int inside;
+} run_window_view_t;
+
+typedef struct {
+    void (*content_size)(int *width, int *height);
+    int (*integer_scale)(void);
+    int (*toolbar)(run_window_button_t *buttons);
+    void (*button_clicked)(int index);
+    void (*closed)(void);
+    void (*frame_update)(const run_window_view_t *view);
+    void (*draw_content)(const run_window_view_t *view);
+    void (*draw_extra)(const run_window_view_t *view);
+    const char *(*overlay_label)(void);
+    float (*overlay_fps)(void);
+} run_window_source_t;
+
+void run_window_open(const run_window_source_t *source);
+void run_window_close(void);
+int run_window_is_open(void);
 
 #endif
