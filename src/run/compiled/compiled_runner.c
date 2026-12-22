@@ -207,7 +207,7 @@ int compiled_runner_start(void) {
         }
         snprintf(log_path, sizeof(log_path), "%s/output.log", g_run_dir);
         g_embed_allowed = android_embed_available(g_run_dir) && engine_settings_run_inside_editor();
-        if (android_embed_take_crash_note()) output_log_error(tr("The previous run closed the editor unexpectedly. Details were saved in Rebax_logs/crash.log."));
+        if (android_embed_take_crash_note()) output_log_error(tr("The previous run closed the editor unexpectedly."));
     }
     snprintf(g_output_dir, sizeof(g_output_dir), "%s/run", rebax_temp_export_dir());
     rebax_fs_remove_recursive(g_output_dir);
@@ -225,6 +225,12 @@ int compiled_runner_start(void) {
     g_state = RUN_BUILDING;
     snprintf(g_status, sizeof(g_status), "Building...");
     return 1;
+}
+
+static void drain_android_output(int final) {
+    char line[1024];
+    while (android_game_read_line(line, sizeof(line))) output_log_push(line);
+    if (final) while (android_game_read_rest(line, sizeof(line))) output_log_push(line);
 }
 
 void compiled_runner_update(void) {
@@ -250,7 +256,7 @@ void compiled_runner_update(void) {
             if (!g_embed_done) android_embed_stop();
             game_window_close();
             g_embedded = 0;
-            while (android_game_read_line(line, sizeof(line))) output_log_push(line);
+            drain_android_output(1);
             if (restart) {
                 begin_launch();
             } else if (g_embed_code != 0) {
@@ -264,7 +270,7 @@ void compiled_runner_update(void) {
             android_embed_stop();
             g_embed_done = 1;
             game_window_set_finished(1);
-            while (android_game_read_line(line, sizeof(line))) output_log_push(line);
+            drain_android_output(1);
             if (g_embed_code != 0) {
                 snprintf(line, sizeof(line), "The game stopped with an error (code %d).", g_embed_code);
                 output_log_error(line);
@@ -279,7 +285,7 @@ void compiled_runner_update(void) {
         while (android_game_read_line(line, sizeof(line))) output_log_push(line);
         android_game_state_t state = android_game_state();
         if (state == ANDROID_GAME_ENDED) {
-            while (android_game_read_line(line, sizeof(line))) output_log_push(line);
+            drain_android_output(1);
             finish("The game closed");
         } else if (state == ANDROID_GAME_FAILED) {
             output_log_error("The game window did not open. Update the Android SDK package and rebuild the editor.");

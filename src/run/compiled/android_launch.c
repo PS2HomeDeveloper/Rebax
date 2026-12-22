@@ -137,7 +137,10 @@ android_game_state_t android_game_state(void) {
     return ANDROID_GAME_FAILED;
 }
 
-int android_game_read_line(char *line, size_t cap) {
+static size_t g_partial_length;
+static Uint32 g_partial_ticks;
+
+static int read_next_line(char *line, size_t cap, int final) {
     char path[1200];
     snprintf(path, sizeof(path), "%s/output.log", g_run_dir);
     FILE *file = fopen(path, "r");
@@ -145,14 +148,33 @@ int android_game_read_line(char *line, size_t cap) {
     int got = 0;
     if (fseek(file, g_log_offset, SEEK_SET) == 0 && fgets(line, (int)cap, file) != NULL) {
         size_t length = strlen(line);
-        if (length > 0 && line[length - 1] == '\n') {
+        int complete = length > 0 && line[length - 1] == '\n';
+        if (!complete && length > 0) {
+            if (length != g_partial_length) {
+                g_partial_length = length;
+                g_partial_ticks = SDL_GetTicks();
+            } else if (final || SDL_GetTicks() - g_partial_ticks > 300) {
+                complete = 1;
+            }
+        }
+        if (complete) {
             while (length > 0 && (line[length - 1] == '\n' || line[length - 1] == '\r')) line[--length] = '\0';
             g_log_offset = ftell(file);
+            g_partial_length = 0;
             got = 1;
         }
     }
     fclose(file);
     return got;
+}
+
+int android_game_read_line(char *line, size_t cap) { return read_next_line(line, cap, 0); }
+
+int android_game_read_rest(char *line, size_t cap) {
+    g_partial_length = 0;
+    int got = read_next_line(line, cap, 1);
+    if (!got) return 0;
+    return 1;
 }
 
 void android_game_kill(void) {
@@ -177,6 +199,7 @@ int android_game_launch(const char *library, int landscape, char *error, size_t 
 }
 android_game_state_t android_game_state(void) { return ANDROID_GAME_FAILED; }
 int android_game_read_line(char *line, size_t cap) { (void)line; (void)cap; return 0; }
+int android_game_read_rest(char *line, size_t cap) { (void)line; (void)cap; return 0; }
 void android_game_kill(void) {}
 
 #endif

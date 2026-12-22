@@ -30,6 +30,7 @@ int android_game_prepare(char *run_dir, size_t cap, char *error, size_t error_ca
 int android_game_launch(const char *library, int landscape, char *error, size_t error_cap);
 android_game_state_t android_game_state(void);
 int android_game_read_line(char *line, size_t cap);
+int android_game_read_rest(char *line, size_t cap);
 void android_game_kill(void);
 
 #endif
