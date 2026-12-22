@@ -19,7 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "language/language.h"
+#include "language/lang.h"
 
 #define OUT_CAP 4096
 

@@ -16,9 +16,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "core/i18n.h"
+#include "app/i18n.h"
 #include "editor/dialogs/context_menu.h"
-#include "editor/ui/base.h"
+#include "editor/ui/common.h"
 #include "editor/ui/scrollbar.h"
 #include "editor/ui/theme.h"
 #include "editor/ui/windows.h"

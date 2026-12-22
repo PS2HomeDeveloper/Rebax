@@ -14,7 +14,7 @@
  */
 
 #include "editor/ui/layout.h"
-#include "editor/ui/draw_kit.h"
+#include "editor/ui/kit.h"
 #include "platform/common/window.h"
 #include "editor/ui/theme.h"
 

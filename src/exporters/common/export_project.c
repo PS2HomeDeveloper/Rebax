@@ -19,7 +19,7 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include "exporters/common/export_internal.h"
-#include "exporters/common/native_discovery.h"
+#include "exporters/common/export_native.h"
 #include "filesystem/rebax_fs.h"
 
 #pragma GCC diagnostic ignored "-Wformat-truncation"

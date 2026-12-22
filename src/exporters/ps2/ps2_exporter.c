@@ -34,7 +34,7 @@
 #include "exporters/ps2/ps2_exporter.h"
 #include "exporters/ps2/ps2_build.h"
 #include "project/current_project.h"
-#include "filesystem/storage_paths.h"
+#include "filesystem/rebax_paths.h"
 #include "filesystem/rebax_fs.h"
 #include "exporters/common/node_source.h"
 #include "filesystem/rebax_fs.h"
@@ -42,7 +42,7 @@
 #pragma GCC diagnostic ignored "-Wformat-truncation"
 
 #include "exporters/common/export_internal.h"
-#include "exporters/common/native_discovery.h"
+#include "exporters/common/export_native.h"
 
 export_state_t g_state = EXPORT_STATE_IDLE;
 static int g_build_started;

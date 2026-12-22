@@ -41,6 +41,26 @@ const char *path_utils_basename(const char *path) {
     return (slash != NULL) ? slash + 1 : path;
 }
 
+void path_utils_basename_copy(const char *path, char *out, int out_size) {
+    if (path == NULL || out == NULL || out_size <= 0) return;
+    strncpy(out, path_utils_basename(path), (size_t)out_size - 1);
+    out[out_size - 1] = '\0';
+}
+
+void path_utils_basename_no_ext(const char *path, char *out, int out_size) {
+    path_utils_basename_copy(path, out, out_size);
+    char *dot = strrchr(out, '.');
+    if (dot != NULL) *dot = '\0';
+}
+
+const char *path_utils_extension(const char *path) {
+    if (path == NULL) return NULL;
+    const char *name = path_utils_basename(path);
+    const char *dot = strrchr(name, '.');
+    if (dot == NULL || dot[1] == '\0') return NULL;
+    return dot + 1;
+}
+
 int path_utils_has_suffix(const char *path, const char *suffix) {
     size_t path_len = strlen(path);
     size_t suffix_len = strlen(suffix);

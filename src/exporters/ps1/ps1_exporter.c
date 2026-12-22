@@ -35,7 +35,7 @@
 #include "exporters/ps1/ps1_build.h"
 #include "exporters/ps1/ps1_exe.h"
 #include "project/current_project.h"
-#include "filesystem/storage_paths.h"
+#include "filesystem/rebax_paths.h"
 #include "filesystem/rebax_fs.h"
 #include "exporters/common/node_source.h"
 #include "filesystem/rebax_fs.h"
@@ -43,7 +43,7 @@
 #pragma GCC diagnostic ignored "-Wformat-truncation"
 
 #include "exporters/common/export_internal.h"
-#include "exporters/common/native_discovery.h"
+#include "exporters/common/export_native.h"
 
 static int g_build_started;
 static int g_convert_started;

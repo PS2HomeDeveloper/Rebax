@@ -15,9 +15,9 @@
 
 #include <string.h>
 
-#include "core/i18n.h"
+#include "app/i18n.h"
 #include "editor/ui/search_box.h"
-#include "editor/ui/draw_kit.h"
+#include "editor/ui/kit.h"
 #include "editor/ui/font.h"
 #include "editor/ui/icon_atlas.h"
 #include "editor/ui/theme.h"

@@ -19,6 +19,9 @@
 int path_utils_compare_names(const void *a, const void *b);
 int path_utils_compare_names_ci(const void *a, const void *b);
 const char *path_utils_basename(const char *path);
+void path_utils_basename_copy(const char *path, char *out, int out_size);
+void path_utils_basename_no_ext(const char *path, char *out, int out_size);
+const char *path_utils_extension(const char *path);
 int path_utils_has_suffix(const char *path, const char *suffix);
 int path_utils_has_suffix_ci(const char *path, const char *suffix);
 

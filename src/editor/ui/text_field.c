@@ -21,7 +21,8 @@
 #include "editor/ui/shape_provider.h"
 #include "editor/ui/font.h"
 #include "editor/ui/theme.h"
-#include "editor/ui/draw_kit.h"
+#include "editor/ui/common.h"
+#include "editor/ui/kit.h"
 
 #define TEXT_FIELD_CORNER_RADIUS 8
 #define TEXT_FIELD_PADDING 8
@@ -78,13 +79,6 @@ static int utf8_next(const char *text, int index, int len) {
     return index;
 }
 
-static int utf8_prev(const char *text, int index) {
-    if (index <= 0) return 0;
-    index--;
-    while (index > 0 && ((unsigned char)text[index] & 0xC0) == 0x80) index--;
-    return index;
-}
-
 static int text_origin(const char *text, int area_w, int pixel_size) {
     if (text[0] == '\0' || !font_text_is_rtl(text)) return 0;
     int width = font_measure_text(text, FONT_WEIGHT_REGULAR, pixel_size);
@@ -127,7 +121,7 @@ void text_field_update(text_field_t *field, int x, int y, int w, int h,
     }
 
     if (window_key_just_pressed_backspace() && field->cursor_pos > 0) {
-        int start = utf8_prev(field->text, field->cursor_pos);
+        int start = ui_utf8_prev_boundary(field->text, field->cursor_pos);
         memmove(field->text + start,
                 field->text + field->cursor_pos,
                 (size_t)(len - field->cursor_pos + 1));
@@ -144,7 +138,7 @@ void text_field_update(text_field_t *field, int x, int y, int w, int h,
     }
 
     if (window_key_just_pressed_left() && field->cursor_pos > 0) {
-        field->cursor_pos = utf8_prev(field->text, field->cursor_pos);
+        field->cursor_pos = ui_utf8_prev_boundary(field->text, field->cursor_pos);
     }
     if (window_key_just_pressed_right() && field->cursor_pos < len) {
         field->cursor_pos = utf8_next(field->text, field->cursor_pos, len);

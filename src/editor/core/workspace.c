@@ -18,17 +18,17 @@
 #include <string.h>
 #include <stdio.h>
 
-#include "core/i18n.h"
+#include "app/i18n.h"
 #include "editor/core/workspace.h"
 #include "platform/common/window.h"
 #include "editor/ui/theme.h"
-#include "editor/ui/base.h"
+#include "editor/ui/common.h"
 #include "editor/ui/tabs.h"
 #include "editor/ui/layout.h"
-#include "editor/ui/draw_kit.h"
+#include "editor/ui/kit.h"
 #include "editor/ui/dialog.h"
 #include "editor/ui/windows.h"
-#include "editor/panels/settings_page.h"
+#include "editor/screens/settings_page.h"
 #include "editor/panels/scene_tree.h"
 #include "scene/scene_data.h"
 #include "scene/current_scene.h"
@@ -36,8 +36,8 @@
 #include "editor/dialogs/close_scene.h"
 #include "editor/dialogs/context_menu.h"
 #include "editor/dialogs/prompt.h"
-#include "editor/dialogs/image_editor.h"
-#include "editor/panels/file_manager.h"
+#include "editor/resource_editors/image_editor.h"
+#include "editor/dialogs/file_manager.h"
 #include "editor/dialogs/add_node.h"
 #include "editor/panels/file_system.h"
 #include "editor/panels/properties.h"
@@ -46,12 +46,12 @@
 #include "editor/panels/run_controls.h"
 #include "editor/dialogs/ps2_network.h"
 #include "editor/dialogs/emulator_select.h"
-#include "editor/dialogs/settings.h"
-#include "editor/viewport/2d.h"
-#include "editor/viewport/3d.h"
-#include "editor/panels/code_editor.h"
+#include "editor/dialogs/project_settings_dialog.h"
+#include "editor/development/2d/development_2d.h"
+#include "editor/development/3d/development_3d.h"
+#include "editor/development/script/code_editor.h"
 #include "editor/panels/problems.h"
-#include "core/app_state.h"
+#include "app/app_state.h"
 #include "editor/core/autosave.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -673,8 +673,8 @@ void editor_workspace_update(int window_w, int window_h) {
         code_editor_set_active(1);
         code_editor_update(vx, g.view_y, vw, g.view_h);
     } else {
-        if (g_camera_mode == EDITOR_CAMERA_MODE_3D) viewport_3d_update(vx, g.view_y, vw, g.view_h);
-        else viewport_2d_update(vx, g.view_y, vw, g.view_h);
+        if (g_camera_mode == EDITOR_CAMERA_MODE_3D) development_3d_update(vx, g.view_y, vw, g.view_h);
+        else development_2d_update(vx, g.view_y, vw, g.view_h);
     }
     problems_update(g.x, g.bottom_y, g.w, g.bottom_h, TAB_BAR_HEIGHT);
     update_splitters(window_w, window_h, mx, my);
@@ -734,8 +734,8 @@ void editor_workspace_draw(int window_w, int window_h) {
 
     int vx = g.x + 1, vw = g.w - 2;
     if (g_camera_tab == CAMERA_TAB_SCRIPT) code_editor_draw(vx, g.view_y, vw, g.view_h);
-    else if (g_camera_mode == EDITOR_CAMERA_MODE_3D) viewport_3d_draw(vx, g.view_y, vw, g.view_h);
-    else viewport_2d_draw(vx, g.view_y, vw, g.view_h);
+    else if (g_camera_mode == EDITOR_CAMERA_MODE_3D) development_3d_draw(vx, g.view_y, vw, g.view_h);
+    else development_2d_draw(vx, g.view_y, vw, g.view_h);
     ui_kit_mask_bottom_corners(g.x, g.top_y, g.w, g.top_h, 6);
 
     ui_layout_draw_splitter(g_left_width - SPLITTER_THICKNESS / 2, col_top, SPLITTER_THICKNESS, col_h, splitter_visual(SPLITTER_LEFT_RIGHT_COL));

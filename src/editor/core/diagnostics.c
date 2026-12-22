@@ -21,10 +21,10 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include "editor/core/diagnostics.h"
-#include "exporters/common/native_discovery.h"
+#include "exporters/common/export_native.h"
 #include "exporters/modern/modern_exporter.h"
 #include "filesystem/rebax_fs.h"
-#include "filesystem/storage_paths.h"
+#include "filesystem/rebax_paths.h"
 #include "platform/common/window.h"
 #include "project/current_project.h"
 #include "project/project_file.h"

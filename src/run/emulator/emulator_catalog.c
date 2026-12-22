@@ -20,6 +20,7 @@
 #include "run/run_settings.h"
 #include "run/run_mode.h"
 #include "filesystem/rebax_fs.h"
+#include "filesystem/path_utils.h"
 
 static const emulator_info_t g_catalog[] = {
     { "pcsx2", "PCSX2", PROJECT_TYPE_PS2, "pcsx2", 1, 0 },
@@ -74,7 +75,7 @@ static int contains_ci(const char *text, const char *token) {
 
 int emulator_path_matches(const emulator_info_t *emu, const char *path) {
     char base[260];
-    rebax_fs_basename(path, base, sizeof(base));
+    path_utils_basename_copy(path, base, sizeof(base));
     return contains_ci(base, emu->file_token);
 }
 

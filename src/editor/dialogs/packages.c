@@ -13,7 +13,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-#include "core/i18n.h"
+#include "app/i18n.h"
 #include "editor/ui/theme.h"
 #include <stdio.h>
 #include <string.h>
@@ -22,8 +22,8 @@
 #include "packages/package_manager.h"
 #include "run/run_mode.h"
 #include "editor/ui/icon_atlas.h"
-#include "editor/ui/base.h"
-#include "editor/ui/draw_kit.h"
+#include "editor/ui/common.h"
+#include "editor/ui/kit.h"
 #include "editor/ui/dialog.h"
 #include "editor/ui/windows.h"
 #include "editor/ui/scrollbar.h"

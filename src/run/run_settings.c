@@ -17,7 +17,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "run/run_settings.h"
-#include "filesystem/storage_paths.h"
+#include "filesystem/rebax_paths.h"
 #include "filesystem/rebax_fs.h"
 
 #define MAX_PATHS 8

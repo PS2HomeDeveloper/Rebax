@@ -17,17 +17,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "core/i18n.h"
+#include "app/i18n.h"
 #include "editor/dialogs/export.h"
 #include "platform/common/window.h"
 #include "editor/ui/font.h"
 #include "editor/ui/text_field.h"
 #include "editor/ui/theme.h"
-#include "editor/ui/base.h"
+#include "editor/ui/common.h"
 #include "editor/ui/dialog.h"
 #include "editor/ui/windows.h"
-#include "editor/ui/draw_kit.h"
-#include "editor/panels/file_manager.h"
+#include "editor/ui/kit.h"
+#include "editor/dialogs/file_manager.h"
 #include "editor/panels/scene_tabs.h"
 #include "exporters/ps2/ps2_exporter.h"
 #include "exporters/ps1/ps1_exporter.h"
@@ -131,10 +131,6 @@ static void pump_logs(void) {
     while ((line = ps2_export_poll_next_line()) != NULL) push_log(line);
     while ((line = ps1_export_poll_next_line()) != NULL) push_log(line);
 }
-static int project_modern(void) {
-    const project_settings_t *s = current_project_get_settings();
-    return s != NULL && s->type == PROJECT_TYPE_MODERN;
-}
 static int project_allows(int index) {
     const project_settings_t *s = current_project_get_settings();
     if (!s) return 0;
@@ -161,8 +157,8 @@ static void select_default_arches(void) {
     if (g_platforms[g_selected].modern) { for (int i = 0; i < arch_count(); i++) if (package_arch_state(g_platforms[g_selected].package_id, i) == PKG_STATE_INSTALLED) g_arch_mask |= 1u << i; }
 }
 static void select_platform(int index) { g_selected = index; select_default_arches(); snprintf(g_status_text, sizeof(g_status_text), "Ready"); g_error_text[0] = '\0'; }
-static int detail_x(void) { return project_modern() ? 345 : PAD + 14; }
-static int mode_y(void) { return project_modern() ? 440 : 292; }
+static int detail_x(void) { return current_project_is_modern() ? 345 : PAD + 14; }
+static int mode_y(void) { return current_project_is_modern() ? 440 : 292; }
 static int footer_y(void) { return PAGE_H - PAD - btn_h(); }
 static void close_export(void) {
     if (current_status() == 1) { if (g_platforms[g_selected].modern) modern_export_cancel(); else if (g_selected == 5) ps2_export_cancel(); else ps1_export_cancel(); }
@@ -269,7 +265,7 @@ void export_dialog_update(int window_w, int window_h) {
         if (btn_hit(det_id, det_x, fy, mx, my)) { g_details = !g_details; }
         return;
     }
-    if (project_modern()) {
+    if (current_project_is_modern()) {
         for (int i = 0; i < MODERN_COUNT; i++) if (project_allows(i) && ui_point_in_rect(mx, my, dx + PAD + (i % 2) * (CARD_W + CARD_GAP), dy + 82 + (i / 2) * (CARD_H + CARD_GAP), CARD_W, CARD_H)) { select_platform(i); return; }
     }
     if (btn_hit(B_BROWSE, dxx + path_w + 10, dy + 214, mx, my)) { file_manager_open(FILE_MANAGER_ROOT_DEVICE, FILE_MANAGER_MODE_PICK_FOLDER, NULL, 0, on_browse_result, NULL); return; }
@@ -290,7 +286,7 @@ void export_dialog_draw(int window_w, int window_h) {
     int dx, dy; ui_dialog_draw_backdrop(window_w, window_h); { ui_dialog_place(&g_drag, 0, window_w, window_h, PAGE_DEF_W, PAGE_DEF_H, PAGE_DEF_W, PAGE_DEF_H, 44, 1, &dx, &dy, &g_page_w, &g_page_h); }
     ui_dialog_draw_frame(dx, dy, PAGE_W, PAGE_H); ui_dialog_draw_title_left(g_title, g_title_w, g_title_h, dx, dy, 44, PAD);
     ui_dialog_draw_close_button(dx + PAGE_W - PAD - 22, dy + 11, 22);
-    int modern = project_modern();
+    int modern = current_project_is_modern();
     if (modern) {
         draw_text("Platforms", dx + PAD, dy + 56, 13, UI_RGB(UI_COLOR_TEXT_MUTED));
         for (int i = 0; i < MODERN_COUNT; i++) draw_card(dx + PAD + (i % 2) * (CARD_W + CARD_GAP), dy + 82 + (i / 2) * (CARD_H + CARD_GAP), i);

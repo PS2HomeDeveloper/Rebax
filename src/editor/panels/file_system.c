@@ -13,7 +13,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-#include "exporters/common/native_discovery.h"
+#include "exporters/common/export_native.h"
 #include "formats/image_formats.h"
 #include "project/project_rules.h"
 #include "editor/core/output_log.h"
@@ -41,18 +41,18 @@
 #include "editor/ui/file_icons.h"
 #include "filesystem/path_utils.h"
 #include "editor/ui/icon_atlas.h"
-#include "formats/image_decoder.h"
+#include "formats/image_loader.h"
 #include "editor/panels/scene_tabs.h"
 #include "scene/current_scene.h"
 #include "scene/scene_data.h"
-#include "editor/panels/code_editor.h"
+#include "editor/development/script/code_editor.h"
 #include "editor/core/workspace.h"
-#include "editor/viewport/2d.h"
+#include "editor/development/2d/development_2d.h"
 #include "editor/dialogs/context_menu.h"
-#include "editor/ui/base.h"
+#include "editor/ui/common.h"
 #include "editor/dialogs/prompt.h"
-#include "editor/panels/file_manager.h"
-#include "editor/dialogs/image_editor.h"
+#include "editor/dialogs/file_manager.h"
+#include "editor/resource_editors/image_editor.h"
 #include "filesystem/rebax_fs.h"
 #include "filesystem/rebax_fs_tree.h"
 
@@ -176,7 +176,7 @@ static void open_scene_resource(const char *path) {
             if (!scene_tabs_new()) return;
         }
         if (!current_scene_load(path)) return;
-        viewport_2d_focus_scene();
+        development_2d_focus_scene();
     }
     editor_workspace_set_camera_mode((editor_camera_mode_t)dimension);
 }
@@ -455,7 +455,7 @@ static void unique_child(const char *dir, const char *name, char *out, size_t si
 static void copy_into(const char *src, const char *dest_dir) {
     char name[160], target[700];
     struct stat st;
-    rebax_fs_basename(src, name, (int)sizeof(name));
+    path_utils_basename_copy(src, name, (int)sizeof(name));
     if (name[0] == '\0' || stat(src, &st) != 0) return;
     unique_child(dest_dir, name, target, sizeof(target));
     if (!S_ISDIR(st.st_mode) && has_rscene_extension(name)) project_scene_unique_path(dest_dir, name, target, sizeof(target));
@@ -475,7 +475,7 @@ static void on_section_folder_picked(const char *path, void *unused) {
     const char *project = current_project_get_path();
     char name[64], target[700];
     if (path == NULL || project == NULL || g_section_count >= MAX_SECTIONS) return;
-    rebax_fs_basename(path, name, (int)sizeof(name));
+    path_utils_basename_copy(path, name, (int)sizeof(name));
     for (char *p = name; *p; p++) if (strchr("/\\:*?\"<>|", *p) != NULL) *p = '_';
     if (name[0] == '\0' || name[0] == '.') snprintf(name, sizeof(name), "imported");
     snprintf(target, sizeof(target), "%s/%s", project, name);
@@ -484,7 +484,7 @@ static void on_section_folder_picked(const char *path, void *unused) {
     }
     if (!rebax_fs_copy_tree(path, target)) return;
     char dir[160];
-    rebax_fs_basename(target, dir, (int)sizeof(dir));
+    path_utils_basename_copy(target, dir, (int)sizeof(dir));
     add_section(dir, 0);
     save_sections();
     if (!is_expanded(target)) toggle_expanded(target);
@@ -501,7 +501,7 @@ static void on_rename_section(const char *text, void *unused) {
     if (rebax_fs_exists(target)) return;
     if (!rebax_fs_move(g_target_path, target)) return;
     char old[160];
-    rebax_fs_basename(g_target_path, old, (int)sizeof(old));
+    path_utils_basename_copy(g_target_path, old, (int)sizeof(old));
     for (int i = 0; i < g_section_count; i++) {
         if (!g_sections[i].builtin && strcmp(g_sections[i].dir, old) == 0) {
             snprintf(g_sections[i].dir, sizeof(g_sections[i].dir), "%s", text);
@@ -516,7 +516,7 @@ static void on_rename_section(const char *text, void *unused) {
 static void on_remove_section(const char *text, void *unused) {
     (void)text; (void)unused;
     char dir[160];
-    rebax_fs_basename(g_target_path, dir, (int)sizeof(dir));
+    path_utils_basename_copy(g_target_path, dir, (int)sizeof(dir));
     rebax_fs_remove_recursive(g_target_path);
     remove_section_entry(dir);
     g_needs_rebuild = 1;

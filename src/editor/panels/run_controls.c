@@ -15,13 +15,13 @@
 
 #include <stdio.h>
 #include <string.h>
-#include "core/i18n.h"
+#include "app/i18n.h"
 #include "editor/panels/run_controls.h"
 #include "editor/dialogs/packages.h"
 #include "editor/dialogs/ps2_network.h"
 #include "editor/dialogs/emulator_select.h"
-#include "editor/ui/base.h"
-#include "editor/ui/draw_kit.h"
+#include "editor/ui/common.h"
+#include "editor/ui/kit.h"
 #include "editor/ui/icon_atlas.h"
 #include "editor/ui/theme.h"
 #include "platform/common/window.h"

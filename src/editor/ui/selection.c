@@ -16,7 +16,7 @@
 #include <stddef.h>
 
 #include "editor/ui/selection.h"
-#include "editor/ui/base.h"
+#include "editor/ui/common.h"
 
 #define UI_SELECTION_HOVER_ALPHA     0.85
 #define UI_SELECTION_SELECTED_ALPHA   0.45

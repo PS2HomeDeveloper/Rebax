@@ -7,9 +7,9 @@
 #include "run/simulation/sim_world.h"
 #include "project/current_project.h"
 #include "platform/common/window.h"
-#include "editor/ui/draw_kit.h"
-#include "core/i18n.h"
-#include "editor/ui/run_window.h"
+#include "editor/ui/kit.h"
+#include "app/i18n.h"
+#include "run/run_window.h"
 
 static int g_running;
 static int g_paused;

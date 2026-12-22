@@ -20,7 +20,7 @@
 #include <sys/stat.h>
 
 #include "editor/dialogs/project.h"
-#include "core/i18n.h"
+#include "app/i18n.h"
 #include "platform/common/window.h"
 #include "editor/ui/font.h"
 #include "editor/ui/text_field.h"
@@ -32,12 +32,12 @@
 #include "editor/core/project_session.h"
 #include "editor/panels/scene_tabs.h"
 #include "editor/ui/loading_screen.h"
-#include "editor/panels/file_manager.h"
+#include "editor/dialogs/file_manager.h"
 #include "editor/ui/theme.h"
-#include "editor/ui/base.h"
+#include "editor/ui/common.h"
 #include "editor/ui/dialog.h"
 #include "editor/ui/windows.h"
-#include "editor/ui/draw_kit.h"
+#include "editor/ui/kit.h"
 #include "filesystem/path_utils.h"
 #include "filesystem/rebax_fs.h"
 

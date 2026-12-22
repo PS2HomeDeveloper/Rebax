@@ -19,7 +19,7 @@
 #include <string.h>
 
 #include "editor/core/workspace.h"
-#include "editor/panels/code_editor.h"
+#include "editor/development/script/code_editor.h"
 #include "editor/panels/file_system.h"
 #include "editor/panels/scene_tabs.h"
 #include "project/current_project.h"

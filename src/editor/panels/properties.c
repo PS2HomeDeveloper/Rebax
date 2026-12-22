@@ -15,7 +15,7 @@
 
 #include "formats/image_formats.h"
 #include "project/current_project.h"
-#include "core/i18n.h"
+#include "app/i18n.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,15 +23,15 @@
 
 #include "editor/panels/properties.h"
 #include "scene/scene_data.h"
-#include "dev_systems/nodes/runtime/node_registry.h"
+#include "nodes/node_registry.h"
 #include "platform/common/window.h"
 #include "editor/ui/font.h"
 #include "editor/ui/text_field.h"
-#include "editor/panels/file_manager.h"
+#include "editor/dialogs/file_manager.h"
 #include "scene/current_scene.h"
 #include "editor/ui/theme.h"
 #include "editor/ui/scrollbar.h"
-#include "editor/ui/draw_kit.h"
+#include "editor/ui/kit.h"
 #include "filesystem/path_utils.h"
 
 #define ROW_HEIGHT      26

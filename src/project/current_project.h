@@ -25,6 +25,7 @@ void current_project_clear(void);
 const char *current_project_get_path(void);
 
 const project_settings_t *current_project_get_settings(void);
+int current_project_is_modern(void);
 
 int current_project_is_open(void);
 

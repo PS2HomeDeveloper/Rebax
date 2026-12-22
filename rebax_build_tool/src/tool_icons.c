@@ -36,6 +36,7 @@
 #include "libraries/zip/zip_writer.h"
 #include "tool_commands.h"
 #include "tool_common.h"
+#include "filesystem/path_utils.h"
 
 static uint32_t adler32(const unsigned char *p, size_t n) {
     uint32_t a = 1, b = 0;
@@ -267,7 +268,7 @@ static void collect_icon(const char *file_path, void *user_data) {
     if (atlas_length >= sizeof(raw_atlas)) atlas_length = sizeof(raw_atlas) - 1;
     memcpy(raw_atlas, relative, atlas_length);
     raw_atlas[atlas_length] = '\0';
-    rebax_fs_basename_no_ext(file_path, raw_name, (int)sizeof(raw_name));
+    path_utils_basename_no_ext(file_path, raw_name, (int)sizeof(raw_name));
     (void)base;
     sanitize_name(raw_atlas, source->atlas, sizeof(source->atlas));
     sanitize_name(raw_name, source->name, sizeof(source->name));

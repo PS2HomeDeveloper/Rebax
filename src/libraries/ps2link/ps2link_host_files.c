@@ -37,22 +37,11 @@ static host_handle_t g_handles[MAX_HANDLES];
 static char g_root[1024];
 static int g_ping_answered;
 
-static unsigned int get32(const unsigned char *p) {
-    return ((unsigned int)p[0] << 24) | ((unsigned int)p[1] << 16) | ((unsigned int)p[2] << 8) | (unsigned int)p[3];
-}
-
-static void put32(unsigned char *p, unsigned int v) {
-    p[0] = (unsigned char)(v >> 24);
-    p[1] = (unsigned char)(v >> 16);
-    p[2] = (unsigned char)(v >> 8);
-    p[3] = (unsigned char)v;
-}
-
 static int send_response(ps2link_socket_t sock, unsigned int number, const unsigned char *body, int body_size) {
     unsigned char packet[PS2LINK_HEADER_SIZE + 320];
     int size = PS2LINK_HEADER_SIZE + body_size;
     if (body_size > 320) return 0;
-    put32(packet, number);
+    ps2link_put32(packet, number);
     packet[4] = (unsigned char)(size >> 8);
     packet[5] = (unsigned char)size;
     memcpy(packet + PS2LINK_HEADER_SIZE, body, (size_t)body_size);
@@ -61,7 +50,7 @@ static int send_response(ps2link_socket_t sock, unsigned int number, const unsig
 
 static int respond_result(ps2link_socket_t sock, unsigned int number, int result) {
     unsigned char body[4];
-    put32(body, (unsigned int)result);
+    ps2link_put32(body, (unsigned int)result);
     return send_response(sock, number, body, 4);
 }
 
@@ -128,7 +117,7 @@ static int do_open(ps2link_socket_t sock, const unsigned char *payload, int size
     int slot, exists;
     struct stat info;
     if (size < 4 + PS2LINK_PATH_SIZE) return respond_result(sock, PS2LINK_RESPONSE_OPEN, -1);
-    flags = get32(payload);
+    flags = ps2link_get32(payload);
     if (strncmp((const char *)payload + 4, PS2LINK_PING_PATH, sizeof(PS2LINK_PING_PATH)) == 0) {
         slot = allocate_handle();
         if (slot < 0) return respond_result(sock, PS2LINK_RESPONSE_OPEN, -1);
@@ -148,7 +137,7 @@ static int do_open(ps2link_socket_t sock, const unsigned char *payload, int size
 }
 
 static int do_close(ps2link_socket_t sock, const unsigned char *payload, int size) {
-    host_handle_t *handle = size >= 4 ? lookup(get32(payload)) : NULL;
+    host_handle_t *handle = size >= 4 ? lookup(ps2link_get32(payload)) : NULL;
     int result = -1;
     if (handle != NULL) {
         if (handle->kind == KIND_PING) g_ping_answered = 1;
@@ -161,27 +150,27 @@ static int do_close(ps2link_socket_t sock, const unsigned char *payload, int siz
 }
 
 static int do_read(ps2link_socket_t sock, const unsigned char *payload, int size) {
-    host_handle_t *handle = size >= 8 ? lookup(get32(payload)) : NULL;
+    host_handle_t *handle = size >= 8 ? lookup(ps2link_get32(payload)) : NULL;
     unsigned char header[8];
     unsigned char *buffer;
     unsigned int wanted;
     size_t got;
     if (handle == NULL || handle->kind != KIND_FILE) {
-        put32(header, (unsigned int)-1);
-        put32(header + 4, (unsigned int)-1);
+        ps2link_put32(header, (unsigned int)-1);
+        ps2link_put32(header + 4, (unsigned int)-1);
         return send_response(sock, PS2LINK_RESPONSE_READ, header, 8);
     }
-    wanted = get32(payload + 4);
+    wanted = ps2link_get32(payload + 4);
     if (wanted > (1u << 24)) wanted = 1u << 24;
     buffer = (unsigned char *)malloc(wanted ? wanted : 1);
     if (buffer == NULL) {
-        put32(header, (unsigned int)-1);
-        put32(header + 4, (unsigned int)-1);
+        ps2link_put32(header, (unsigned int)-1);
+        ps2link_put32(header + 4, (unsigned int)-1);
         return send_response(sock, PS2LINK_RESPONSE_READ, header, 8);
     }
     got = fread(buffer, 1, wanted, handle->file);
-    put32(header, (unsigned int)got);
-    put32(header + 4, (unsigned int)got);
+    ps2link_put32(header, (unsigned int)got);
+    ps2link_put32(header + 4, (unsigned int)got);
     if (!send_response(sock, PS2LINK_RESPONSE_READ, header, 8) ||
         (got > 0 && !ps2link_socket_send_all(sock, buffer, (int)got))) {
         free(buffer);
@@ -192,8 +181,8 @@ static int do_read(ps2link_socket_t sock, const unsigned char *payload, int size
 }
 
 static int do_write(ps2link_socket_t sock, const unsigned char *payload, int size) {
-    host_handle_t *handle = size >= 8 ? lookup(get32(payload)) : NULL;
-    unsigned int count = size >= 8 ? get32(payload + 4) : 0;
+    host_handle_t *handle = size >= 8 ? lookup(ps2link_get32(payload)) : NULL;
+    unsigned int count = size >= 8 ? ps2link_get32(payload + 4) : 0;
     unsigned char *buffer;
     int result = -1;
     if (count > (1u << 24)) return 0;
@@ -210,12 +199,12 @@ static int do_write(ps2link_socket_t sock, const unsigned char *payload, int siz
 }
 
 static int do_lseek(ps2link_socket_t sock, const unsigned char *payload, int size) {
-    host_handle_t *handle = size >= 12 ? lookup(get32(payload)) : NULL;
+    host_handle_t *handle = size >= 12 ? lookup(ps2link_get32(payload)) : NULL;
     int result = -1;
     if (handle != NULL && handle->kind == KIND_FILE) {
-        int whence = (int)get32(payload + 8);
+        int whence = (int)ps2link_get32(payload + 8);
         int origin = whence == 1 ? SEEK_CUR : (whence == 2 ? SEEK_END : SEEK_SET);
-        if (fseek(handle->file, (long)(int)get32(payload + 4), origin) == 0) result = (int)ftell(handle->file);
+        if (fseek(handle->file, (long)(int)ps2link_get32(payload + 4), origin) == 0) result = (int)ftell(handle->file);
     }
     return respond_result(sock, PS2LINK_RESPONSE_LSEEK, result);
 }
@@ -244,13 +233,13 @@ static int do_getstat(ps2link_socket_t sock, const unsigned char *payload, int s
         mode = (unsigned int)(info.st_mode & 0x07);
         if (S_ISDIR(info.st_mode)) mode |= PS2LINK_MODE_DIRECTORY;
         if (S_ISREG(info.st_mode)) mode |= PS2LINK_MODE_FILE;
-        put32(body + 12, (unsigned int)info.st_size);
+        ps2link_put32(body + 12, (unsigned int)info.st_size);
         fill_time(body + 16, info.st_ctime);
         fill_time(body + 24, info.st_atime);
         fill_time(body + 32, info.st_mtime);
     }
-    put32(body, (unsigned int)result);
-    put32(body + 4, mode);
+    ps2link_put32(body, (unsigned int)result);
+    ps2link_put32(body + 4, mode);
     return send_response(sock, PS2LINK_RESPONSE_GETSTAT, body, (int)sizeof(body));
 }
 
@@ -258,7 +247,7 @@ static int do_unsupported(ps2link_socket_t sock, unsigned int response) {
     if (response == PS2LINK_RESPONSE_READDIR) {
         unsigned char body[4 + 4 + 4 + 4 + 24 + 4 + PS2LINK_PATH_SIZE];
         memset(body, 0, sizeof(body));
-        put32(body, (unsigned int)-1);
+        ps2link_put32(body, (unsigned int)-1);
         return send_response(sock, response, body, (int)sizeof(body));
     }
     return respond_result(sock, response, -1);

@@ -16,11 +16,11 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "core/i18n.h"
+#include "app/i18n.h"
 #include "editor/dialogs/prompt.h"
-#include "editor/ui/base.h"
+#include "editor/ui/common.h"
 #include "editor/ui/dialog.h"
-#include "editor/ui/draw_kit.h"
+#include "editor/ui/kit.h"
 #include "editor/ui/text_field.h"
 #include "editor/ui/scrollbar.h"
 #include "editor/ui/theme.h"

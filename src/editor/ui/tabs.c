@@ -17,9 +17,9 @@
 #include <string.h>
 
 #include "editor/ui/tabs.h"
-#include "editor/ui/base.h"
+#include "editor/ui/common.h"
 #include "editor/ui/theme.h"
-#include "editor/ui/draw_kit.h"
+#include "editor/ui/kit.h"
 
 static void free_cache(ui_tab_cache_t *cache) {
     if (cache->label_tex != NULL) window_destroy_texture(cache->label_tex);

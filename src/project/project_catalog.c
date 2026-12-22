@@ -24,7 +24,7 @@
 #endif
 
 #include "project/project_catalog.h"
-#include "filesystem/storage_paths.h"
+#include "filesystem/rebax_paths.h"
 #include "filesystem/rebax_fs.h"
 #include "project/project_file.h"
 

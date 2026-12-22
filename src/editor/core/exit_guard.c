@@ -17,7 +17,7 @@
 #include "editor/core/exit_guard.h"
 #include "editor/core/workspace.h"
 #include "editor/dialogs/prompt.h"
-#include "editor/panels/code_editor.h"
+#include "editor/development/script/code_editor.h"
 #include "editor/panels/scene_tabs.h"
 #include "platform/common/window.h"
 #include "project/current_project.h"

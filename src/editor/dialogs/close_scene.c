@@ -18,9 +18,9 @@
 #include "editor/dialogs/close_scene.h"
 #include "platform/common/window.h"
 #include "editor/ui/font.h"
-#include "editor/ui/draw_kit.h"
+#include "editor/ui/kit.h"
 #include "editor/ui/theme.h"
-#include "editor/ui/base.h"
+#include "editor/ui/common.h"
 #include "editor/ui/dialog.h"
 #include "editor/ui/windows.h"
 

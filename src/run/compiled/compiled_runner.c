@@ -14,7 +14,7 @@
  */
 
 #include "run/compiled/compiled_runner.h"
-#include "core/i18n.h"
+#include "app/i18n.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,9 +26,9 @@
 #include "exporters/ps2/ps2_exporter.h"
 #include "exporters/modern/modern_exporter.h"
 #include "filesystem/rebax_fs.h"
-#include "filesystem/storage_paths.h"
+#include "filesystem/rebax_paths.h"
 #include "packages/package_manager.h"
-#include "core/engine_settings.h"
+#include "app/engine_settings.h"
 #include "project/current_project.h"
 #include "run/compiled/android_embed.h"
 #include "run/compiled/android_launch.h"

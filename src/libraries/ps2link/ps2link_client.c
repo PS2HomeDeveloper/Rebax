@@ -45,17 +45,6 @@ static ps2link_socket_t g_console = PS2LINK_INVALID_SOCKET;
 static ps2link_socket_t g_request = PS2LINK_INVALID_SOCKET;
 static ps2link_socket_t g_command = PS2LINK_INVALID_SOCKET;
 
-static void put32(unsigned char *p, unsigned int v) {
-    p[0] = (unsigned char)(v >> 24);
-    p[1] = (unsigned char)(v >> 16);
-    p[2] = (unsigned char)(v >> 8);
-    p[3] = (unsigned char)v;
-}
-
-static unsigned int get32(const unsigned char *p) {
-    return ((unsigned int)p[0] << 24) | ((unsigned int)p[1] << 16) | ((unsigned int)p[2] << 8) | (unsigned int)p[3];
-}
-
 static void push_line(const char *text) {
     int slot;
     SDL_LockMutex(g_lock);
@@ -78,7 +67,7 @@ static int send_command(unsigned int number, const unsigned char *body, int body
     unsigned char packet[PS2LINK_HEADER_SIZE + 4 + PS2LINK_PATH_SIZE];
     int size = PS2LINK_HEADER_SIZE + body_size;
     if (body_size > 4 + PS2LINK_PATH_SIZE) return 0;
-    put32(packet, number);
+    ps2link_put32(packet, number);
     packet[4] = (unsigned char)(size >> 8);
     packet[5] = (unsigned char)size;
     if (body_size > 0) memcpy(packet + PS2LINK_HEADER_SIZE, body, (size_t)body_size);
@@ -88,7 +77,7 @@ static int send_command(unsigned int number, const unsigned char *body, int body
 static int send_ping(void) {
     unsigned char body[4 + PS2LINK_PATH_SIZE];
     memset(body, 0, sizeof(body));
-    put32(body, PS2LINK_PING_REGISTERS);
+    ps2link_put32(body, PS2LINK_PING_REGISTERS);
     snprintf((char *)body + 4, PS2LINK_PATH_SIZE, "%s", PS2LINK_PING_PATH);
     return send_command(PS2LINK_COMMAND_DUMPREG, body, (int)sizeof(body));
 }
@@ -98,7 +87,7 @@ static int send_execee(const char *path) {
     size_t length = strlen(path);
     if (length + 1 > 256) return 0;
     memset(body, 0, sizeof(body));
-    put32(body, 1);
+    ps2link_put32(body, 1);
     memcpy(body + 4, path, length + 1);
     return send_command(PS2LINK_COMMAND_EXECEE, body, (int)sizeof(body));
 }
@@ -129,7 +118,7 @@ static int service_request(void) {
     length = (header[4] << 8) | header[5];
     if (length < PS2LINK_HEADER_SIZE || length - PS2LINK_HEADER_SIZE > PS2LINK_MAX_REQUEST_PAYLOAD) return 0;
     if (length > PS2LINK_HEADER_SIZE && !ps2link_socket_receive_all(g_request, payload, length - PS2LINK_HEADER_SIZE)) return 0;
-    return ps2link_host_files_handle(g_request, get32(header), payload, length - PS2LINK_HEADER_SIZE);
+    return ps2link_host_files_handle(g_request, ps2link_get32(header), payload, length - PS2LINK_HEADER_SIZE);
 }
 
 static int pump(int timeout_ms, char *partial, int *partial_size) {

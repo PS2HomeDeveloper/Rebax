@@ -22,8 +22,8 @@
 #include "editor/ui/icon_atlas.h"
 #include "editor/ui/scrollbar.h"
 #include "editor/ui/selection.h"
-#include "editor/ui/base.h"
-#include "editor/ui/draw_kit.h"
+#include "editor/ui/common.h"
+#include "editor/ui/kit.h"
 
 static void ui_tree_free_cache_item(ui_tree_cache_item_t *item) {
     if (item->name_tex != NULL) window_destroy_texture(item->name_tex);

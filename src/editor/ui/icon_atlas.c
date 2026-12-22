@@ -20,7 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "icon_atlas_pages.h"
-#include "filesystem/resources.h"
+#include "filesystem/resource_file.h"
 #include "editor/ui/icon_atlas.h"
 #include "platform/common/window.h"
 #include "editor/ui/theme.h"

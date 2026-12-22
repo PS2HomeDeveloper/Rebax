@@ -19,9 +19,9 @@
 #include <stdio.h>
 
 #include "scene/scene_data.h"
-#include "dev_systems/nodes/runtime/node_registry.h"
+#include "nodes/node_registry.h"
 #include "scene/current_scene.h"
-#include "scene/transform_math.h"
+#include "scene/transform3d.h"
 
 #define SCENE_NAME_MAX 32
 

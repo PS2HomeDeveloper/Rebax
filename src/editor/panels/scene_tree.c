@@ -17,7 +17,7 @@
 #include "scene/scene_data.h"
 #include "editor/ui/tree.h"
 #include "editor/ui/icon_atlas.h"
-#include "dev_systems/nodes/runtime/node_registry.h"
+#include "nodes/node_registry.h"
 #include "editor/panels/properties.h"
 #include "editor/dialogs/add_node.h"
 #include "platform/common/window.h"

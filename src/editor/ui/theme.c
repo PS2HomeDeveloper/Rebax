@@ -10,7 +10,7 @@
 
 #include <string.h>
 
-#include "editor/code/code_syntax.h"
+#include "editor/development/script/code_syntax.h"
 #include "platform/common/system_theme.h"
 #include "platform/common/window.h"
 

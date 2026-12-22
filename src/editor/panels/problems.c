@@ -16,17 +16,17 @@
 #include <stdio.h>
 #include <string.h>
 #include "editor/panels/problems.h"
-#include "editor/panels/code_editor.h"
+#include "editor/development/script/code_editor.h"
 #include "editor/core/diagnostics.h"
 #include "editor/core/output_log.h"
 #include "editor/core/workspace.h"
 #include "editor/dialogs/packages.h"
 #include "run/run_mode.h"
-#include "editor/ui/base.h"
-#include "editor/ui/draw_kit.h"
+#include "editor/ui/common.h"
+#include "editor/ui/kit.h"
 #include "editor/ui/scrollbar.h"
 #include "editor/ui/theme.h"
-#include "core/i18n.h"
+#include "app/i18n.h"
 #include "platform/common/window.h"
 
 #define PROBLEM_ROW_HEIGHT 22

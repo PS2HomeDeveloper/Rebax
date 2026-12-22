@@ -16,7 +16,7 @@
 #ifndef LANG_AST_H
 #define LANG_AST_H
 
-#include "language/language.h"
+#include "language/lang.h"
 
 typedef enum {
     T_EOF, T_INT, T_FLOAT, T_STRING, T_IDENT, T_PUNCT

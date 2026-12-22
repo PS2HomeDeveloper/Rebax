@@ -17,7 +17,7 @@
 
 #include "editor/ui/theme.h"
 #include "editor/ui/scrollbar.h"
-#include "editor/ui/draw_kit.h"
+#include "editor/ui/kit.h"
 #include "platform/common/window.h"
 
 #define SCROLLBAR_MIN_THUMB  18

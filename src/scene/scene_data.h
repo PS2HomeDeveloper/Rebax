@@ -17,7 +17,7 @@
 #define SCENE_DATA_H
 
 #include "node_types.h"
-#include "dev_systems/nodes/runtime/node_registry.h"
+#include "nodes/node_registry.h"
 
 #define SCENE_DATA_MAX_NODES 128
 

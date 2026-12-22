@@ -21,7 +21,7 @@
 #include <sys/stat.h>
 #include <dirent.h>
 #include <unistd.h>
-#include "scene/transform_math.h"
+#include "scene/transform3d.h"
 #include "project/current_project.h"
 #include "exporters/common/export_internal.h"
 #include "exporters/common/node_source.h"
@@ -161,7 +161,7 @@ void export_scene_walk_rscene_files(const char *dir_path, void (*on_file)(const 
     free(names);
 }
 
-#include "dev_systems/nodes/runtime/node_registry.h"
+#include "nodes/node_registry.h"
 #include "stb/image.h"
 
 export_rscene_node_t g_parsed_nodes[EXPORT_MAX_NODES_PER_SCENE];

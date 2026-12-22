@@ -13,15 +13,15 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-#include "core/i18n.h"
+#include "app/i18n.h"
 #include "editor/ui/theme.h"
 #include <stdio.h>
 #include <string.h>
 #include "editor/dialogs/emulator_select.h"
-#include "editor/panels/file_manager.h"
+#include "editor/dialogs/file_manager.h"
 #include "editor/ui/dialog.h"
 #include "editor/ui/windows.h"
-#include "editor/ui/draw_kit.h"
+#include "editor/ui/kit.h"
 #include "platform/common/window.h"
 #include "run/emulator/emulator_catalog.h"
 #include "run/run_mode.h"

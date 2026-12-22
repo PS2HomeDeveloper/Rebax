@@ -58,3 +58,8 @@ void current_project_set_run_mode(const char *mode_id) {
     project_file_save(root, &updated);
     current_project_set(root, &updated);
 }
+
+int current_project_is_modern(void) {
+    const project_settings_t *settings = current_project_get_settings();
+    return settings != NULL && settings->type == PROJECT_TYPE_MODERN;
+}

@@ -16,7 +16,7 @@
 #include <stdio.h>
 #include "editor/core/autosave.h"
 #include "editor/core/output_log.h"
-#include "editor/panels/code_editor.h"
+#include "editor/development/script/code_editor.h"
 #include "editor/panels/scene_tabs.h"
 #include "platform/common/window.h"
 #include "editor/ui/windows.h"

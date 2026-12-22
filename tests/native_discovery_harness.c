@@ -4,7 +4,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "exporters/common/native_discovery.h"
+#include "exporters/common/export_native.h"
 #include "exporters/common/export_internal.h"
 
 export_state_t g_state;
@@ -14,7 +14,7 @@ int g_is_release, g_used_types_count, g_sdk_types_count, g_image_paths_count;
 char g_used_types[EXPORT_MAX_USED_TYPES][64], g_sdk_types[EXPORT_MAX_USED_TYPES][64];
 char g_image_paths[EXPORT_MAX_IMAGE_PATHS][1024];
 export_image_spec_t g_image_specs[EXPORT_MAX_IMAGE_PATHS];
-char g_extra_libs[EXPORT_MAX_EXTRA_FLAGS][160], g_extra_incs[EXPORT_MAX_EXTRA_FLAGS][160];
+char g_extra_libs[EXPORT_MAX_EXTRA_FLAGS][512], g_extra_incs[EXPORT_MAX_EXTRA_FLAGS][512];
 int g_extra_libs_count, g_extra_incs_count, g_needs_image_loader, g_needs_engine_context_stub;
 export_rscene_node_t g_parsed_nodes[EXPORT_MAX_NODES_PER_SCENE];
 int g_parsed_node_count;

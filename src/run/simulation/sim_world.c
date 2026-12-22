@@ -5,7 +5,7 @@
 
 #include "run/simulation/sim_world.h"
 #include "platform/common/window.h"
-#include "formats/image_decoder.h"
+#include "formats/image_loader.h"
 #include "node_sim_registry_generated.h"
 
 #define SIM_MAX_NODES SCENE_DATA_MAX_NODES

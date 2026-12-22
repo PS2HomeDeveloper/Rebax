@@ -16,6 +16,17 @@
 #ifndef PS2LINK_PROTOCOL_H
 #define PS2LINK_PROTOCOL_H
 
+static inline void ps2link_put32(unsigned char *p, unsigned int v) {
+    p[0] = (unsigned char)(v >> 24);
+    p[1] = (unsigned char)(v >> 16);
+    p[2] = (unsigned char)(v >> 8);
+    p[3] = (unsigned char)v;
+}
+
+static inline unsigned int ps2link_get32(const unsigned char *p) {
+    return ((unsigned int)p[0] << 24) | ((unsigned int)p[1] << 16) | ((unsigned int)p[2] << 8) | (unsigned int)p[3];
+}
+
 #define PS2LINK_PORT_REQUEST 0x4711
 #define PS2LINK_PORT_COMMAND 0x4712
 #define PS2LINK_PORT_CONSOLE 0x4712

@@ -254,37 +254,6 @@ void rebax_fs_walk_files(const char *dir_path, rebax_fs_walk_callback_t callback
 
 #endif
 
-void rebax_fs_basename(const char *path, char *out, int out_size) {
-    if (path == NULL || out == NULL || out_size <= 0) return;
-
-    const char *last = path;
-    for (const char *p = path; *p != '\0'; p++) {
-        if (is_path_sep(*p)) last = p + 1;
-    }
-    strncpy(out, last, (size_t)out_size - 1);
-    out[out_size - 1] = '\0';
-}
-
-const char *rebax_fs_extension(const char *path) {
-    if (path == NULL) return NULL;
-    const char *dot = strrchr(path, '.');
-    const char *slash1 = strrchr(path, '/');
-#ifdef _WIN32
-    const char *slash2 = strrchr(path, '\\');
-    if (slash2 != NULL && (slash1 == NULL || slash2 > slash1)) slash1 = slash2;
-#endif
-    if (dot == NULL) return NULL;
-    if (slash1 != NULL && dot < slash1) return NULL;
-    if (dot[1] == '\0') return NULL;
-    return dot + 1;
-}
-
-void rebax_fs_basename_no_ext(const char *path, char *out, int out_size) {
-    rebax_fs_basename(path, out, out_size);
-    char *dot = strrchr(out, '.');
-    if (dot != NULL) *dot = '\0';
-}
-
 int rebax_fs_write_atomic(const char *path, const void *data, size_t size) {
     char temp[1100];
     snprintf(temp, sizeof(temp), "%s.tmp", path);

@@ -17,7 +17,7 @@
 #include <string.h>
 #include "run/device/ps2_link_files.h"
 #include "run/run_settings.h"
-#include "filesystem/storage_paths.h"
+#include "filesystem/rebax_paths.h"
 #include "filesystem/rebax_fs.h"
 
 #define LINK_ELF_NAME "ps2link.elf"

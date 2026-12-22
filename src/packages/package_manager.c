@@ -15,7 +15,7 @@
 
 #define _POSIX_C_SOURCE 200809L
 
-#include "core/i18n.h"
+#include "app/i18n.h"
 #include "packages/package_manager.h"
 
 #include <stdio.h>
@@ -33,8 +33,8 @@
 #include "network/https_client.h"
 #include "network/package_fetch.h"
 #include "filesystem/rebax_fs.h"
-#include "filesystem/storage_paths.h"
-#include "filesystem/resources.h"
+#include "filesystem/rebax_paths.h"
+#include "filesystem/resource_file.h"
 
 #define TOOLCHAINS_URL "https://github.com/PS2HomeDeveloper/Rebax-Toolchains/releases/latest/download"
 #define REBAX_STR2(x) #x

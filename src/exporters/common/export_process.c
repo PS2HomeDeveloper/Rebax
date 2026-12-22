@@ -29,7 +29,7 @@
 #include <signal.h>
 #include <stdint.h>
 #include <sys/stat.h>
-#include "filesystem/storage_paths.h"
+#include "filesystem/rebax_paths.h"
 #include "filesystem/rebax_fs.h"
 #if defined(_WIN32)
 #include <windows.h>

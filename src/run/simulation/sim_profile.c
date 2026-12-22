@@ -3,7 +3,7 @@
 #include <string.h>
 
 #include "run/simulation/sim_profile.h"
-#include "filesystem/resources.h"
+#include "filesystem/resource_file.h"
 
 static void set_defaults(sim_profile_t *profile, const char *id,
                          const char *label, int width, int height,

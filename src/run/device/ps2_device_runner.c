@@ -18,7 +18,7 @@
 #include "run/device/ps2_device_runner.h"
 #include "exporters/ps2/ps2_exporter.h"
 #include "libraries/ps2link/ps2link_client.h"
-#include "filesystem/storage_paths.h"
+#include "filesystem/rebax_paths.h"
 #include "filesystem/rebax_fs.h"
 #include "run/run_settings.h"
 

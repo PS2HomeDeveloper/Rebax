@@ -19,9 +19,9 @@
 
 #include "run/compiled/android_embed.h"
 #include "platform/common/window.h"
-#include "editor/ui/draw_kit.h"
-#include "editor/ui/run_window.h"
-#include "core/i18n.h"
+#include "editor/ui/kit.h"
+#include "run/run_window.h"
+#include "app/i18n.h"
 
 static int g_close_requested;
 static int g_restart_requested;

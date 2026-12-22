@@ -21,7 +21,7 @@
 #include <stdint.h>
 #include "exporters/common/export_internal.h"
 #include "exporters/common/node_source.h"
-#include "formats/image_decoder.h"
+#include "formats/image_loader.h"
 #include "formats/tim/tim_codec.h"
 
 static int export_path_has_ext(const char *path, const char *ext) {

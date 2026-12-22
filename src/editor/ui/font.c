@@ -23,7 +23,7 @@
 #include "editor/ui/font.h"
 #include "editor/ui/text_shaping.h"
 
-#include "filesystem/resources.h"
+#include "filesystem/resource_file.h"
 
 enum { FACE_REGULAR, FACE_BOLD, FACE_MONO, FACE_ARABIC, FACE_ARABIC_BOLD, FACE_COUNT };
 

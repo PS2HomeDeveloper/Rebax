@@ -28,7 +28,7 @@
 
 #include "exporters/common/export_internal.h"
 #include "filesystem/rebax_fs.h"
-#include "filesystem/storage_paths.h"
+#include "filesystem/rebax_paths.h"
 #include "project/current_project.h"
 
 #include "libraries/apk/apk_pack.h"

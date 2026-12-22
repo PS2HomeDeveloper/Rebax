@@ -18,9 +18,9 @@
 
 #include "editor/ui/dialog.h"
 #include "editor/ui/shape_provider.h"
-#include "editor/ui/base.h"
+#include "editor/ui/common.h"
 #include "editor/ui/theme.h"
-#include "editor/ui/draw_kit.h"
+#include "editor/ui/kit.h"
 #include "editor/ui/windows.h"
 
 static window_texture_t *g_backdrop_tex = NULL;
