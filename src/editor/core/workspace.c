@@ -58,6 +58,8 @@
 #include "filesystem/rebax_fs.h"
 #include "project/project_file.h"
 #include "project/current_project.h"
+#include "project/project_workspace.h"
+#include "app/engine_settings.h"
 #include "editor/core/project_session.h"
 
 #define TOOLBAR_HEIGHT 40
@@ -197,12 +199,38 @@ void editor_workspace_activate_script(void) {
     code_editor_set_active(1);
 }
 
-static void layout_file(char *out, size_t cap) {
-    const char *root = current_project_get_path();
-    char meta[1100];
-    out[0] = '\0';
-    if (root == NULL || !project_path_meta(root, meta, sizeof(meta))) return;
-    snprintf(out, cap, "%s/layout.cfg", meta);
+static const char PANEL_LEFT_KEY[] = "panel_left";
+static const char PANEL_RIGHT_KEY[] = "panel_right";
+static const char PANEL_LEFT_SPLIT_KEY[] = "panel_left_split";
+static const char PANEL_RIGHT_SPLIT_KEY[] = "panel_right_split";
+static const char PANEL_BOTTOM_KEY[] = "panel_bottom";
+
+static int panel_value(const char *key, int fallback) {
+    int value = engine_settings_get_int(key, fallback);
+    return value >= 0 && value < 4000 ? value : fallback;
+}
+
+static void panels_restore(void) {
+    g_left_width = panel_value(PANEL_LEFT_KEY, g_left_width);
+    g_right_width = panel_value(PANEL_RIGHT_KEY, g_right_width);
+    g_left_split_y = panel_value(PANEL_LEFT_SPLIT_KEY, g_left_split_y);
+    g_right_split_y = panel_value(PANEL_RIGHT_SPLIT_KEY, g_right_split_y);
+    g_bottom_center_height = panel_value(PANEL_BOTTOM_KEY, g_bottom_center_height);
+}
+
+static void panels_save(void) {
+    int changed = 0;
+    changed |= engine_settings_put_int(PANEL_LEFT_KEY, g_left_width);
+    changed |= engine_settings_put_int(PANEL_RIGHT_KEY, g_right_width);
+    changed |= engine_settings_put_int(PANEL_LEFT_SPLIT_KEY, g_left_split_y);
+    changed |= engine_settings_put_int(PANEL_RIGHT_SPLIT_KEY, g_right_split_y);
+    changed |= engine_settings_put_int(PANEL_BOTTOM_KEY, g_bottom_center_height);
+    if (changed) engine_settings_save();
+}
+
+static unsigned hash_text(unsigned v, const char *text) {
+    for (; text != NULL && *text; text++) v = v * 131u + (unsigned char)*text;
+    return v;
 }
 
 static unsigned layout_signature(void) {
@@ -211,9 +239,13 @@ static unsigned layout_signature(void) {
     v = v * 31u + (unsigned)g_right_split_y;
     v = v * 31u + (unsigned)g_bottom_center_height;
     v = v * 31u + (unsigned)g_camera_tab;
-    const char *script = code_editor_current_path();
-    for (; script != NULL && *script; script++) v = v * 131u + (unsigned char)*script;
-    return v;
+    for (int i = 0; i < scene_tabs_count(); i++) v = hash_text(v * 31u + 1u, scene_tabs_get_path(i));
+    v = v * 31u + (unsigned)(scene_tabs_active_index() + 1);
+    for (int i = 0; i < code_editor_doc_count(); i++) v = hash_text(v * 31u + 2u, code_editor_doc_path(i));
+    v = v * 31u + (unsigned)(code_editor_doc_active() + 1);
+    int line, column;
+    code_editor_doc_caret(code_editor_doc_active(), &line, &column);
+    return v * 31u + (unsigned)line;
 }
 
 static unsigned g_layout_saved_sig;
@@ -221,62 +253,65 @@ static unsigned g_layout_changed_tick;
 static int g_layout_pending;
 
 void editor_workspace_layout_save(void) {
-    char path[1200], text[1800], meta[1100];
-    layout_file(path, sizeof(path));
-    const char *root = current_project_get_path();
-    if (path[0] == '\0' || root == NULL) return;
-    const char *script = code_editor_current_path();
-    size_t root_len = strlen(root);
-    if (script == NULL || strncmp(script, root, root_len) != 0 || script[root_len] != '/') script = NULL;
-    else script += root_len + 1;
-    int n = snprintf(text, sizeof(text), "format=1\nleft=%d\nright=%d\nleft_split=%d\nright_split=%d\nbottom=%d\ntab=%d\nscript=%s\n",
-                     g_left_width, g_right_width, g_left_split_y, g_right_split_y, g_bottom_center_height, (int)g_camera_tab, script != NULL ? script : "");
-    if (n < 0 || n >= (int)sizeof(text)) return;
-    project_path_meta(root, meta, sizeof(meta));
-    rebax_fs_mkdir_p(meta);
-    rebax_fs_write_atomic(path, text, (size_t)n);
+    panels_save();
+    if (!current_project_is_open()) return;
+    const char *scenes[SCENE_TABS_MAX];
+    const char *scripts[PROJECT_WORKSPACE_MAX_SCRIPTS];
+    int lines[PROJECT_WORKSPACE_MAX_SCRIPTS], columns[PROJECT_WORKSPACE_MAX_SCRIPTS];
+    int scene_count = scene_tabs_count();
+    int script_count = code_editor_doc_count();
+    if (scene_count > SCENE_TABS_MAX) scene_count = SCENE_TABS_MAX;
+    if (script_count > PROJECT_WORKSPACE_MAX_SCRIPTS) script_count = PROJECT_WORKSPACE_MAX_SCRIPTS;
+    for (int i = 0; i < scene_count; i++) scenes[i] = scene_tabs_get_path(i);
+    for (int i = 0; i < script_count; i++) {
+        scripts[i] = code_editor_doc_path(i);
+        code_editor_doc_caret(i, &lines[i], &columns[i]);
+    }
+    project_workspace_set_scenes(scenes, scene_count, scene_tabs_active_index());
+    project_workspace_set_scripts(scripts, lines, columns, script_count, code_editor_doc_active());
+    project_workspace_set_tab((int)g_camera_tab);
+    project_workspace_save();
     g_layout_saved_sig = layout_signature();
     g_layout_pending = 0;
 }
 
-void editor_workspace_layout_restore(void) {
-    char path[1200], text[1800];
-    layout_file(path, sizeof(path));
-    if (path[0] == '\0') return;
-    FILE *f = fopen(path, "rb");
-    if (f == NULL) { g_layout_saved_sig = layout_signature(); return; }
-    size_t got = fread(text, 1, sizeof(text) - 1, f);
-    fclose(f);
-    text[got] = '\0';
-    int tab = g_camera_tab;
-    char script[1024] = "";
-    char *save = NULL;
-    for (char *line = strtok_r(text, "\r\n", &save); line != NULL; line = strtok_r(NULL, "\r\n", &save)) {
-        char *eq = strchr(line, '=');
-        if (eq == NULL) continue;
-        *eq = '\0';
-        const char *v = eq + 1;
-        int n = atoi(v);
-        if (strcmp(line, "left") == 0 && n >= 0 && n < 4000) g_left_width = n;
-        else if (strcmp(line, "right") == 0 && n >= 0 && n < 4000) g_right_width = n;
-        else if (strcmp(line, "left_split") == 0 && n >= 0 && n < 4000) g_left_split_y = n;
-        else if (strcmp(line, "right_split") == 0 && n >= 0 && n < 4000) g_right_split_y = n;
-        else if (strcmp(line, "bottom") == 0 && n >= 0 && n < 4000) g_bottom_center_height = n;
-        else if (strcmp(line, "tab") == 0 && n >= 0 && n < CAMERA_TAB_COUNT) tab = n;
-        else if (strcmp(line, "script") == 0) snprintf(script, sizeof(script), "%s", v);
+static void restore_scenes(void) {
+    char path[1200];
+    if (project_workspace_exists()) {
+        for (int i = 0; i < project_workspace_scene_count(); i++)
+            if (project_workspace_scene(i, path, sizeof(path))) file_system_panel_open_scene(path);
+        if (project_workspace_scene(project_workspace_active_scene(), path, sizeof(path))) file_system_panel_open_scene(path);
+        return;
     }
     const char *root = current_project_get_path();
-    if (script[0] != '\0' && root != NULL && strstr(script, "..") == NULL && script[0] != '/' && strchr(script, '\\') == NULL) {
-        char full[1200];
-        snprintf(full, sizeof(full), "%s/%s", root, script);
-        if (rebax_fs_exists(full)) code_editor_open_path(full);
-        else if (tab == CAMERA_TAB_SCRIPT) tab = CAMERA_TAB_3D;
-    } else if (tab == CAMERA_TAB_SCRIPT) tab = CAMERA_TAB_3D;
-    g_camera_tab = (camera_tab_t)tab;
-    if (tab == CAMERA_TAB_3D) g_camera_mode = EDITOR_CAMERA_MODE_3D;
-    else if (tab == CAMERA_TAB_2D) g_camera_mode = EDITOR_CAMERA_MODE_2D;
-    else code_editor_set_active(1);
-    g_layout_saved_sig = layout_signature();
+    snprintf(path, sizeof(path), "%s/%s/main.rscene", root, PROJECT_SCENES_DIR);
+    if (rebax_fs_exists(path)) file_system_panel_open_scene(path);
+}
+
+static void restore_scripts(void) {
+    char path[1200];
+    int line, column;
+    for (int i = 0; i < project_workspace_script_count(); i++) {
+        if (!project_workspace_script(i, path, sizeof(path), &line, &column) || !code_editor_open_path(path)) continue;
+        code_editor_doc_set_caret(code_editor_doc_active(), line, column);
+    }
+    if (project_workspace_script(project_workspace_active_script(), path, sizeof(path), &line, &column)) code_editor_open_path(path);
+}
+
+void editor_workspace_layout_restore(void) {
+    if (!current_project_is_open()) return;
+    restore_scenes();
+    restore_scripts();
+    int tab = project_workspace_tab();
+    if (tab == CAMERA_TAB_SCRIPT && code_editor_doc_count() > 0) {
+        g_camera_tab = CAMERA_TAB_SCRIPT;
+        code_editor_set_active(1);
+    } else if (tab == CAMERA_TAB_2D) {
+        editor_workspace_set_camera_mode(EDITOR_CAMERA_MODE_2D);
+    } else if (tab == CAMERA_TAB_3D) {
+        editor_workspace_set_camera_mode(EDITOR_CAMERA_MODE_3D);
+    }
+    editor_workspace_layout_save();
 }
 
 static void layout_tick(void) {
@@ -501,6 +536,12 @@ static void draw_move_dialog(int window_w, int window_h) {
     }
 }
 
+static int scene_plus_x(const center_geo_t *g) {
+    int limit = g->x + g->w - SCENE_TAB_PLUS_MARGIN - SCENE_TAB_PLUS_SIZE;
+    int x = ui_tabs_end_x(&g_scene_tabs, g->x, g->w - SCENE_TAB_PLUS_SIZE - SCENE_TAB_PLUS_MARGIN * 2) + 4;
+    return x < limit ? x : limit;
+}
+
 static void build_scene_tabs(void) {
     int count = scene_tabs_count();
     for (int i = 0; i < count && i < SCENE_TABS_MAX; i++) {
@@ -618,7 +659,7 @@ void editor_workspace_update(int window_w, int window_h) {
     static int scene_system_initialized = 0;
     ensure_ui_ready();
     fit_layout(window_w, window_h);
-    if (!scene_system_initialized) { scene_system_initialized = 1; scene_tabs_init(); }
+    if (!scene_system_initialized) { scene_system_initialized = 1; panels_restore(); }
     autosave_update();
     layout_tick();
 
@@ -647,7 +688,7 @@ void editor_workspace_update(int window_w, int window_h) {
     if (close_tab >= 0) { request_close_scene_tab(close_tab); return; }
     int clicked_tab = ui_tabs_clicked_index(&g_scene_tabs);
     if (clicked_tab >= 0 && clicked_tab != scene_tabs_active_index()) scene_tabs_switch_to(clicked_tab);
-    int plus_x = g.x + g.w - SCENE_TAB_PLUS_MARGIN - SCENE_TAB_PLUS_SIZE;
+    int plus_x = scene_plus_x(&g);
     if (ui_point_in_rect(mx, my, plus_x - 3, g.scene_y + 3, SCENE_TAB_PLUS_SIZE + 6, SCENE_TAB_PLUS_SIZE + 6) &&
         window_mouse_left_just_pressed()) scene_tabs_new();
 
@@ -724,7 +765,7 @@ void editor_workspace_draw(int window_w, int window_h) {
 
     ui_layout_draw_panel(g.x, g.top_y, g.w, g.top_h, SCENE_TABS_BAR_HEIGHT);
     ui_tabs_draw(&g_scene_tabs, g.x, g.scene_y, g.w - SCENE_TAB_PLUS_SIZE - SCENE_TAB_PLUS_MARGIN * 2);
-    int plus_x = g.x + g.w - SCENE_TAB_PLUS_MARGIN - SCENE_TAB_PLUS_SIZE;
+    int plus_x = scene_plus_x(&g);
     int plus_y = g.scene_y + (SCENE_TABS_BAR_HEIGHT - SCENE_TAB_PLUS_SIZE) / 2;
     if (ui_point_in_rect(window_mouse_x(), window_mouse_y(), plus_x - 3, g.scene_y + 3, SCENE_TAB_PLUS_SIZE + 6, SCENE_TAB_PLUS_SIZE + 6))
         ui_kit_fill_corners(plus_x - 4, plus_y - 4, SCENE_TAB_PLUS_SIZE + 8, SCENE_TAB_PLUS_SIZE + 8, 5, 1, 1, UI_RGB(UI_COLOR_SURFACE_CONTROL), 255);
@@ -793,6 +834,7 @@ void editor_workspace_poll(void) {
 }
 
 void editor_workspace_shutdown(void) {
+    editor_workspace_layout_save();
     problems_shutdown();
     for (int i = 0; i < TOOLBAR_MENU_ITEM_COUNT; i++) if (g_toolbar_menu_tex[i] != NULL) window_destroy_texture(g_toolbar_menu_tex[i]);
     if (g_move_title_tex != NULL) window_destroy_texture(g_move_title_tex);

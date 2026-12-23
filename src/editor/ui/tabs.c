@@ -120,6 +120,16 @@ void ui_tabs_update(ui_tabs_t *tabs, int x, int y, int w) {
     }
 }
 
+int ui_tabs_end_x(const ui_tabs_t *tabs, int x, int w) {
+    int tab_x = x + TABS_LEFT_PAD;
+    if (tabs == NULL || !tabs->ready) return tab_x;
+    for (int i = 0; i < tabs->item_count; i++) {
+        if (tab_x >= x + w) break;
+        tab_x += segment_width(tabs, i) + TABS_GAP;
+    }
+    return tab_x;
+}
+
 void ui_tabs_draw(const ui_tabs_t *tabs, int x, int y, int w) {
     if (tabs == NULL || !tabs->ready || w <= 0) return;
     int tab_x = x + TABS_LEFT_PAD;

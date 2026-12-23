@@ -14,6 +14,7 @@
  */
 
 #include "editor/panels/scene_tree.h"
+#include "editor/panels/scene_tabs.h"
 #include "scene/scene_data.h"
 #include "editor/ui/tree.h"
 #include "editor/ui/icon_atlas.h"
@@ -62,7 +63,7 @@ static void on_node_menu(int id, void *user_data) {
         }
         case NODE_MENU_CUT: scene_data_cut(node); properties_panel_set_selected(-1); break;
         case NODE_MENU_COPY: scene_data_copy(node); break;
-        case NODE_MENU_PASTE: scene_data_paste(node); properties_panel_set_selected(scene_data_get_selected_index()); break;
+        case NODE_MENU_PASTE: scene_tabs_ensure_active(); scene_data_paste(node); properties_panel_set_selected(scene_data_get_selected_index()); break;
         case NODE_MENU_DUPLICATE: scene_data_duplicate(node); properties_panel_set_selected(scene_data_get_selected_index()); break;
         case NODE_MENU_RENAME: prompt_input_open("Rename", scene_data_get_name(node), "Rename", on_rename, NULL); break;
         case NODE_MENU_DELETE: prompt_confirm_open("Delete", "This node and everything under it will be deleted.", "Delete", 1, on_delete, NULL); break;

@@ -498,6 +498,14 @@ void project_center_draw(int window_w, int window_h) {
     }
 }
 
+void project_center_clear_search(void) {
+    if (!g_ready) return;
+    text_field_free(&g_filter);
+    memset(&g_filter, 0, sizeof(g_filter));
+    text_field_init(&g_filter);
+    g_filter_applied[0] = '\0';
+}
+
 void project_center_shutdown(void) {
     destroy_visuals();
     text_field_free(&g_filter);

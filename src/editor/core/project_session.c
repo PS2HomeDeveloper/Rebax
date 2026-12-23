@@ -22,8 +22,9 @@
 #include "editor/development/script/code_editor.h"
 #include "editor/panels/file_system.h"
 #include "editor/panels/scene_tabs.h"
+#include "editor/screens/project_center.h"
 #include "project/current_project.h"
-#include "project/editor_state.h"
+#include "project/project_workspace.h"
 #include "project/project_catalog.h"
 #include "project/project_file.h"
 
@@ -54,16 +55,15 @@ int project_session_open(const char *root, char *error, int error_cap) {
         return 0;
     }
 
-    char last_scene[1200];
-    int has_last = editor_state_load_last_scene(root, last_scene, sizeof(last_scene));
-
     editor_workspace_layout_save();
     code_editor_close_all();
     current_project_set(root, &settings);
+    project_workspace_load(root);
     scene_tabs_shutdown();
     scene_tabs_init();
-    if (has_last) file_system_panel_open_scene(last_scene);
+    file_system_panel_reset();
     editor_workspace_layout_restore();
+    project_center_clear_search();
     project_catalog_add(root);
     return 1;
 }
@@ -75,4 +75,5 @@ void project_session_close(void) {
     scene_tabs_shutdown();
     scene_tabs_init();
     current_project_clear();
+    project_workspace_clear();
 }

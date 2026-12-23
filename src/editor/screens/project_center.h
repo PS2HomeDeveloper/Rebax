@@ -33,6 +33,8 @@ void project_center_layout(int window_w, int window_h,
 
 void project_center_draw(int window_w, int window_h);
 
+void project_center_clear_search(void);
+
 void project_center_shutdown(void);
 
 #endif

@@ -30,6 +30,14 @@ int scene_tabs_get_dirty(int index);
 
 int scene_tabs_new(void);
 
+int scene_tabs_ensure_active(void);
+
+const char *scene_tabs_get_path(int index);
+
+int scene_tabs_find_path(const char *path);
+
+int scene_tabs_active_is_untouched(void);
+
 void scene_tabs_switch_to(int index);
 
 void scene_tabs_close(int index);

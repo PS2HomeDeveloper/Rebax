@@ -22,7 +22,7 @@
 
 #include "scene/current_scene.h"
 #include "filesystem/rebax_fs.h"
-#include "project/editor_state.h"
+#include "app/i18n.h"
 #include "scene/scene_data.h"
 #include "editor/panels/properties.h"
 
@@ -30,15 +30,14 @@
 
 static char g_path[1024] = "";
 static int g_dirty = 0;
-static char g_display_name_buf[128] = "empty";
+static char g_display_name_buf[128] = "New scene";
 
 void current_scene_new(void) {
     scene_data_clear();
     properties_panel_clear_selection();
     g_path[0] = '\0';
     g_dirty = 0;
-    strncpy(g_display_name_buf, "empty", sizeof(g_display_name_buf) - 1);
-    g_display_name_buf[sizeof(g_display_name_buf) - 1] = '\0';
+    snprintf(g_display_name_buf, sizeof(g_display_name_buf), "%s", tr("New scene"));
     scene_history_reset();
 }
 
@@ -85,7 +84,7 @@ const char *current_scene_get_display_name(void) {
         }
     }
 
-    strncpy(g_display_name_buf, "empty", sizeof(g_display_name_buf) - 1);
+    snprintf(g_display_name_buf, sizeof(g_display_name_buf), "%s", tr("New scene"));
     g_display_name_buf[sizeof(g_display_name_buf) - 1] = '\0';
     return g_display_name_buf;
 }
@@ -109,7 +108,6 @@ int current_scene_save_as(const char *path) {
     g_path[sizeof(g_path) - 1] = '\0';
     g_dirty = 0;
     scene_history_mark_saved();
-    editor_state_note_scene(g_path);
     return 1;
 }
 
@@ -144,7 +142,6 @@ int current_scene_load(const char *path) {
     g_path[sizeof(g_path) - 1] = '\0';
     g_dirty = 0;
     scene_history_reset();
-    editor_state_note_scene(g_path);
     return 1;
 }
 
@@ -157,5 +154,4 @@ void current_scene_restore_state(const char *path, int dirty) {
     }
     g_dirty = dirty;
     scene_history_reset();
-    if (g_path[0] != '\0') editor_state_note_scene(g_path);
 }

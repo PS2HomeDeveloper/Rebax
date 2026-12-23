@@ -2876,6 +2876,39 @@ int code_editor_open_path(const char *path) {
     return 1;
 }
 
+int code_editor_doc_count(void) { return g_doc_count; }
+
+int code_editor_doc_active(void) { return g_doc_active; }
+
+const char *code_editor_doc_path(int index) {
+    return index >= 0 && index < g_doc_count ? g_docs[index]->path : "";
+}
+
+void code_editor_doc_caret(int index, int *line, int *column) {
+    *line = 1;
+    *column = 1;
+    if (index < 0 || index >= g_doc_count) return;
+    doc_t *doc = g_docs[index];
+    *line = cursor_line(doc) + 1;
+    *column = visual_column(doc, doc->cursor) + 1;
+}
+
+void code_editor_doc_set_caret(int index, int line, int column) {
+    if (index < 0 || index >= g_doc_count) return;
+    doc_t *doc = g_docs[index];
+    int total = code_buffer_line_count(&doc->buf);
+    if (line < 1) line = 1;
+    if (line > total) line = total;
+    size_t start = code_buffer_line_start(&doc->buf, line - 1);
+    size_t end = code_buffer_line_end(&doc->buf, line - 1);
+    size_t position = column > 1 ? position_for_column(doc, line - 1, column - 1) : start;
+    if (position > end) position = end;
+    doc->cursor = doc->anchor = position;
+    doc->preferred_col = -1;
+    int top = (line - 1) * g_line_h - g_view_h / 3;
+    doc->scroll_y = top > 0 ? top : 0;
+}
+
 void code_editor_goto(int line, int column) {
     doc_t *doc;
     int total;

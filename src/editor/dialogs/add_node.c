@@ -17,6 +17,7 @@
 #include <stddef.h>
 
 #include "editor/dialogs/add_node.h"
+#include "editor/panels/scene_tabs.h"
 #include "scene/scene_data.h"
 #include "platform/common/window.h"
 #include "editor/ui/kit.h"
@@ -185,7 +186,7 @@ void add_node_dialog_update(int window_w, int window_h) {
         g_last_act_tick = dbl ? 0 : now;
         if (dbl) {
             const node_registry_entry_t *entry = node_registry_get_by_index(g_selected_index);
-            if (entry != NULL) scene_data_add_node(entry->type, entry->name);
+            if (entry != NULL) { scene_tabs_ensure_active(); scene_data_add_node(entry->type, entry->name); }
             g_is_open = 0;
             window_stop_text_input();
             return;
@@ -206,6 +207,7 @@ void add_node_dialog_update(int window_w, int window_h) {
                    && my >= buttons_y && my < buttons_y + UI_KIT_BUTTON_H) {
             const node_registry_entry_t *entry = node_registry_get_by_index(g_selected_index);
             if (entry != NULL) {
+                scene_tabs_ensure_active();
                 scene_data_add_node(entry->type, entry->name);
             }
             g_is_open = 0;

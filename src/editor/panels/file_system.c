@@ -36,6 +36,7 @@
 #include "platform/common/window.h"
 #include "editor/ui/text_field.h"
 #include "project/current_project.h"
+#include "project/project_workspace.h"
 #include "editor/ui/theme.h"
 #include "editor/ui/tree.h"
 #include "editor/ui/file_icons.h"
@@ -170,11 +171,11 @@ static int scene_default_dimension(const char *path) {
 
 static void open_scene_resource(const char *path) {
     int dimension = scene_default_dimension(path);
-    const char *active_path = current_scene_get_path();
-    if (active_path == NULL || strcmp(active_path, path) != 0) {
-        if (scene_data_get_node_count() > 0 || current_scene_is_dirty()) {
-            if (!scene_tabs_new()) return;
-        }
+    int open_index = scene_tabs_find_path(path);
+    if (open_index >= 0) {
+        scene_tabs_switch_to(open_index);
+    } else {
+        if (!scene_tabs_active_is_untouched() && !scene_tabs_new()) return;
         if (!current_scene_load(path)) return;
         development_2d_focus_scene();
     }
@@ -384,11 +385,6 @@ static void on_menu_choice(int id, void *user_data) {
     }
 }
 
-static void sections_path(char *out, size_t size) {
-    const char *project = current_project_get_path();
-    snprintf(out, size, "%s/sections.cfg", project ? project : "");
-}
-
 static void add_section(const char *dir, int builtin) {
     if (g_section_count >= MAX_SECTIONS) return;
     for (int i = 0; i < g_section_count; i++) if (strcmp(g_sections[i].dir, dir) == 0) return;
@@ -405,25 +401,18 @@ static void load_sections(void) {
     add_section("source", 1);
     add_section("scenes", 1);
     if (current_project_get_path() == NULL) return;
-    char path[700];
-    sections_path(path, sizeof(path));
-    FILE *file = fopen(path, "r");
-    if (file == NULL) return;
-    char line[128];
-    while (fgets(line, sizeof(line), file) != NULL) {
-        line[strcspn(line, "\r\n")] = '\0';
-        if (valid_name(line)) add_section(line, 0);
+    for (int i = 0; i < project_workspace_section_count(); i++) {
+        const char *dir = project_workspace_section(i);
+        if (valid_name(dir)) add_section(dir, 0);
     }
-    fclose(file);
 }
 
 static void save_sections(void) {
-    char path[700];
-    sections_path(path, sizeof(path));
-    FILE *file = fopen(path, "w");
-    if (file == NULL) return;
-    for (int i = 0; i < g_section_count; i++) if (!g_sections[i].builtin) fprintf(file, "%s\n", g_sections[i].dir);
-    fclose(file);
+    const char *dirs[MAX_SECTIONS];
+    int count = 0;
+    for (int i = 0; i < g_section_count; i++) if (!g_sections[i].builtin) dirs[count++] = g_sections[i].dir;
+    project_workspace_set_sections(dirs, count);
+    project_workspace_save();
 }
 
 static void remove_section_entry(const char *dir) {
@@ -479,7 +468,7 @@ static void on_section_folder_picked(const char *path, void *unused) {
     for (char *p = name; *p; p++) if (strchr("/\\:*?\"<>|", *p) != NULL) *p = '_';
     if (name[0] == '\0' || name[0] == '.') snprintf(name, sizeof(name), "imported");
     snprintf(target, sizeof(target), "%s/%s", project, name);
-    for (int i = 2; (rebax_fs_exists(target) || strcmp(name, "sections.cfg") == 0) && i < 1000; i++) {
+    for (int i = 2; rebax_fs_exists(target) && i < 1000; i++) {
         snprintf(target, sizeof(target), "%s/%.56s_%d", project, name, i);
     }
     if (!rebax_fs_copy_tree(path, target)) return;
@@ -960,6 +949,14 @@ void file_system_panel_draw(int x, int y, int w, int h) {
     text_field_draw(&g_search_field, search_field_x, search_field_y, search_field_w, SEARCH_HEIGHT, 13);
     icon_atlas_draw(ICON_more, more_x, toolbar_icon_y, UI_TREE_ICON_SIZE);
     ui_tree_draw(&g_tree, x, y + TOOLBAR_HEIGHT + 4, w, h - TOOLBAR_HEIGHT - 4);
+}
+
+void file_system_panel_reset(void) {
+    g_expanded_count = 0;
+    g_selected_path[0] = '\0';
+    g_last_click_path[0] = '\0';
+    g_last_click_remaining = 0.0f;
+    g_needs_rebuild = 1;
 }
 
 void file_system_panel_shutdown(void) {

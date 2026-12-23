@@ -80,9 +80,8 @@ static void activate_tab(int index) {
 }
 
 void scene_tabs_init(void) {
-    g_tab_count = 1;
-    g_active_index = 0;
-    memset(&g_tabs[0], 0, sizeof(scene_tab_t));
+    g_tab_count = 0;
+    g_active_index = -1;
     current_scene_new();
 }
 
@@ -107,9 +106,6 @@ int scene_tabs_get_dirty(int index) {
 }
 
 int scene_tabs_new(void) {
-    if (scene_data_get_node_count() == 0 && !current_scene_is_dirty()) {
-        return 0;
-    }
     if (g_tab_count >= SCENE_TABS_MAX) return 0;
 
     park_active_tab();
@@ -120,6 +116,29 @@ int scene_tabs_new(void) {
     current_scene_new();
     g_active_index = new_index;
     return 1;
+}
+
+int scene_tabs_ensure_active(void) {
+    return g_active_index >= 0 || scene_tabs_new();
+}
+
+const char *scene_tabs_get_path(int index) {
+    if (index == g_active_index) return current_scene_get_path();
+    if (index < 0 || index >= g_tab_count) return NULL;
+    return g_tabs[index].path;
+}
+
+int scene_tabs_find_path(const char *path) {
+    if (path == NULL) return -1;
+    for (int i = 0; i < g_tab_count; i++) {
+        const char *tab_path = scene_tabs_get_path(i);
+        if (tab_path != NULL && strcmp(tab_path, path) == 0) return i;
+    }
+    return -1;
+}
+
+int scene_tabs_active_is_untouched(void) {
+    return g_active_index >= 0 && current_scene_get_path() == NULL && scene_data_get_node_count() == 0 && !current_scene_is_dirty();
 }
 
 void scene_tabs_switch_to(int index) {
@@ -142,9 +161,7 @@ void scene_tabs_close(int index) {
     g_tab_count--;
 
     if (g_tab_count == 0) {
-        g_tab_count = 1;
-        g_active_index = 0;
-        memset(&g_tabs[0], 0, sizeof(scene_tab_t));
+        g_active_index = -1;
         current_scene_new();
         return;
     }
@@ -166,8 +183,9 @@ void scene_tabs_shutdown(void) {
     g_active_index = -1;
 }
 
-static void unique_scene_path(const char *display_name, char *out, size_t size) {
+static void unique_scene_path(const char *display_name, int has_nodes, char *out, size_t size) {
     char clean[128];
+    if (!has_nodes) display_name = "scene";
     size_t n = 0;
     for (const char *p = display_name; *p != '\0' && n < sizeof(clean) - 1; p++) {
         char c = *p;
@@ -188,9 +206,9 @@ static int save_tabs(int create_files) {
         if (i == g_active_index) {
             if (current_scene_get_path() != NULL) {
                 if (current_scene_is_dirty() && current_scene_save()) saved++;
-            } else if (create_files && scene_data_get_node_count() > 0) {
+            } else if (create_files) {
                 char path[1600];
-                unique_scene_path(current_scene_get_display_name(), path, sizeof(path));
+                unique_scene_path(current_scene_get_display_name(), scene_data_get_node_count() > 0, path, sizeof(path));
                 if (current_scene_save_as(path)) saved++;
             }
             continue;
@@ -199,9 +217,8 @@ static int save_tabs(int create_files) {
         if (t->buffer == NULL || t->buffer[0] == '\0') continue;
         if (t->path == NULL) {
             if (!create_files) continue;
-            if (strstr(t->buffer, "[node ") == NULL) continue;
             char path[1600];
-            unique_scene_path(t->display_name, path, sizeof(path));
+            unique_scene_path(t->display_name, strstr(t->buffer, "[node ") != NULL, path, sizeof(path));
             t->path = strdup(path);
         } else if (!t->dirty) {
             continue;

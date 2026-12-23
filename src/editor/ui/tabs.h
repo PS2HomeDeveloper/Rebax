@@ -65,6 +65,7 @@ void ui_tabs_set_selected(ui_tabs_t *tabs, int index);
 int ui_tabs_clicked_index(const ui_tabs_t *tabs);
 int ui_tabs_close_clicked_index(const ui_tabs_t *tabs);
 void ui_tabs_update(ui_tabs_t *tabs, int x, int y, int w);
+int ui_tabs_end_x(const ui_tabs_t *tabs, int x, int w);
 void ui_tabs_draw(const ui_tabs_t *tabs, int x, int y, int w);
 void ui_tabs_shutdown(ui_tabs_t *tabs);
 

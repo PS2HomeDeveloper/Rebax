@@ -18,6 +18,7 @@
 
 void file_system_panel_update(int x, int y, int w, int h);
 void file_system_panel_draw(int x, int y, int w, int h);
+void file_system_panel_reset(void);
 void file_system_panel_shutdown(void);
 
 void file_system_panel_open_scene(const char *path);

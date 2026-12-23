@@ -145,6 +145,8 @@ static void ensure_ready(void) {
 void project_dialog_open(void) {
     ui_dialog_drag_reset(&g_drag);
     ensure_ready();
+    text_field_free(&g_name_field);
+    text_field_init(&g_name_field);
     g_scene_switch_blocked = 0;
     g_create_error = NULL;
     g_last_name[0] = g_last_path[0] = '\0';

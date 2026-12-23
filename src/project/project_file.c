@@ -20,6 +20,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "filesystem/config_file.h"
 #include "filesystem/rebax_fs.h"
 
 #define REBAX_STR2(x) #x
@@ -120,43 +121,39 @@ static void folder_name(const char *root, char *out, size_t cap) {
     snprintf(out, cap, "%s", slash != NULL ? slash + 1 : root);
 }
 
+typedef struct {
+    project_settings_t *settings;
+    int saw_type;
+    int bad;
+} load_context_t;
+
+static void on_project_line(const char *key, const char *value, void *user) {
+    load_context_t *ctx = (load_context_t *)user;
+    project_settings_t *s = ctx->settings;
+    if (strcmp(key, "project_format") == 0) s->format = atoi(value);
+    else if (strcmp(key, "name") == 0) snprintf(s->name, sizeof(s->name), "%s", value);
+    else if (strcmp(key, "game_name") == 0) snprintf(s->game_name, sizeof(s->game_name), "%s", value);
+    else if (strcmp(key, "engine_version") == 0) snprintf(s->engine_version, sizeof(s->engine_version), "%s", value);
+    else if (strcmp(key, "project_type") == 0) { if (!project_type_parse(value, &s->type)) ctx->bad = 1; ctx->saw_type = 1; }
+    else if (strcmp(key, "dev_system") == 0) { if (!dev_system_parse(value, &s->dev_system)) ctx->bad = 1; }
+    else if (strcmp(key, "platforms") == 0) s->platforms = project_platforms_parse(value);
+    else if (strcmp(key, "display_width") == 0) s->display_width = atoi(value);
+    else if (strcmp(key, "display_height") == 0) s->display_height = atoi(value);
+    else if (strcmp(key, "run_mode") == 0) snprintf(s->run_mode, sizeof(s->run_mode), "%s", value);
+    else if (strcmp(key, "autosave_seconds") == 0) { int v = atoi(value); s->autosave_seconds = (v >= 10 && v <= 86400) ? v : 0; }
+}
+
 int project_file_load(const char *root, project_settings_t *s, char *error, int error_cap) {
     if (root == NULL || !is_dir(root)) { set_error(error, error_cap, "The project folder is unavailable."); return 0; }
-
     char path[1100];
     snprintf(path, sizeof(path), "%s/%s", root, PROJECT_FILE_NAME);
-    FILE *f = fopen(path, "rb");
-    if (f == NULL) { set_error(error, error_cap, "This folder is not a Rebax project."); return 0; }
-    char *text = malloc(FILE_MAX + 1);
-    if (text == NULL) { fclose(f); set_error(error, error_cap, "Out of memory."); return 0; }
-    size_t got = fread(text, 1, FILE_MAX + 1, f);
-    fclose(f);
-    if (got > FILE_MAX) { free(text); set_error(error, error_cap, "This project file is damaged."); return 0; }
-    text[got] = '\0';
-
     project_settings_defaults(s, "", PROJECT_TYPE_MODERN, DEV_SYSTEM_NODES);
     s->format = 0;
-    int saw_type = 0, bad = 0;
-    char *save = NULL;
-    for (char *line = strtok_r(text, "\r\n", &save); line != NULL; line = strtok_r(NULL, "\r\n", &save)) {
-        char *eq = strchr(line, '=');
-        if (eq == NULL) continue;
-        *eq = '\0';
-        const char *key = line, *value = eq + 1;
-        if (strcmp(key, "project_format") == 0) s->format = atoi(value);
-        else if (strcmp(key, "name") == 0) snprintf(s->name, sizeof(s->name), "%s", value);
-        else if (strcmp(key, "game_name") == 0) snprintf(s->game_name, sizeof(s->game_name), "%s", value);
-        else if (strcmp(key, "engine_version") == 0) snprintf(s->engine_version, sizeof(s->engine_version), "%s", value);
-        else if (strcmp(key, "project_type") == 0) { if (!project_type_parse(value, &s->type)) bad = 1; saw_type = 1; }
-        else if (strcmp(key, "dev_system") == 0) { if (!dev_system_parse(value, &s->dev_system)) bad = 1; }
-        else if (strcmp(key, "platforms") == 0) s->platforms = project_platforms_parse(value);
-        else if (strcmp(key, "display_width") == 0) s->display_width = atoi(value);
-        else if (strcmp(key, "display_height") == 0) s->display_height = atoi(value);
-        else if (strcmp(key, "run_mode") == 0) { snprintf(s->run_mode, sizeof(s->run_mode), "%s", value); }
-        else if (strcmp(key, "autosave_seconds") == 0) { int v = atoi(value); s->autosave_seconds = (v >= 10 && v <= 86400) ? v : 0; }
-    }
-    free(text);
-
+    load_context_t ctx = { s, 0, 0 };
+    int status = config_file_read(path, FILE_MAX, on_project_line, &ctx);
+    if (status == CONFIG_FILE_MISSING) { set_error(error, error_cap, "This folder is not a Rebax project."); return 0; }
+    if (status == CONFIG_FILE_TOO_LARGE) { set_error(error, error_cap, "This project file is damaged."); return 0; }
+    int saw_type = ctx.saw_type, bad = ctx.bad;
     if (bad) { set_error(error, error_cap, "This project file is damaged."); return 0; }
     if (s->format > PROJECT_FORMAT_VERSION) { set_error(error, error_cap, "This project was made by a newer version of Rebax Engine."); return 0; }
     if (s->format != PROJECT_FORMAT_VERSION || !saw_type) { set_error(error, error_cap, "This is not a valid Rebax project."); return 0; }

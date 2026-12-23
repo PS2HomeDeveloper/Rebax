@@ -1,8 +1,8 @@
 /*
  *  ____  _____ ____    _    __  __
  * |  _ \| ____| __ )  / \   \ \/ /
- * | |_) | _| | _ \ / _ \   \  /
- * |  _ <| |___| |_) / ___ \  /  \
+ * | |_) |  _| |  _ \ / _ \   \  / 
+ * |  _ <| |___| |_) / ___ \  /  \ 
  * |_| \_\_____|____/_/   \_\/_/\_\
  *
  * Rebax Engine
@@ -16,58 +16,11 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+
 #include "run/run_settings.h"
-#include "filesystem/rebax_paths.h"
-#include "filesystem/rebax_fs.h"
+#include "app/engine_settings.h"
 
-#define MAX_PATHS 8
-
-static int g_loaded = 0;
-static char g_address[64] = "192.168.0.10";
-static int g_configured = 0;
-static char g_emulator[PROJECT_TYPE_COUNT][32];
-static char g_path_id[MAX_PATHS][32];
-static char g_path_value[MAX_PATHS][900];
-
-static void file_path(char *out, int size) { snprintf(out, size, "%s/run_settings.cfg", rebax_editor_dir()); }
-
-static void store_path(const char *emulator_id, const char *path);
-
-static void load(void) {
-    if (g_loaded) return;
-    g_loaded = 1;
-    char path[1100];
-    file_path(path, sizeof(path));
-    FILE *f = fopen(path, "r");
-    if (!f) return;
-    char line[1000];
-    while (fgets(line, sizeof(line), f)) {
-        size_t n = strlen(line);
-        while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = '\0';
-        char *eq = strchr(line, '=');
-        if (!eq) continue;
-        *eq = '\0';
-        const char *key = line, *val = eq + 1;
-        if (strcmp(key, "ps2_address") == 0 && run_settings_valid_address(val)) snprintf(g_address, sizeof(g_address), "%s", val);
-        else if (strcmp(key, "ps2_configured") == 0) g_configured = atoi(val) ? 1 : 0;
-        else if (strcmp(key, "emulator_ps2") == 0) snprintf(g_emulator[PROJECT_TYPE_PS2], sizeof(g_emulator[0]), "%s", val);
-        else if (strcmp(key, "emulator_ps1") == 0) snprintf(g_emulator[PROJECT_TYPE_PS1], sizeof(g_emulator[0]), "%s", val);
-        else if (strncmp(key, "path_", 5) == 0) store_path(key + 5, val);
-    }
-    fclose(f);
-}
-
-static void save(void) {
-    rebax_fs_mkdir_p(rebax_editor_dir());
-    char path[1100];
-    file_path(path, sizeof(path));
-    char text[MAX_PATHS * 960 + 512];
-    int n = snprintf(text, sizeof(text), "ps2_address=%s\nps2_configured=%d\nemulator_ps2=%s\nemulator_ps1=%s\n",
-                     g_address, g_configured, g_emulator[PROJECT_TYPE_PS2], g_emulator[PROJECT_TYPE_PS1]);
-    for (int i = 0; i < MAX_PATHS && n < (int)sizeof(text) - 960; i++)
-        if (g_path_id[i][0] && g_path_value[i][0]) n += snprintf(text + n, sizeof(text) - n, "path_%s=%s\n", g_path_id[i], g_path_value[i]);
-    rebax_fs_write_atomic(path, text, (size_t)n);
-}
+#define DEFAULT_ADDRESS "192.168.0.10"
 
 int run_settings_valid_address(const char *address) {
     int parts = 0, value = 0, digits = 0;
@@ -83,51 +36,48 @@ int run_settings_valid_address(const char *address) {
     return parts == 4;
 }
 
-const char *run_settings_ps2_address(void) { load(); return g_address; }
-
-void run_settings_set_ps2_address(const char *address) {
-    load();
-    if (!run_settings_valid_address(address)) return;
-    snprintf(g_address, sizeof(g_address), "%s", address);
-    save();
+const char *run_settings_ps2_address(void) {
+    const char *address = engine_settings_get_text("ps2_address", DEFAULT_ADDRESS);
+    return run_settings_valid_address(address) ? address : DEFAULT_ADDRESS;
 }
 
-int run_settings_ps2_configured(void) { load(); return g_configured; }
+void run_settings_set_ps2_address(const char *address) {
+    if (!run_settings_valid_address(address)) return;
+    engine_settings_set_text("ps2_address", address);
+}
 
-void run_settings_set_ps2_configured(int configured) { load(); g_configured = configured ? 1 : 0; save(); }
+int run_settings_ps2_configured(void) { return engine_settings_get_int("ps2_configured", 0) ? 1 : 0; }
+
+void run_settings_set_ps2_configured(int configured) { engine_settings_set_int("ps2_configured", configured ? 1 : 0); }
+
+static const char *emulator_key(project_type_t system) {
+    if (system == PROJECT_TYPE_PS2) return "emulator_ps2";
+    if (system == PROJECT_TYPE_PS1) return "emulator_ps1";
+    return NULL;
+}
 
 const char *run_settings_emulator_id(project_type_t system) {
-    load();
-    if (system < 0 || system >= PROJECT_TYPE_COUNT) return "";
-    return g_emulator[system];
+    const char *key = emulator_key(system);
+    return key != NULL ? engine_settings_get_text(key, "") : "";
 }
 
 void run_settings_set_emulator_id(project_type_t system, const char *id) {
-    load();
-    if (system < 0 || system >= PROJECT_TYPE_COUNT) return;
-    snprintf(g_emulator[system], sizeof(g_emulator[0]), "%s", id ? id : "");
-    save();
+    const char *key = emulator_key(system);
+    if (key != NULL) engine_settings_set_text(key, id != NULL ? id : "");
+}
+
+static void path_key(const char *emulator_id, char *out, size_t size) {
+    snprintf(out, size, "path_%.30s", emulator_id != NULL ? emulator_id : "");
 }
 
 const char *run_settings_emulator_path(const char *emulator_id) {
-    load();
-    for (int i = 0; i < MAX_PATHS; i++) if (g_path_id[i][0] && strcmp(g_path_id[i], emulator_id) == 0) return g_path_value[i];
-    return "";
-}
-
-static void store_path(const char *emulator_id, const char *path) {
-    int slot = -1;
-    for (int i = 0; i < MAX_PATHS; i++) {
-        if (g_path_id[i][0] && strcmp(g_path_id[i], emulator_id) == 0) { slot = i; break; }
-        if (slot < 0 && !g_path_id[i][0]) slot = i;
-    }
-    if (slot < 0) return;
-    snprintf(g_path_id[slot], sizeof(g_path_id[0]), "%s", emulator_id);
-    snprintf(g_path_value[slot], sizeof(g_path_value[0]), "%s", path ? path : "");
+    char key[48];
+    path_key(emulator_id, key, sizeof(key));
+    return engine_settings_get_text(key, "");
 }
 
 void run_settings_set_emulator_path(const char *emulator_id, const char *path) {
-    load();
-    store_path(emulator_id, path);
-    save();
+    char key[48];
+    path_key(emulator_id, key, sizeof(key));
+    engine_settings_set_text(key, path != NULL ? path : "");
 }

@@ -34,4 +34,11 @@ void engine_settings_set_theme(const char *id);
 void engine_settings_set_run_window(const char *id);
 int engine_settings_run_inside_editor(void);
 
+const char *engine_settings_get_text(const char *key, const char *fallback);
+int engine_settings_get_int(const char *key, int fallback);
+int engine_settings_put_text(const char *key, const char *value);
+int engine_settings_put_int(const char *key, int value);
+void engine_settings_set_text(const char *key, const char *value);
+void engine_settings_set_int(const char *key, int value);
+
 #endif
