@@ -23,7 +23,12 @@ typedef enum {
     CLOSE_SCENE_RESULT_CANCEL
 } close_scene_result_t;
 
-void close_scene_dialog_open(int tab_index);
+typedef enum {
+    CLOSE_SCENE_TARGET_SCENE,
+    CLOSE_SCENE_TARGET_SCRIPT
+} close_scene_target_t;
+
+void close_scene_dialog_open(close_scene_target_t target, int tab_index);
 
 int close_scene_dialog_is_open(void);
 
@@ -32,7 +37,7 @@ int close_scene_dialog_get_tab_index(void);
 void close_scene_dialog_update(int window_w, int window_h);
 void close_scene_dialog_draw(int window_w, int window_h);
 
-close_scene_result_t close_scene_dialog_consume_result(void);
+close_scene_result_t close_scene_dialog_consume_result(close_scene_target_t target);
 
 void close_scene_dialog_shutdown(void);
 

@@ -26,11 +26,11 @@ int code_editor_doc_active(void);
 const char *code_editor_doc_path(int index);
 void code_editor_doc_caret(int index, int *line, int *column);
 void code_editor_doc_set_caret(int index, int line, int column);
-const char *code_editor_current_title(void);
 int code_editor_is_dirty(void);
 const char *code_editor_current_path(void);
 int code_editor_has_focus(void);
 int code_editor_save_current(int allow_dialog);
+void code_editor_poll(void);
 void code_editor_close_all(void);
 void code_editor_shutdown(void);
 

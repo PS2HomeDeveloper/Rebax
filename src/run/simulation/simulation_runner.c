@@ -14,6 +14,7 @@
 static int g_running;
 static int g_paused;
 static float g_fps;
+static double g_sim_time;
 static int g_alternate_aspect;
 #define SPEED_DEFAULT_INDEX 2
 #define SPEED_COUNT 5
@@ -64,6 +65,7 @@ static int rebuild(void) {
     sim_clock_init(&g_clock, g_profile.frame_rate);
     sim_clock_set_speed(&g_clock, g_speeds[g_speed_index]);
     g_paused = 0;
+    g_sim_time = 0.0;
     return target_create();
 }
 
@@ -95,6 +97,7 @@ int simulation_runner_start(void) {
     g_speed_index = SPEED_DEFAULT_INDEX;
     g_alternate_aspect = 0;
     g_paused = 0;
+    g_sim_time = 0.0;
     g_running = 1;
     set_error("");
     run_window_open(&g_source);
@@ -108,6 +111,7 @@ void simulation_runner_stop(void) {
     g_world = NULL;
     g_running = 0;
     g_paused = 0;
+    g_sim_time = 0.0;
 }
 
 int simulation_runner_is_running(void) {
@@ -133,6 +137,7 @@ void simulation_runner_update(void) {
     steps = 0;
     sim_clock_update(&g_clock, window_get_delta_time(), &steps);
     for (i = 0; i < steps; i++) sim_world_update(g_world, (float)g_clock.step);
+    g_sim_time += (double)steps * g_clock.step;
     if (sim_world_warning_count(g_world) > 0) {
         set_error(sim_world_warning(g_world));
     }
@@ -182,7 +187,7 @@ static void button_clicked(int index) {
 
 static const char *overlay_label(void) {
     static char line[192];
-    snprintf(line, sizeof(line), "%s: %s  %dx%d", tr("Profile"), g_profile.label, g_target_width, g_target_height);
+    snprintf(line, sizeof(line), "%s: %s  %dx%d  %d:%04.1f", tr("Profile"), g_profile.label, g_target_width, g_target_height, (int)(g_sim_time / 60.0), g_sim_time - 60.0 * (double)(int)(g_sim_time / 60.0));
     return line;
 }
 

@@ -24,6 +24,7 @@
 #include "editor/development/script/code_syntax.h"
 #include "editor/core/diagnostics.h"
 #include "editor/development/script/code_editor.h"
+#include "editor/dialogs/close_scene.h"
 #include "editor/dialogs/file_manager.h"
 #include "editor/ui/common.h"
 #include "editor/ui/kit.h"
@@ -32,7 +33,9 @@
 #include "editor/ui/scrollbar.h"
 #include "editor/ui/tabs.h"
 #include "editor/ui/theme.h"
+#include "filesystem/path_utils.h"
 #include "filesystem/rebax_fs.h"
+#include "project/current_project.h"
 #include "platform/common/window.h"
 
 #define MAX_DOCS 12
@@ -50,6 +53,8 @@
 #define FONT_MAX 30
 #define FONT_DEFAULT 13
 #define EXT_COUNT 12
+
+static const char *default_extension(void) { return "c"; }
 
 static const char *g_code_extensions[EXT_COUNT] = {
     "c", "h", "cpp", "hpp", "cc", "hh", "cxx", "hxx", "c++", "h++", "ipp", "inl"
@@ -193,7 +198,7 @@ static doc_t *doc_create(void) {
     if (doc == NULL) return NULL;
     code_buffer_init(&doc->buf);
     code_symbols_init(&doc->symbols);
-    snprintf(doc->title, sizeof(doc->title), "untitled.c");
+    snprintf(doc->title, sizeof(doc->title), "script.%s", default_extension());
     return doc;
 }
 
@@ -229,11 +234,7 @@ static int ensure_doc(void) {
         apply_font(g_font_px);
     }
     if (g_doc_active >= 0) return 1;
-    if (g_doc_count == 0) {
-        doc_t *doc = doc_create();
-        if (doc == NULL) return 0;
-        g_docs[g_doc_count++] = doc;
-    }
+    if (g_doc_count == 0) return 0;
     switch_doc(0);
     return g_doc_active >= 0;
 }
@@ -1055,16 +1056,39 @@ static void on_open_file(const char *path, void *unused) {
 }
 
 static doc_t *g_save_target = NULL;
+static int g_save_then_close = 0;
+
+static void remove_doc(int index);
 
 static void on_save_file(const char *path, void *unused) {
+    doc_t *target = g_save_target;
+    int close_after = g_save_then_close;
     (void)unused;
-    if (path && g_save_target != NULL && doc_index(g_save_target) >= 0) save_doc(g_save_target, path);
+    g_save_target = NULL;
+    g_save_then_close = 0;
+    if (path && target != NULL && doc_index(target) >= 0 && save_doc(target, path) && close_after) remove_doc(doc_index(target));
 }
 
-static void open_save_dialog(doc_t *doc) {
+static int source_file_exists(const char *name) {
+    char path[1200];
+    const char *project = current_project_get_path();
+    if (project == NULL) return 0;
+    snprintf(path, sizeof(path), "%s/source", project);
+    path_utils_join(path, (int)sizeof(path), path, name);
+    return rebax_fs_exists(path);
+}
+
+static void open_save_dialog(doc_t *doc, int close_after) {
+    char name[160];
     window_stop_text_input();
     g_save_target = doc;
-    file_manager_open_save(FILE_MANAGER_ROOT_SOURCE, doc->title, on_save_file, NULL);
+    g_save_then_close = close_after;
+    snprintf(name, sizeof(name), "%s", doc->title);
+    if (doc->path[0] == '\0') {
+        for (int number = 2; source_file_exists(name) && number < 1000; number++)
+            snprintf(name, sizeof(name), "script-%d.%s", number, default_extension());
+    }
+    file_manager_open_save(FILE_MANAGER_ROOT_SOURCE, name, on_save_file, NULL);
 }
 
 static void open_file_dialog(void) {
@@ -1076,43 +1100,40 @@ static void save_active(int save_as) {
     doc_t *doc = cur();
     if (doc == NULL) return;
     if (doc->path[0] != '\0' && !save_as) save_doc(doc, doc->path);
-    else open_save_dialog(doc);
+    else open_save_dialog(doc, 0);
+}
+
+static int script_name_taken(const char *name) {
+    for (int i = 0; i < g_doc_count; i++) if (strcmp(g_docs[i]->title, name) == 0) return 1;
+    return source_file_exists(name);
+}
+
+static void unique_script_name(char *out, size_t cap) {
+    for (int number = 1;; number++) {
+        if (number == 1) snprintf(out, cap, "script.%s", default_extension());
+        else snprintf(out, cap, "script-%d.%s", number, default_extension());
+        if (!script_name_taken(out)) return;
+    }
 }
 
 static void new_doc(void) {
     doc_t *doc;
     char title[128];
-    int number = 1;
     if (g_doc_count >= MAX_DOCS) { set_status("Too many open files"); return; }
-    for (;;) {
-        int clash = 0;
-        if (number == 1) snprintf(title, sizeof(title), "untitled.c"); else snprintf(title, sizeof(title), "untitled-%d.c", number);
-        for (int i = 0; i < g_doc_count; i++) if (g_docs[i]->path[0] == '\0' && strcmp(g_docs[i]->title, title) == 0) clash = 1;
-        if (!clash) break;
-        number++;
-    }
+    unique_script_name(title, sizeof(title));
     doc = doc_create();
     if (doc == NULL) return;
     snprintf(doc->title, sizeof(doc->title), "%s", title);
     g_docs[g_doc_count++] = doc;
     switch_doc(g_doc_count - 1);
-    set_status("New C source file");
+    g_active = 1;
+    set_status("New script");
 }
 
-static int g_close_pending = -1;
-static unsigned g_close_tick = 0;
-
-static void close_doc(int index) {
+static void remove_doc(int index) {
     doc_t *doc;
     if (index < 0 || index >= g_doc_count) return;
     doc = g_docs[index];
-    if (doc_dirty(doc) && !(g_close_pending == index && window_ticks() - g_close_tick < 4000u)) {
-        g_close_pending = index;
-        g_close_tick = window_ticks();
-        set_status("Modified file: press close again to discard the changes");
-        return;
-    }
-    g_close_pending = -1;
     if (index == g_doc_active) { slots_reset(); completion_close(); }
     doc_destroy(doc);
     memmove(&g_docs[index], &g_docs[index + 1], sizeof(g_docs[0]) * (size_t)(g_doc_count - index - 1));
@@ -1124,6 +1145,18 @@ static void close_doc(int index) {
         cur()->symbols_valid = cur()->states_valid = cur()->diag_valid = 0;
         slots_reset();
     }
+}
+
+static void close_doc(int index) {
+    if (index < 0 || index >= g_doc_count) return;
+    if (doc_dirty(g_docs[index])) {
+        switch_doc(index);
+        completion_close();
+        window_stop_text_input();
+        close_scene_dialog_open(CLOSE_SCENE_TARGET_SCRIPT, index);
+        return;
+    }
+    remove_doc(index);
 }
 
 static void goto_position(size_t position) {
@@ -2687,6 +2720,87 @@ static void draw_status(doc_t *doc) {
     }
 }
 
+static void tabs_prepare(void);
+
+#define PLUS_SIZE 14
+#define PLUS_MARGIN 8
+
+static int tabs_width(int w, int controls) { return w - controls - PLUS_SIZE - PLUS_MARGIN * 2; }
+
+static rect_t plus_rect(int x, int w, int controls) {
+    int limit = x + w - controls - PLUS_MARGIN - PLUS_SIZE;
+    int px = ui_tabs_end_x(&g_doc_tabs, x, tabs_width(w, controls)) + 4;
+    rect_t r;
+    if (px > limit) px = limit;
+    r.x = px - 3;
+    r.y = g_lay.tab_y + 3;
+    r.w = PLUS_SIZE + 6;
+    r.h = PLUS_SIZE + 6;
+    return r;
+}
+
+static void draw_plus(int x, int w, int controls) {
+    rect_t r = plus_rect(x, w, controls);
+    int tab_h = g_tabs_ready ? g_doc_tabs.style.height : 28;
+    int py = g_lay.tab_y + (tab_h - PLUS_SIZE) / 2;
+    if (in_rect(r, window_mouse_x(), window_mouse_y())) {
+        ui_color_t f = UI_COLOR_SURFACE_CONTROL;
+        ui_kit_fill_corners(r.x - 1, py - 4, PLUS_SIZE + 8, PLUS_SIZE + 8, 5, 1, 1, f.r, f.g, f.b, 255);
+    }
+    icon_atlas_draw(ICON_add, r.x + 3, py, PLUS_SIZE);
+}
+
+static void update_plus(int x, int w, int controls, int press) {
+    rect_t r = plus_rect(x, w, controls);
+    if (!in_rect(r, window_mouse_x(), window_mouse_y())) return;
+    window_set_cursor(4);
+    if (press) { g_press_in_area = 0; new_doc(); }
+}
+
+static void empty_button_rects(int x, int y, int w, int h, rect_t *create, rect_t *open) {
+    int cw = ui_kit_button_width("New script"), ow = ui_kit_button_width("Open file");
+    int total = cw + 12 + ow;
+    int by = y + h / 2 + 8;
+    create->x = x + (w - total) / 2; create->y = by; create->w = cw; create->h = UI_KIT_BUTTON_H;
+    open->x = create->x + cw + 12; open->y = by; open->w = ow; open->h = UI_KIT_BUTTON_H;
+}
+
+static void update_empty(int x, int y, int w, int h) {
+    int mx = window_mouse_x(), my = window_mouse_y();
+    int press = window_mouse_left_just_pressed();
+    rect_t create, open;
+    g_has_focus = 0;
+    g_field = 0;
+    g_bar_mode = 0;
+    tabs_prepare();
+    compute_layout(x, y, w, h);
+    ui_tabs_update(&g_doc_tabs, x, g_lay.tab_y, tabs_width(w, 0));
+    update_plus(x, w, 0, press);
+    empty_button_rects(x, g_lay.tab_y, w, h - (g_lay.tab_y - y), &create, &open);
+    if (in_rect(create, mx, my) || in_rect(open, mx, my)) window_set_cursor(4);
+    if (press && in_rect(create, mx, my)) new_doc();
+    else if (press && in_rect(open, mx, my)) open_file_dialog();
+    global_shortcuts();
+}
+
+static void draw_empty(int x, int y, int w, int h) {
+    rect_t create, open;
+    const char *message = "No script open";
+    int size = 15, tw;
+    tabs_prepare();
+    compute_layout(x, y, w, h);
+    fill(x, y, w, h, UI_COLOR_SURFACE_BASE);
+    window_set_clip_rect(x, y, w, h);
+    ui_tabs_draw(&g_doc_tabs, x, g_lay.tab_y, tabs_width(w, 0));
+    draw_plus(x, w, 0);
+    empty_button_rects(x, g_lay.tab_y, w, h - (g_lay.tab_y - y), &create, &open);
+    tw = ui_kit_text_width(message, size);
+    text_at(message, size, x + (w - tw) / 2, create.y - 34, UI_COLOR_TEXT_MUTED);
+    ui_kit_button("New script", create.x, create.y, create.w, create.h, 1, 1);
+    ui_kit_button("Open file", open.x, open.y, open.w, open.h, 1, 0);
+    window_clear_clip_rect();
+}
+
 static void tabs_prepare(void) {
     ui_tab_item_t items[MAX_DOCS];
     if (!g_tabs_ready) {
@@ -2721,7 +2835,7 @@ void code_editor_update(int x, int y, int w, int h) {
     int inside, popup_press = 0, wheel_step;
     rect_t whole = { x, y, w, h };
     if (!g_active) return;
-    if (!ensure_doc()) return;
+    if (!ensure_doc()) { update_empty(x, y, w, h); return; }
     g_show_quick = window_pointer_is_touch() && g_has_focus;
     tabs_prepare();
     compute_layout(x, y, w, h);
@@ -2738,7 +2852,8 @@ void code_editor_update(int x, int y, int w, int h) {
 
     update_tab_controls(press);
     compute_layout(x, y, w, h);
-    ui_tabs_update(&g_doc_tabs, x, g_lay.tab_y, w - tab_ctrl_total());
+    ui_tabs_update(&g_doc_tabs, x, g_lay.tab_y, tabs_width(w, tab_ctrl_total()));
+    update_plus(x, w, tab_ctrl_total(), press);
     {
         int close_index = ui_tabs_close_clicked_index(&g_doc_tabs);
         int clicked = ui_tabs_clicked_index(&g_doc_tabs);
@@ -2819,7 +2934,7 @@ void code_editor_update(int x, int y, int w, int h) {
 void code_editor_draw(int x, int y, int w, int h) {
     doc_t *doc;
     if (!g_active) return;
-    if (!ensure_doc()) return;
+    if (!ensure_doc()) { draw_empty(x, y, w, h); return; }
     tabs_prepare();
     compute_layout(x, y, w, h);
     doc = cur();
@@ -2833,7 +2948,8 @@ void code_editor_draw(int x, int y, int w, int h) {
     draw_quick();
     draw_toolbar(doc);
     draw_toolbar_title(doc);
-    ui_tabs_draw(&g_doc_tabs, x, g_lay.tab_y, w - tab_ctrl_total());
+    ui_tabs_draw(&g_doc_tabs, x, g_lay.tab_y, tabs_width(w, tab_ctrl_total()));
+    draw_plus(x, w, tab_ctrl_total());
     draw_tab_controls();
     draw_status(doc);
     draw_signature(doc);
@@ -2935,11 +3051,6 @@ void code_editor_goto(int line, int column) {
     window_start_text_input();
 }
 
-const char *code_editor_current_title(void) {
-    doc_t *doc = cur();
-    return doc != NULL ? doc->title : "untitled.c";
-}
-
 int code_editor_is_dirty(void) {
     for (int i = 0; i < g_doc_count; i++) if (doc_dirty(g_docs[i])) return 1;
     return 0;
@@ -2958,9 +3069,22 @@ int code_editor_save_current(int allow_dialog) {
         doc_t *doc = g_docs[i];
         if (!doc_dirty(doc)) continue;
         if (doc->path[0] != '\0') { if (save_doc(doc, doc->path)) saved++; }
-        else if (allow_dialog && doc == cur()) { open_save_dialog(doc); }
+        else if (allow_dialog && doc == cur()) { open_save_dialog(doc, 0); }
     }
     return saved;
+}
+
+void code_editor_poll(void) {
+    close_scene_result_t result = close_scene_dialog_consume_result(CLOSE_SCENE_TARGET_SCRIPT);
+    int index = close_scene_dialog_get_tab_index();
+    if (result == CLOSE_SCENE_RESULT_NONE || index < 0 || index >= g_doc_count) return;
+    if (result == CLOSE_SCENE_RESULT_DONT_SAVE) {
+        remove_doc(index);
+    } else if (result == CLOSE_SCENE_RESULT_SAVE) {
+        doc_t *doc = g_docs[index];
+        if (doc->path[0] != '\0') { if (save_doc(doc, doc->path)) remove_doc(index); }
+        else open_save_dialog(doc, 1);
+    }
 }
 
 void code_editor_close_all(void) {

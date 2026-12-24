@@ -38,6 +38,7 @@ static ui_window_t g_win = UI_WINDOW_INIT(close_scene_dialog_is_open, close_scen
 
 static int g_is_open = 0;
 static int g_tab_index = -1;
+static close_scene_target_t g_target = CLOSE_SCENE_TARGET_SCENE;
 static close_scene_result_t g_pending_result = CLOSE_SCENE_RESULT_NONE;
 
 static window_texture_t *g_title_tex = NULL;
@@ -54,8 +55,9 @@ static void ensure_ready(void) {
     g_title_tex = ui_make_text_texture("Unsaved changes", FONT_WEIGHT_BOLD, 16, &g_title_w, &g_title_h);
 }
 
-void close_scene_dialog_open(int tab_index) {
+void close_scene_dialog_open(close_scene_target_t target, int tab_index) {
     ensure_ready();
+    g_target = target;
     g_tab_index = tab_index;
     g_pending_result = CLOSE_SCENE_RESULT_NONE;
     g_is_open = 1;
@@ -125,7 +127,8 @@ void close_scene_dialog_draw(int window_w, int window_h) {
     ui_kit_button("Cancel", cancel_x, buttons_y, ui_kit_button_width("Cancel"), UI_KIT_BUTTON_H, 1, 0);
 }
 
-close_scene_result_t close_scene_dialog_consume_result(void) {
+close_scene_result_t close_scene_dialog_consume_result(close_scene_target_t target) {
+    if (target != g_target) return CLOSE_SCENE_RESULT_NONE;
     close_scene_result_t r = g_pending_result;
     g_pending_result = CLOSE_SCENE_RESULT_NONE;
     return r;

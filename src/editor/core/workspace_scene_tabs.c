@@ -17,6 +17,7 @@
 #include <stdlib.h>
 
 #include "editor/core/workspace_internal.h"
+#include "editor/development/script/code_editor.h"
 #include "editor/dialogs/close_scene.h"
 #include "editor/dialogs/file_manager.h"
 #include "editor/panels/scene_tabs.h"
@@ -94,7 +95,7 @@ static void apply_close_result(close_scene_result_t result, int tab_index) {
 static void request_close(int index) {
     if (scene_tabs_get_dirty(index)) {
         scene_tabs_switch_to(index);
-        close_scene_dialog_open(index);
+        close_scene_dialog_open(CLOSE_SCENE_TARGET_SCENE, index);
     } else {
         scene_tabs_close(index);
     }
@@ -126,6 +127,7 @@ void editor_workspace_scene_tabs_draw(const center_geo_t *g) {
 }
 
 void editor_workspace_poll(void) {
-    close_scene_result_t result = close_scene_dialog_consume_result();
+    close_scene_result_t result = close_scene_dialog_consume_result(CLOSE_SCENE_TARGET_SCENE);
     if (result != CLOSE_SCENE_RESULT_NONE) apply_close_result(result, close_scene_dialog_get_tab_index());
+    code_editor_poll();
 }
