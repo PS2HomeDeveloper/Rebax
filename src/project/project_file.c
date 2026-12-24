@@ -53,7 +53,7 @@ void project_settings_defaults(project_settings_t *settings, const char *name, p
     settings->dev_system = dev_system;
     settings->platforms = project_type_default_platforms(type);
     default_display(type, &settings->display_width, &settings->display_height);
-    settings->autosave_seconds = 0;
+    settings->autosave_seconds = 120;
 }
 
 static void safe_text(const char *in, char *out, int cap, int spaces_to_underscore) {

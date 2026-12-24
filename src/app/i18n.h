@@ -23,6 +23,7 @@ int i18n_language_count(void);
 const char *i18n_language_code(int index);
 const char *i18n_language_name(int index);
 int i18n_set_language(const char *code);
+unsigned i18n_revision(void);
 const char *i18n_current_language(void);
 
 #endif

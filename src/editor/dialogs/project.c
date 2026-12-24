@@ -20,6 +20,7 @@
 #include <sys/stat.h>
 
 #include "editor/dialogs/project.h"
+#include "app/engine_settings.h"
 #include "app/i18n.h"
 #include "platform/common/window.h"
 #include "editor/ui/font.h"
@@ -107,12 +108,7 @@ static int g_label_path_w = 0, g_label_path_h = 0;
 static unsigned g_theme_seen;
 
 static void ensure_ready(void) {
-    if (g_ready && g_theme_seen != ui_theme_revision()) project_dialog_shutdown();
-    if (g_ready) {
-        return;
-    }
-    g_ready = 1;
-    g_theme_seen = ui_theme_revision();
+    if (ui_dialog_is_current(&g_ready, &g_theme_seen, project_dialog_shutdown)) return;
 
     if (!font_init()) {
         return;
@@ -147,6 +143,11 @@ void project_dialog_open(void) {
     ensure_ready();
     text_field_free(&g_name_field);
     text_field_init(&g_name_field);
+    if (g_path_field.text[0] == '\0') {
+        snprintf(g_path_field.text, sizeof(g_path_field.text), "%s", engine_settings_get_text("projects_folder", ""));
+        g_path_field.cursor_pos = (int)strlen(g_path_field.text);
+        g_path_field.scroll_offset = 0;
+    }
     g_scene_switch_blocked = 0;
     g_create_error = NULL;
     g_last_name[0] = g_last_path[0] = '\0';
@@ -349,6 +350,7 @@ void project_dialog_update(int window_w, int window_h) {
                 } else if (!project_session_open(full_path, error, sizeof(error))) {
                     g_create_error = "The project was created but could not be opened.";
                 } else {
+                    engine_settings_set_text("projects_folder", g_path_field.text);
                     g_is_open = 0;
                     g_name_field.focused = 0;
                     g_path_field.focused = 0;

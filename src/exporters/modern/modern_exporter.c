@@ -215,7 +215,7 @@ static int configure_flags(const modern_target_t *target, int arch_index) {
     snprintf(config.standard, sizeof(config.standard), "%s/standard", g_modern_sdk_root);
     snprintf(config.runtime, sizeof(config.runtime), "%s/runtime", g_modern_sdk_root);
     snprintf(config.graphics, sizeof(config.graphics), "%s/graphics", g_modern_sdk_root);
-    snprintf(config.empty_sysroot, sizeof(config.empty_sysroot), "%s/Temp/modern-empty-sysroot", rebax_root_dir());
+    snprintf(config.empty_sysroot, sizeof(config.empty_sysroot), "%s/modern-empty-sysroot", rebax_temp_export_dir());
     snprintf(g_modern_triple, sizeof(g_modern_triple), "%s", config.triple);
     g_modern_compile_flags[0] = g_modern_cxx_flags[0] = g_modern_link_pre[0] = g_modern_link_post[0] = '\0';
     rebax_fs_mkdir_p(config.empty_sysroot);
@@ -926,6 +926,8 @@ void modern_export_update(void) {
         return;
     }
     export_trace("trace: modern export completed");
+    rebax_fs_remove_recursive(g_build_dir);
+    rebax_fs_remove_recursive(g_modern_apk_stage);
     g_modern_status = MODERN_EXPORT_SUCCESS;
 }
 

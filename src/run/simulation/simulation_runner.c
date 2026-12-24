@@ -15,9 +15,11 @@ static int g_running;
 static int g_paused;
 static float g_fps;
 static int g_alternate_aspect;
-static int g_speed_index = 1;
-static const double g_speeds[] = { 0.5, 1.0, 2.0 };
-static const char *g_speed_labels[] = { "0.5x", "1x", "2x" };
+#define SPEED_DEFAULT_INDEX 2
+#define SPEED_COUNT 5
+static int g_speed_index = SPEED_DEFAULT_INDEX;
+static const double g_speeds[SPEED_COUNT] = { 0.25, 0.5, 1.0, 2.0, 4.0 };
+static const char *g_speed_labels[SPEED_COUNT] = { "0.25x", "0.5x", "1x", "2x", "4x" };
 static char g_error[256];
 static sim_profile_t g_profile;
 static sim_clock_t g_clock;
@@ -90,7 +92,7 @@ int simulation_runner_start(void) {
     }
     sim_input_set_profile(type == PROJECT_TYPE_PS1 || type == PROJECT_TYPE_PS2);
     sim_clock_init(&g_clock, g_profile.frame_rate);
-    g_speed_index = 1;
+    g_speed_index = SPEED_DEFAULT_INDEX;
     g_alternate_aspect = 0;
     g_paused = 0;
     g_running = 1;
@@ -173,7 +175,7 @@ static void button_clicked(int index) {
         g_alternate_aspect = !g_alternate_aspect;
         target_create();
     } else if (index == 4) {
-        g_speed_index = (g_speed_index + 1) % 3;
+        g_speed_index = (g_speed_index + 1) % SPEED_COUNT;
         sim_clock_set_speed(&g_clock, g_speeds[g_speed_index]);
     }
 }

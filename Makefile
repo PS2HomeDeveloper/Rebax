@@ -291,7 +291,6 @@ APK_MIN_SDK := 24
 APK_PACKAGE := org.rebax.engine
 APK_LABEL := Rebax
 KEYS_DIR := keystore
-TOOLS_FILES := $(wildcard tools/*)
 
 RTOOL_PLATFORM_CFLAGS :=
 ifneq ($(filter macos ios,$(HOST_PLATFORM)),)
@@ -427,7 +426,7 @@ SDK_IMAGE_OBJS := $(patsubst sdk/modern/api/src/%.c,$(OBJ_DIR)/sdk_image/%.o,$(S
 OBJS := $(SRC_OBJS) $(SDK_IMAGE_OBJS) $(THIRD_PARTY_OBJS)
 DEPS := $(SRC_OBJS:.o=.d) $(SDK_IMAGE_OBJS:.o=.d) $(THIRD_PARTY_OBJS:.o=.d)
 
-.PHONY: all clean clean-tool clean-cache clean-all objects libs engine-objs third-party-objs run generate bundle-runtime-libs bundle-resources bundle-packages gen-icons gen-node-registry gen-node-editor-registry gen-node-sim-registry \
+.PHONY: all clean clean-tool clean-cache clean-all objects libs engine-objs third-party-objs run generate bundle-runtime-libs bundle-resources gen-icons gen-node-registry gen-node-editor-registry gen-node-sim-registry \
   build-selected apk-selected apk-package ios-package \
   $(ALL_TARGET_GOALS) $(APK_VARIANT_GOALS) $(PLATFORM_WORDS) $(ARCH_WORDS) universal
 
@@ -481,10 +480,7 @@ all: $(RTOOL) generate
 	+$(MAKE) --no-print-directory RBX_TOOL_READY=1 HOST_PLATFORM=$(HOST_PLATFORM) HOST_ARCH=$(HOST_ARCH) HOST_TRIPLE=$(HOST_TRIPLE) TARGET_PLATFORM=$(TARGET_PLATFORM) TARGET_ARCH=$(TARGET_ARCH) WANT_APK=$(WANT_APK) APK_PART=$(APK_PART) $(SUB_GOAL)
 endif
 
-build-selected: $(TARGET) bundle-runtime-libs bundle-resources bundle-packages $(if $(filter ios,$(TARGET_PLATFORM)),ios-package)
-
-bundle-packages: $(TARGET) | $(RTOOL)
-	$(if $(and $(TOOLS_FILES),$(filter-out ios,$(TARGET_PLATFORM))),@$(RTOOL) copy-tree tools $(OUTPUT_DIR)/tools)
+build-selected: $(TARGET) bundle-runtime-libs bundle-resources $(if $(filter ios,$(TARGET_PLATFORM)),ios-package)
 
 ios-package: $(TARGET) | $(RTOOL)
 	@$(RTOOL) rm $(IOS_DIR)/Payload
@@ -577,8 +573,6 @@ apk-package: $(OBJS)
 	@$(RTOOL) cp $(DEX_FILE) $(APK_STAGE)/classes.dex
 	@echo Copying assets
 	@$(RTOOL) copy-dir $(RESOURCES_DIR) $(APK_ASSETS)/resources --skip icons_src
-		$(if $(TOOLS_FILES),@$(RTOOL) copy-dir tools $(APK_ASSETS)/tools)
-		@$(RTOOL) write-text $(APK_ASSETS)/rebax_sources_stamp.txt $(ENGINE_VERSION)-@time@
 	@$(RTOOL) asset-manifest $(APK_ASSETS) $(APK_ASSETS)/rebax_assets.txt
 	@echo Linking $(APK_LIB_DIR)/libmain.so
 	@$(RTOOL) android-entry $(APK_DIR)/rebax_android_entry.c

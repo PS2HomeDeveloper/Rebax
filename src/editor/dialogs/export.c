@@ -33,6 +33,7 @@
 #include "exporters/ps1/ps1_exporter.h"
 #include "exporters/modern/modern_exporter.h"
 #include "project/current_project.h"
+#include "project/project_workspace.h"
 #include "project/project_types.h"
 #include "packages/package_manager.h"
 #include "platform/android/storage.h"
@@ -170,10 +171,8 @@ static void on_browse_result(const char *path, void *user_data) {
 static unsigned g_theme_seen;
 
 static void ensure_ready(void) {
-    if (g_ready && g_theme_seen != ui_theme_revision()) export_dialog_shutdown();
-    if (g_ready) return;
-    g_theme_seen = ui_theme_revision();
-    g_ready = 1; text_field_init(&g_name); text_field_init(&g_path);
+    if (ui_dialog_is_current(&g_ready, &g_theme_seen, export_dialog_shutdown)) return;
+    text_field_init(&g_name); text_field_init(&g_path);
     snprintf(g_name.text, sizeof(g_name.text), "MyGame"); g_name.cursor_pos = 6;
     g_title = ui_make_text_texture("Export Project", FONT_WEIGHT_BOLD, 20, &g_title_w, &g_title_h);
     for (int i = 0; i < B_COUNT; i++) btn_make(&g_btn[i], g_btn_labels[i], g_btn_blue[i]);
@@ -191,16 +190,25 @@ void export_dialog_open(void) {
         g_name.cursor_pos = (int)strlen(g_name.text);
         g_name.scroll_offset = 0;
     }
-    g_release = 1; g_details = 0; g_started = 0; g_error_text[0] = '\0'; clear_logs();
+    g_release = project_workspace_export_release(); g_details = 0; g_started = 0; g_error_text[0] = '\0'; clear_logs();
+    snprintf(g_path.text, sizeof(g_path.text), "%s", project_workspace_export_folder());
+    g_path.cursor_pos = (int)strlen(g_path.text);
+    g_path.scroll_offset = 0;
     int first = s->type == PROJECT_TYPE_PS2 ? 5 : (s->type == PROJECT_TYPE_PS1 ? 6 : 0);
     if (first == 0) { for (int i = 0; i < MODERN_COUNT; i++) if (project_allows(i)) { first = i; break; } }
+    for (int i = 0; i < MODERN_COUNT; i++) if (project_allows(i) && strcmp(g_platforms[i].id, project_workspace_export_platform()) == 0) first = i;
     select_platform(first);
     g_open = 1;
     ui_windows_show(&g_win);
 }
 int export_dialog_is_open(void) { return g_open; }
+static void remember_export_choice(void) {
+    project_workspace_set_export(g_platforms[g_selected].id, g_release, g_path.text);
+    project_workspace_save();
+}
 static void start_export(void) {
     if (!g_name.text[0] || !g_path.text[0] || !project_allows(g_selected)) return;
+    remember_export_choice();
     int status = current_status(); if (status == 1) return;
     if (package_platform_state(g_platforms[g_selected].package_id) == PKG_STATE_UNAVAILABLE) {
         snprintf(g_error_text, sizeof(g_error_text), "%s", tr("This platform cannot be exported from this computer."));

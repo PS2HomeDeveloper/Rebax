@@ -24,14 +24,13 @@
 #include "filesystem/rebax_fs.h"
 #include "filesystem/rebax_fs_tree.h"
 #include "filesystem/rebax_archive.h"
-#include "filesystem/asset_file.h"
 
 #define REBAX_PATH_MAX 1536
 
 static char g_root_dir[REBAX_PATH_MAX];
 static char g_toolchains_dir[REBAX_PATH_MAX];
 static char g_sdks_dir[REBAX_PATH_MAX];
-static char g_tools_dir[REBAX_PATH_MAX];
+static char g_temp_dir[REBAX_PATH_MAX];
 static char g_temp_export_dir[REBAX_PATH_MAX];
 static char g_editor_dir[REBAX_PATH_MAX];
 static char g_shipped_dir[REBAX_PATH_MAX];
@@ -63,8 +62,8 @@ static void compute_paths(void) {
     strip_trailing_sep(g_root_dir);
     snprintf(g_toolchains_dir, sizeof(g_toolchains_dir), "%s/toolchains", g_root_dir);
     snprintf(g_sdks_dir, sizeof(g_sdks_dir), "%s/sdks", g_root_dir);
-    snprintf(g_tools_dir, sizeof(g_tools_dir), "%s/tools", g_root_dir);
-    snprintf(g_temp_export_dir, sizeof(g_temp_export_dir), "%s/Temp/export", g_root_dir);
+    snprintf(g_temp_dir, sizeof(g_temp_dir), "%s/Temp", g_root_dir);
+    snprintf(g_temp_export_dir, sizeof(g_temp_export_dir), "%s/export", g_temp_dir);
     snprintf(g_editor_dir, sizeof(g_editor_dir), "%s/Editor", g_root_dir);
 
     g_shipped_dir[0] = '\0';
@@ -79,7 +78,6 @@ static void compute_paths(void) {
 
     rebax_fs_mkdir_p(g_toolchains_dir);
     rebax_fs_mkdir_p(g_sdks_dir);
-    rebax_fs_mkdir_p(g_tools_dir);
     rebax_fs_remove_recursive(g_temp_export_dir);
     rebax_fs_mkdir_p(g_temp_export_dir);
     rebax_fs_mkdir_p(g_editor_dir);
@@ -90,7 +88,7 @@ const char *rebax_root_dir(void) { compute_paths(); return g_root_dir; }
 const char *rebax_toolchains_dir(void) { compute_paths(); return g_toolchains_dir; }
 const char *rebax_toolchain_dir(void) { compute_paths(); return g_toolchains_dir; }
 const char *rebax_sdks_dir(void) { compute_paths(); return g_sdks_dir; }
-const char *rebax_tools_dir(void) { compute_paths(); return g_tools_dir; }
+const char *rebax_temp_dir(void) { compute_paths(); return g_temp_dir; }
 const char *rebax_temp_export_dir(void) { compute_paths(); return g_temp_export_dir; }
 const char *rebax_editor_dir(void) { compute_paths(); return g_editor_dir; }
 
@@ -113,87 +111,20 @@ static int shipped_path(const char *name, char *out, size_t cap) {
 }
 #endif
 
-#if defined(__ANDROID__)
-
-#define ANDROID_STAMP_ASSET "rebax_sources_stamp.txt"
-
-static void android_stamp_path(char *out, size_t cap) {
-    snprintf(out, cap, "%s/.setup-stamp", g_root_dir);
-}
-
-static int android_setup_needed(void) {
-    size_t shipped_size = 0;
-    unsigned char *shipped = asset_file_read(ANDROID_STAMP_ASSET, &shipped_size);
-    if (!shipped) return 0;
-    char path[REBAX_PATH_MAX];
-    android_stamp_path(path, sizeof(path));
-    FILE *f = fopen(path, "rb");
-    int same = 0;
-    if (f) {
-        char current[128];
-        size_t n = fread(current, 1, sizeof(current) - 1, f);
-        current[n] = '\0';
-        fclose(f);
-        same = strcmp(current, (const char *)shipped) == 0;
-    }
-    free(shipped);
-    return !same;
-}
-
-static void android_copy_tool_file(const char *relative, void *user) {
-    int *ok = (int *)user;
-    char asset[REBAX_PATH_MAX], dest[REBAX_PATH_MAX], parent[REBAX_PATH_MAX];
-    snprintf(asset, sizeof(asset), "tools/%s", relative);
-    snprintf(dest, sizeof(dest), "%s/%s", g_tools_dir, relative);
-    snprintf(parent, sizeof(parent), "%s", dest);
-    char *slash = strrchr(parent, '/');
-    if (slash) {
-        *slash = '\0';
-        rebax_fs_mkdir_p(parent);
-    }
-    if (!asset_file_copy(asset, dest)) *ok = 0;
-}
-
-static int android_setup(void) {
-    int ok = 1;
-    asset_file_list_tree("tools/", android_copy_tool_file, &ok);
-    if (!ok) {
-        fprintf(stderr, "[rebax] FAILED: cannot copy the tools.\n");
-        return 0;
-    }
-
-    size_t stamp_size = 0;
-    unsigned char *stamp = asset_file_read(ANDROID_STAMP_ASSET, &stamp_size);
-    if (stamp) {
-        char path[REBAX_PATH_MAX];
-        android_stamp_path(path, sizeof(path));
-        FILE *f = fopen(path, "wb");
-        if (f) {
-            fwrite(stamp, 1, stamp_size, f);
-            fclose(f);
-        }
-        free(stamp);
-    }
-    return 1;
-}
-
-#endif
-
 int rebax_paths_is_setup_needed(void) {
+#if defined(__ANDROID__)
+    return 0;
+#else
     char path[REBAX_PATH_MAX];
     compute_paths();
-#if defined(__ANDROID__)
-    (void)path;
-    return android_setup_needed();
-#else
-    return shipped_path("sdks", path, sizeof(path)) || shipped_path("toolchains", path, sizeof(path)) || shipped_path("tools", path, sizeof(path));
+    return shipped_path("sdks", path, sizeof(path)) || shipped_path("toolchains", path, sizeof(path));
 #endif
 }
 
 void rebax_paths_setup_start(void) {
     compute_paths();
     if (!rebax_paths_is_setup_needed()) { g_setup_state = SETUP_DONE; return; }
-    printf("[rebax] first run - moving the shipped sdks, toolchains and tools to the Rebax folder...\n");
+    printf("[rebax] first run - moving the shipped sdks and toolchains to the Rebax folder...\n");
     g_setup_state = SETUP_MOVE;
 }
 
@@ -211,13 +142,11 @@ static void move_shipped(const char *name, const char *dst) {
 void rebax_paths_setup_update(void) {
     if (g_setup_state != SETUP_MOVE) return;
 #if defined(__ANDROID__)
-    g_setup_state = android_setup() ? SETUP_DONE : SETUP_FAILED;
+    g_setup_state = SETUP_DONE;
 #else
     move_shipped("sdks", g_sdks_dir);
     if (g_setup_state == SETUP_FAILED) return;
     move_shipped("toolchains", g_toolchains_dir);
-    if (g_setup_state == SETUP_FAILED) return;
-    move_shipped("tools", g_tools_dir);
     if (g_setup_state == SETUP_FAILED) return;
     g_setup_state = SETUP_DONE;
 #endif

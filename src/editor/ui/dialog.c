@@ -250,3 +250,11 @@ void ui_dialog_shutdown(void) {
     g_backdrop_tex = g_close_bg_tex = g_close_hot_tex = g_close_x_tex = NULL;
     g_close_size = g_close_x_w = g_close_x_h = 0;
 }
+
+int ui_dialog_is_current(int *ready, unsigned *seen, void (*shutdown)(void)) {
+    if (*ready && *seen != ui_theme_revision()) shutdown();
+    if (*ready) return 1;
+    *seen = ui_theme_revision();
+    *ready = 1;
+    return 0;
+}

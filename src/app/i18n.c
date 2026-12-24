@@ -214,9 +214,14 @@ const char *i18n_language_code(int index) { return (index >= 0 && index < g_lang
 const char *i18n_language_name(int index) { return (index >= 0 && index < g_language_count) ? g_languages[index].name : ""; }
 const char *i18n_current_language(void) { return g_current; }
 
+static unsigned g_revision = 1;
+
+unsigned i18n_revision(void) { return g_revision; }
+
 int i18n_set_language(const char *code) {
     if (find_language(code) < 0) return 0;
     snprintf(g_current, sizeof(g_current), "%s", code);
     load_catalog(code);
+    g_revision++;
     return 1;
 }

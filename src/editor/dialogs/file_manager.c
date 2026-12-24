@@ -742,10 +742,7 @@ static void poll_directory(void) {
 static unsigned g_theme_seen;
 
 static void ensure_ready(void) {
-    if (g_ready && g_theme_seen != ui_theme_revision()) file_manager_shutdown();
-    if (g_ready) return;
-    g_theme_seen = ui_theme_revision();
-    g_ready = 1;
+    if (ui_dialog_is_current(&g_ready, &g_theme_seen, file_manager_shutdown)) return;
 
     font_init();
     icon_atlas_init();

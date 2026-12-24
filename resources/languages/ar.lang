@@ -41,7 +41,6 @@ About=>حول
 Language=>اللغة
 Choose the language used by the engine.=>اختر اللغة التي يستخدمها المحرك.
 More languages can be added from the languages folder.=>يمكن إضافة لغات أخرى من مجلد اللغات.
-Restart the engine to apply the language everywhere.=>أعد تشغيل المحرك لتطبيق اللغة في كل مكان.
 Interface size=>حجم الواجهة
 Makes everything larger or smaller. The default is chosen for your screen.=>يكبّر كل شيء أو يصغّره. القيمة الافتراضية تناسب شاشتك.
 Installed packages=>الحزم المثبّتة

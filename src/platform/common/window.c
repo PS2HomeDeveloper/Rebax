@@ -1093,6 +1093,14 @@ void window_present(void) {
     }
 }
 
+int window_get_normal_size(int *width, int *height) {
+    if (g_window == NULL) return 0;
+    Uint32 flags = SDL_GetWindowFlags(g_window);
+    if (flags & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_MINIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)) return 0;
+    SDL_GetWindowSize(g_window, width, height);
+    return *width > 0 && *height > 0;
+}
+
 int window_get_width(void)  { return g_width; }
 int window_get_height(void) { return g_height; }
 

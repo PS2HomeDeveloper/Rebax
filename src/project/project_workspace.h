@@ -42,4 +42,9 @@ void project_workspace_set_sections(const char *const *dirs, int count);
 int project_workspace_section_count(void);
 const char *project_workspace_section(int index);
 
+void project_workspace_set_export(const char *platform_id, int release, const char *folder);
+const char *project_workspace_export_platform(void);
+int project_workspace_export_release(void);
+const char *project_workspace_export_folder(void);
+
 #endif

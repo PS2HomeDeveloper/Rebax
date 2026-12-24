@@ -84,7 +84,6 @@ static float g_mode_anim[3];
 static int g_group_h[GROUP_COUNT];
 static text_field_t g_search;
 static int g_search_ready;
-static int g_language_changed = 0;
 
 void settings_page_open(void) {
     if (!g_search_ready) {
@@ -99,7 +98,6 @@ void settings_page_open(void) {
     g_scroll = 0;
     g_fade = 1.0f;
     g_indicator_y = -1.0f;
-    g_language_changed = 0;
     package_refresh_states();
 }
 
@@ -141,18 +139,12 @@ static int draw_language(int x, int y, int w) {
         if (choice_button(name, cx, y, bw, strcmp(i18n_current_language(), i18n_language_code(i)) == 0)) {
             i18n_set_language(i18n_language_code(i));
             engine_settings_set_language(i18n_language_code(i));
-            g_language_changed = 1;
         }
         cx += bw + 10;
     }
     y += 46;
     text_c("More languages can be added from the languages folder.", 13, x, y, &muted);
     y += 22;
-    if (g_language_changed) {
-        y += 6;
-        text_c("Restart the engine to apply the language everywhere.", 13, x, y, &muted);
-        y += 22;
-    }
     return y;
 }
 

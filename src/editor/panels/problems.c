@@ -105,6 +105,11 @@ static void draw_line(const char *text, int x, int y, unsigned char tint) {
 }
 
 void problems_draw(int x, int y, int w, int h, int tab_height) {
+    static unsigned revision_seen = 0;
+    if (revision_seen != ui_theme_revision()) {
+        problems_shutdown();
+        revision_seen = ui_theme_revision();
+    }
     int body_y = y + tab_height, body_h = h - tab_height;
     char label[64];
     int errors = diagnostics_error_count(), warnings = diagnostics_warning_count();

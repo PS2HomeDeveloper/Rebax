@@ -51,6 +51,7 @@ void ui_tabs_init(ui_tabs_t *tabs, int capacity, const ui_tabs_style_t *style) {
 static void cache_label(ui_tabs_t *tabs, int index, const ui_tab_item_t *item) {
     if (index < 0 || index >= tabs->capacity) return;
     ui_tab_cache_t *cache = &tabs->cache[index];
+    if (tabs->revision_seen != ui_theme_revision()) free_cache(cache);
     const char *label = (item && item->label) ? item->label : "";
     if (cache->label != NULL && strcmp(cache->label, label) == 0 && cache->closable == item->closable) return;
     free_cache(cache);
@@ -64,7 +65,12 @@ void ui_tabs_set_items(ui_tabs_t *tabs, const ui_tab_item_t *items, int item_cou
     if (tabs == NULL || !tabs->ready) return;
     if (item_count < 0) item_count = 0;
     if (item_count > tabs->capacity) item_count = tabs->capacity;
+    if (tabs->revision_seen != ui_theme_revision() && tabs->close_tex != NULL) {
+        window_destroy_texture(tabs->close_tex);
+        tabs->close_tex = NULL;
+    }
     for (int i = 0; i < item_count; i++) cache_label(tabs, i, &items[i]);
+    tabs->revision_seen = ui_theme_revision();
     for (int i = item_count; i < tabs->item_count; i++) free_cache(&tabs->cache[i]);
     tabs->items = (ui_tab_item_t *)items;
     tabs->item_count = item_count;

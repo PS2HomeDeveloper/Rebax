@@ -74,10 +74,7 @@ static int g_ready = 0;
 static unsigned g_theme_seen;
 
 static void ensure_ready(void) {
-    if (g_ready && g_theme_seen != ui_theme_revision()) add_node_dialog_shutdown();
-    if (g_ready) return;
-    g_theme_seen = ui_theme_revision();
-    g_ready = 1;
+    if (ui_dialog_is_current(&g_ready, &g_theme_seen, add_node_dialog_shutdown)) return;
 
     text_field_init(&g_search_field);
 

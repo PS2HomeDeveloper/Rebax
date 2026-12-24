@@ -93,7 +93,7 @@ static void refresh_fields(void) {
     set_field(&g_width, s->display_width); set_field(&g_height, s->display_height);
     g_as_on = s->autosave_seconds > 0;
     {
-        int secs = g_as_on ? s->autosave_seconds : 300;
+        int secs = g_as_on ? s->autosave_seconds : 120;
         g_as_unit = secs % 3600 == 0 ? 2 : (secs % 60 == 0 ? 1 : 0);
         set_field(&g_as_field, secs / g_unit_mult[g_as_unit]);
     }
@@ -101,10 +101,7 @@ static void refresh_fields(void) {
 static unsigned g_theme_seen;
 
 static void ensure_ready(void) {
-    if (g_ready && g_theme_seen != ui_theme_revision()) project_settings_dialog_shutdown();
-    if (g_ready) return;
-    g_theme_seen = ui_theme_revision();
-    g_ready = 1;
+    if (ui_dialog_is_current(&g_ready, &g_theme_seen, project_settings_dialog_shutdown)) return;
     text_field_init(&g_name); text_field_init(&g_game); text_field_init(&g_width); text_field_init(&g_height); text_field_init(&g_as_field);
     g_title = make("Project Settings", 20, &g_tw, &g_th);
     g_general = make("General", 15, &g_gw, &g_gh); g_display = make("Display", 15, &g_dw, &g_dh); g_video = make("Video", 15, &g_vw, &g_vh);

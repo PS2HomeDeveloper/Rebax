@@ -40,6 +40,7 @@ void ui_dialog_draw_title_centered(window_texture_t *title, int title_w, int tit
                                    int x, int y, int w, int titlebar_height);
 void ui_dialog_draw_close_button(int x, int y, int size);
 int ui_dialog_close_button_hit(int mouse_x, int mouse_y, int x, int y, int size);
+int ui_dialog_is_current(int *ready, unsigned *seen, void (*shutdown)(void));
 void ui_dialog_shutdown(void);
 
 #endif

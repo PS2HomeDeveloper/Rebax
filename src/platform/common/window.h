@@ -81,6 +81,7 @@ void window_clear_clip_rect(void);
 void window_present(void);
 void window_set_ui_scale_percent(int percent);
 int window_get_scale_percent(void);
+int window_get_normal_size(int *width, int *height);
 int window_get_width(void);
 int window_get_height(void);
 

@@ -42,6 +42,9 @@ typedef struct {
     int active_script;
     char sections[PROJECT_WORKSPACE_MAX_SECTIONS][REL_MAX];
     int section_count;
+    char export_platform[24];
+    int export_release;
+    char export_folder[1024];
 } workspace_state_t;
 
 static workspace_state_t g_state;
@@ -62,6 +65,7 @@ void project_workspace_clear(void) {
     g_state.tab = -1;
     g_state.active_scene = -1;
     g_state.active_script = -1;
+    g_state.export_release = 1;
 }
 
 static void on_line(const char *key, const char *value, void *user) {
@@ -92,6 +96,12 @@ static void on_line(const char *key, const char *value, void *user) {
         snprintf(g_state.scripts[i], REL_MAX, "%s", text);
         g_state.script_lines[i] = line > 0 ? line : 1;
         g_state.script_columns[i] = column > 0 ? column : 1;
+    } else if (strcmp(key, "export_platform") == 0) {
+        snprintf(g_state.export_platform, sizeof(g_state.export_platform), "%s", value);
+    } else if (strcmp(key, "export_release") == 0) {
+        g_state.export_release = atoi(value) != 0;
+    } else if (strcmp(key, "export_folder") == 0) {
+        snprintf(g_state.export_folder, sizeof(g_state.export_folder), "%s", value);
     } else if (strcmp(key, "section") == 0) {
         if (g_state.section_count < PROJECT_WORKSPACE_MAX_SECTIONS && relative_path_ok(value))
             snprintf(g_state.sections[g_state.section_count++], REL_MAX, "%s", value);
@@ -129,6 +139,9 @@ void project_workspace_save(void) {
     }
     config_file_writer_int(&writer, "active_script", g_state.active_script);
     for (int i = 0; i < g_state.section_count; i++) config_file_writer_text(&writer, "section", g_state.sections[i]);
+    config_file_writer_text(&writer, "export_platform", g_state.export_platform);
+    config_file_writer_int(&writer, "export_release", g_state.export_release);
+    config_file_writer_text(&writer, "export_folder", g_state.export_folder);
     if (config_file_writer_save(&writer, path)) g_state.exists = 1;
     config_file_writer_free(&writer);
 }
@@ -209,3 +222,13 @@ int project_workspace_section_count(void) { return g_state.section_count; }
 const char *project_workspace_section(int index) {
     return index >= 0 && index < g_state.section_count ? g_state.sections[index] : "";
 }
+
+void project_workspace_set_export(const char *platform_id, int release, const char *folder) {
+    snprintf(g_state.export_platform, sizeof(g_state.export_platform), "%s", platform_id != NULL ? platform_id : "");
+    g_state.export_release = release ? 1 : 0;
+    snprintf(g_state.export_folder, sizeof(g_state.export_folder), "%s", folder != NULL ? folder : "");
+}
+
+const char *project_workspace_export_platform(void) { return g_state.export_platform; }
+int project_workspace_export_release(void) { return g_state.export_release; }
+const char *project_workspace_export_folder(void) { return g_state.export_folder; }

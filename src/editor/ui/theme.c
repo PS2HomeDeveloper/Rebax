@@ -7,6 +7,7 @@
  */
 
 #include "editor/ui/theme.h"
+#include "app/i18n.h"
 
 #include <string.h>
 
@@ -221,7 +222,7 @@ int ui_theme_count(void) { return THEME_COUNT; }
 const char *ui_theme_id(int index) { return index >= 0 && index < THEME_COUNT ? g_themes[index].id : g_themes[0].id; }
 const char *ui_theme_name(int index) { return index >= 0 && index < THEME_COUNT ? g_themes[index].name : g_themes[0].name; }
 int ui_theme_current(void) { return g_current; }
-unsigned ui_theme_revision(void) { return g_revision; }
+unsigned ui_theme_revision(void) { return g_revision + i18n_revision(); }
 int ui_theme_mode(void) { return g_mode; }
 int ui_theme_is_light(void) { return g_light; }
 

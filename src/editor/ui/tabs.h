@@ -55,6 +55,7 @@ typedef struct {
     window_texture_t *close_tex;
     int close_w;
     int close_h;
+    unsigned revision_seen;
     int ready;
 } ui_tabs_t;
 

@@ -277,7 +277,7 @@ static void on_warning(const char *text, void *user) {
 }
 
 static void downloads_dir(char *out, size_t cap) {
-    snprintf(out, cap, "%s/Downloads", rebax_root_dir());
+    snprintf(out, cap, "%s/Downloads", rebax_temp_dir());
 }
 
 static void queue_file(char *out, size_t cap) {

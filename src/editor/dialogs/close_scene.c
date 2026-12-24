@@ -49,10 +49,7 @@ static int g_ready = 0;
 static unsigned g_theme_seen;
 
 static void ensure_ready(void) {
-    if (g_ready && g_theme_seen != ui_theme_revision()) close_scene_dialog_shutdown();
-    if (g_ready) return;
-    g_theme_seen = ui_theme_revision();
-    g_ready = 1;
+    if (ui_dialog_is_current(&g_ready, &g_theme_seen, close_scene_dialog_shutdown)) return;
 
     g_title_tex = ui_make_text_texture("Unsaved changes", FONT_WEIGHT_BOLD, 16, &g_title_w, &g_title_h);
 }

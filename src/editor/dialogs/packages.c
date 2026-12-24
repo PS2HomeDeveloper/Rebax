@@ -89,10 +89,7 @@ static const char *STATE_TEXT[4] = { "Not installed", "Partially installed", "In
 static unsigned g_theme_seen;
 
 static void ensure_ready(void) {
-    if (g_ready && g_theme_seen != ui_theme_revision()) packages_dialog_shutdown();
-    if (g_ready) return;
-    g_theme_seen = ui_theme_revision();
-    g_ready = 1;
+    if (ui_dialog_is_current(&g_ready, &g_theme_seen, packages_dialog_shutdown)) return;
     font_init();
     g_title_tex = ui_make_text_texture("Export Packages", FONT_WEIGHT_BOLD, 18, &g_title_w, &g_title_h);
     g_section_tex = ui_make_text_texture("Compilers and SDKs", FONT_WEIGHT_BOLD, 15, &g_section_w, &g_section_h);

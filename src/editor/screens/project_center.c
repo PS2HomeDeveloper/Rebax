@@ -129,14 +129,18 @@ static void destroy_visuals(void) {
     g_visual_count = -1;
 }
 
-static void ensure_ready(void) {
-    if (g_ready) return;
-    g_ready = 1;
-    font_init();
-    project_catalog_load();
-    text_field_init(&g_filter);
-    g_filter_applied[0] = '\0';
-    g_intro = 0.0f;
+static unsigned g_revision_seen = 0;
+
+static void destroy_static_textures(void) {
+    if (g_title_tex) window_destroy_texture(g_title_tex);
+    if (g_subtitle_tex) window_destroy_texture(g_subtitle_tex);
+    if (g_empty_tex) window_destroy_texture(g_empty_tex);
+    if (g_brand_tex) window_destroy_texture(g_brand_tex);
+    if (g_logo_tex) window_destroy_texture(g_logo_tex);
+    g_title_tex = g_subtitle_tex = g_empty_tex = g_brand_tex = g_logo_tex = NULL;
+}
+
+static void build_static_textures(void) {
     g_title_tex = ui_make_text_texture(tr("Projects"), FONT_WEIGHT_BOLD, 18, &g_title_w, &g_title_h);
     g_subtitle_tex = ui_make_text_texture(tr("Open a recent project or add an existing Rebax project."),
                                           FONT_WEIGHT_REGULAR, 12, &g_subtitle_w, &g_subtitle_h);
@@ -144,6 +148,27 @@ static void ensure_ready(void) {
                                        FONT_WEIGHT_REGULAR, 12, &g_empty_w, &g_empty_h);
     g_brand_tex = ui_make_text_texture("Rebax", FONT_WEIGHT_BOLD, 20, &g_brand_w, &g_brand_h);
     g_logo_tex = ui_make_text_texture("R", FONT_WEIGHT_BOLD, 20, &g_logo_w, &g_logo_h);
+    g_revision_seen = ui_theme_revision();
+}
+
+static void ensure_ready(void) {
+    if (g_ready) {
+        if (g_revision_seen != ui_theme_revision()) {
+            destroy_static_textures();
+            build_static_textures();
+            if (g_notice_tex) { window_destroy_texture(g_notice_tex); g_notice_tex = NULL; }
+            if (g_notice[0]) g_notice_tex = ui_make_text_texture(tr(g_notice), FONT_WEIGHT_REGULAR, 12, &g_notice_w, &g_notice_h);
+            destroy_visuals();
+        }
+        return;
+    }
+    g_ready = 1;
+    font_init();
+    project_catalog_load();
+    text_field_init(&g_filter);
+    g_filter_applied[0] = '\0';
+    g_intro = 0.0f;
+    build_static_textures();
 }
 
 static void apply_filter(void) {
