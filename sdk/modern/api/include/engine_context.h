@@ -40,6 +40,8 @@ int engine_context_get_width(void);
 int engine_context_get_height(void);
 float engine_context_scale_x(void);
 float engine_context_scale_y(void);
+int engine_context_reference_width(void);
+int engine_context_reference_height(void);
 float engine_context_delta_time(void);
 void engine_context_set_delta_time(float delta_time);
 

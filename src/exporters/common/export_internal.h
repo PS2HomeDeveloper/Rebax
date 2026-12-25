@@ -101,6 +101,8 @@ void shell_step_cancel(export_shell_step_t *step);
 void export_scene_reset(void);
 void export_scene_walk_rscene_files(const char *dir_path, void (*on_file)(const char *path));
 int export_scenes_generate(const char *project_root, const char *src_dir);
+int export_scene_choose_main(const char *wanted, char *symbol, size_t symbol_size, char *chosen_name, size_t chosen_size);
+int export_entry_write(const char *src_dir, int write_main, int has_start, int has_update, int has_loaded);
 int export_scene_rewrite_source(const char *source_path, const char *destination_path, const char *display_name);
 void export_scene_add_image_path(const char *value);
 void export_scene_add_image_path_with_raw(const char *value, int raw_width,

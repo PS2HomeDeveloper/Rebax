@@ -30,3 +30,48 @@ void rebax_quit(void) { g_running = 0; }
 rebax_image_t *rebax_image_load(const char *path) { (void)path; return NULL; }
 void rebax_image_free(rebax_image_t *image) { free(image); }
 int rebax_image_draw(rebax_image_t *image, float x, float y, float w, float h) { (void)image; (void)x; (void)y; (void)w; (void)h; return 0; }
+
+static float g_camera2d[3] = { 0.0f, 0.0f, 1.0f };
+static float g_camera3d_position[3] = { 9.0f, 7.0f, 9.0f };
+static float g_camera3d_rotation[3] = { -0.5030f, 0.7854f, 0.0f };
+static float g_camera3d_lens[3] = { 60.0f, 0.1f, 1000.0f };
+
+void rebax_camera2d_set(float x, float y, float zoom) {
+    g_camera2d[0] = x;
+    g_camera2d[1] = y;
+    g_camera2d[2] = zoom > 0.001f ? zoom : 0.001f;
+}
+
+void rebax_camera2d_get(float *x, float *y, float *zoom) {
+    if (x) *x = g_camera2d[0];
+    if (y) *y = g_camera2d[1];
+    if (zoom) *zoom = g_camera2d[2];
+}
+
+void rebax_camera2d_reset(void) { rebax_camera2d_set(0.0f, 0.0f, 1.0f); }
+
+void rebax_camera3d_set(const float position[3], const float rotation[3], float field_of_view, float near_plane, float far_plane) {
+    for (int i = 0; i < 3; i++) {
+        g_camera3d_position[i] = position[i];
+        g_camera3d_rotation[i] = rotation[i];
+    }
+    g_camera3d_lens[0] = field_of_view > 1.0f ? (field_of_view < 170.0f ? field_of_view : 170.0f) : 1.0f;
+    g_camera3d_lens[1] = near_plane > 0.001f ? near_plane : 0.001f;
+    g_camera3d_lens[2] = far_plane > g_camera3d_lens[1] ? far_plane : g_camera3d_lens[1] + 1.0f;
+}
+
+void rebax_camera3d_get(float position[3], float rotation[3], float *field_of_view, float *near_plane, float *far_plane) {
+    for (int i = 0; i < 3; i++) {
+        if (position) position[i] = g_camera3d_position[i];
+        if (rotation) rotation[i] = g_camera3d_rotation[i];
+    }
+    if (field_of_view) *field_of_view = g_camera3d_lens[0];
+    if (near_plane) *near_plane = g_camera3d_lens[1];
+    if (far_plane) *far_plane = g_camera3d_lens[2];
+}
+
+void rebax_camera3d_reset(void) {
+    static const float position[3] = { 9.0f, 7.0f, 9.0f };
+    static const float rotation[3] = { -0.5030f, 0.7854f, 0.0f };
+    rebax_camera3d_set(position, rotation, 60.0f, 0.1f, 1000.0f);
+}

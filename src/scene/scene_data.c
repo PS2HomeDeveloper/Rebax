@@ -242,6 +242,21 @@ void scene_data_set_world_position(int index, float x, float y) {
     scene_data_set_float_property(index, 1, ly);
 }
 
+void scene_data_set_world_position_3d(int index, float x, float y, float z) {
+    if (!scene_data_has_transform_3d(index)) return;
+    float local[3] = { x, y, z };
+    int parent = g_nodes[index].parent_index;
+    while (parent >= 0 && parent < g_node_count && !scene_data_has_transform_3d(parent)) parent = g_nodes[parent].parent_index;
+    if (parent >= 0 && parent < g_node_count) {
+        float parent_world[9], world[3] = { x, y, z };
+        scene_data_world_transform_3d(parent, parent_world);
+        transform3d_world_position_to_local(parent_world, world, local);
+    }
+    scene_data_set_float_property(index, 0, local[0]);
+    scene_data_set_float_property(index, 1, local[1]);
+    scene_data_set_float_property(index, 2, local[2]);
+}
+
 void scene_data_rename(int index, const char *name) {
     if (index < 0 || index >= g_node_count || name == NULL || name[0] == '\0') return;
     char unique[SCENE_NAME_MAX];

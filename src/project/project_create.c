@@ -24,7 +24,6 @@
 
 #define DEFAULT_SCENE "scene_version=1\nnode_count=0\n\n"
 #define DEFAULT_SCENE_FILE "main.rscene"
-#define DEFAULT_NATIVE_SOURCE "int main(void) {\n    return scene_play(\"main\");\n}\n"
 
 project_create_result_t project_create(const project_create_options_t *o) {
     if (o == NULL || o->base_path == NULL || o->base_path[0] == '\0' || project_name_error(o->name) != NULL)
@@ -56,9 +55,6 @@ project_create_result_t project_create(const project_create_options_t *o) {
     if (o->dev_system == DEV_SYSTEM_NATIVE) {
         snprintf(path, sizeof(path), "%s/source", root);
         if (!rebax_fs_mkdir_p(path)) return PROJECT_CREATE_ERROR_MKDIR;
-        snprintf(path, sizeof(path), "%s/source/main.c", root);
-        if (!rebax_fs_exists(path) && !rebax_fs_write_atomic(path, DEFAULT_NATIVE_SOURCE, strlen(DEFAULT_NATIVE_SOURCE)))
-            return PROJECT_CREATE_ERROR_FILE;
     }
 
     project_settings_t settings;

@@ -21,39 +21,15 @@
 #include "platform/common/window.h"
 #include "scene/scene_data.h"
 #include "nodes/editor/node_editor_registry.h"
+#include "editor/ui/vector_draw.h"
+#include "render/shape_draw.h"
 
 #define BG_R  0x1A
 #define BG_G  0x1A
 #define BG_B  0x1D
 
-#define GRID_R  0x3F
-#define GRID_G  0x3F
-#define GRID_B  0x42
-
-#define AXIS_X_R  220
-#define AXIS_X_G   60
-#define AXIS_X_B   60
-
-#define AXIS_Y_R  120
-#define AXIS_Y_G  200
-#define AXIS_Y_B   60
-
-#define AXIS_Z_R   60
-#define AXIS_Z_G  130
-#define AXIS_Z_B  235
-
-#define GRID_MAJOR_R  0x58
-#define GRID_MAJOR_G  0x58
-#define GRID_MAJOR_B  0x5E
-
-#define GRID_RADIUS_LINES  40
-#define GRID_MAJOR_EVERY   10
-
 #define CAM_FOV_DEG   60.0f
 #define CAM_NEAR       0.15f
-
-#define GRID_LINE_THICKNESS  1
-#define AXIS_LINE_THICKNESS  2
 
 #define VP3D_PI  3.14159265358979323846f
 #define PITCH_LIMIT  (89.0f * VP3D_PI / 180.0f)
@@ -358,10 +334,6 @@ static void vp3d_camera_update(int x, int y, int w, int h) {
     if (inside && window_key_just_pressed_f()) focus_selected();
 }
 
-void development_3d_update(int x, int y, int w, int h) {
-    if (w <= 0 || h <= 0) return;
-    vp3d_camera_update(x, y, w, h);
-}
 
 static vp3d_vec3_t vp3d_world_to_view(vp3d_vec3_t world_point, const vp3d_camera_basis_t *cam) {
     vp3d_vec3_t d = vp3d_sub(world_point, cam->eye);
@@ -404,62 +376,37 @@ static int vp3d_clip_near(vp3d_vec3_t *a, vp3d_vec3_t *b) {
     return 1;
 }
 
-#define LINE_TEX_SIZE  4
+static const int k_axis_color[3][3] = { { 232, 72, 72 }, { 110, 200, 70 }, { 70, 140, 240 } };
 
-typedef struct {
-    window_texture_t *tex;
-    int ready;
-} vp3d_line_tex_t;
+#define GRID_LEVELS 4
+#define GRID_BASE_R 196
+#define GRID_BASE_G 196
+#define GRID_BASE_B 210
+#define GIZMO_PIXELS 96.0f
+#define GIZMO_HIT_MOUSE 9.0f
+#define GIZMO_HIT_TOUCH 20.0f
+#define GIZMO_MIN_AXIS_PIXELS 14.0f
 
-static vp3d_line_tex_t g_tex_grid = {0};
-static vp3d_line_tex_t g_tex_grid_major = {0};
-static vp3d_line_tex_t g_tex_axis_x = {0};
-static vp3d_line_tex_t g_tex_axis_y = {0};
-static vp3d_line_tex_t g_tex_axis_z = {0};
-
-static void vp3d_ensure_line_tex(vp3d_line_tex_t *slot, unsigned char r, unsigned char g, unsigned char b) {
-    if (slot->ready) return;
-    slot->ready = 1;
-
-    unsigned char pixels[LINE_TEX_SIZE * LINE_TEX_SIZE * 4];
-    for (int i = 0; i < LINE_TEX_SIZE * LINE_TEX_SIZE; i++) {
-        pixels[i * 4 + 0] = r;
-        pixels[i * 4 + 1] = g;
-        pixels[i * 4 + 2] = b;
-        pixels[i * 4 + 3] = 0xFF;
-    }
-    slot->tex = window_create_texture(pixels, LINE_TEX_SIZE, LINE_TEX_SIZE);
+static float vp3d_focal_px(int view_h) {
+    return ((float)view_h * 0.5f) / tanf(CAM_FOV_DEG * (VP3D_PI / 180.0f) * 0.5f);
 }
 
-static void vp3d_draw_screen_line(vp3d_line_tex_t *slot, float x0, float y0, float x1, float y1,
-                                   int thickness) {
-    if (slot->tex == NULL) return;
-
-    float dx = x1 - x0;
-    float dy = y1 - y0;
-    float length = sqrtf(dx * dx + dy * dy);
-    if (length < 0.5f) return;
-
-    float angle_deg = atan2f(dy, dx) * (180.0f / VP3D_PI);
-
-    float cx = (x0 + x1) * 0.5f;
-    float cy = (y0 + y1) * 0.5f;
-
-    int dst_w = (int)(length + 0.5f);
-    int dst_h = thickness;
-    if (dst_w < 1) dst_w = 1;
-    int dst_x = (int)(cx - (float)dst_w * 0.5f);
-    int dst_y = (int)(cy - (float)dst_h * 0.5f);
-
-    window_draw_texture_region_rotated(slot->tex, 0, 0, LINE_TEX_SIZE, LINE_TEX_SIZE,
-                                        dst_x, dst_y, dst_w, dst_h, (double)angle_deg);
+static float vp3d_clampf(float v, float lo, float hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
 }
 
-static int clip_to_view(float *x0, float *y0, float *x1, float *y1, float left, float top, float right, float bottom) {
+static float vp3d_fade(float distance, float fade_start, float fade_end) {
+    if (distance <= fade_start) return 1.0f;
+    if (distance >= fade_end) return 0.0f;
+    float t = (fade_end - distance) / (fade_end - fade_start);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+static int vp3d_clip_segment(float x0, float y0, float x1, float y1, float left, float top, float right, float bottom, float *out_t0, float *out_t1) {
     float t0 = 0.0f, t1 = 1.0f;
-    float dx = *x1 - *x0, dy = *y1 - *y0;
+    float dx = x1 - x0, dy = y1 - y0;
     float p[4] = { -dx, dx, -dy, dy };
-    float q[4] = { *x0 - left, right - *x0, *y0 - top, bottom - *y0 };
+    float q[4] = { x0 - left, right - x0, y0 - top, bottom - y0 };
     for (int i = 0; i < 4; i++) {
         if (p[i] == 0.0f) {
             if (q[i] < 0.0f) return 0;
@@ -469,182 +416,368 @@ static int clip_to_view(float *x0, float *y0, float *x1, float *y1, float left, 
             else { if (t < t0) return 0; if (t < t1) t1 = t; }
         }
     }
-    {
-        float nx0 = *x0 + t0 * dx, ny0 = *y0 + t0 * dy;
-        float nx1 = *x0 + t1 * dx, ny1 = *y0 + t1 * dy;
-        *x0 = nx0; *y0 = ny0; *x1 = nx1; *y1 = ny1;
-    }
+    *out_t0 = t0;
+    *out_t1 = t1;
     return 1;
 }
 
-static void vp3d_draw_world_line(const vp3d_camera_basis_t *cam,
-                                  vp3d_vec3_t world_a, vp3d_vec3_t world_b,
-                                  int cam_x, int cam_y, int cam_w, int cam_h,
-                                  vp3d_line_tex_t *slot, int thickness) {
+static void vp3d_draw_fading_line(const vp3d_camera_basis_t *cam, vp3d_vec3_t world_a, vp3d_vec3_t world_b,
+                                  int x, int y, int w, int h, float fade_start, float fade_end,
+                                  float alpha, float thickness, int r, int g, int b, int segments) {
+    enum { MAX_SEGMENTS = 32 };
+    float sx[MAX_SEGMENTS + 1], sy[MAX_SEGMENTS + 1], al[MAX_SEGMENTS + 1];
     vp3d_vec3_t va = vp3d_world_to_view(world_a, cam);
     vp3d_vec3_t vb = vp3d_world_to_view(world_b, cam);
-
+    if (segments > MAX_SEGMENTS) segments = MAX_SEGMENTS;
+    if (segments < 1) segments = 1;
     if (!vp3d_clip_near(&va, &vb)) return;
-
-    float sx0, sy0, sx1, sy1;
-    vp3d_view_to_screen(va, cam_x, cam_y, cam_w, cam_h, &sx0, &sy0);
-    vp3d_view_to_screen(vb, cam_x, cam_y, cam_w, cam_h, &sx1, &sy1);
-
-    if (!clip_to_view(&sx0, &sy0, &sx1, &sy1, (float)cam_x, (float)cam_y, (float)(cam_x + cam_w), (float)(cam_y + cam_h))) return;
-    vp3d_draw_screen_line(slot, sx0, sy0, sx1, sy1, thickness);
+    for (int i = 0; i <= segments; i++) {
+        float t = (float)i / (float)segments;
+        vp3d_vec3_t p = { va.x + (vb.x - va.x) * t, va.y + (vb.y - va.y) * t, va.z + (vb.z - va.z) * t };
+        float distance = sqrtf(p.x * p.x + p.y * p.y + p.z * p.z);
+        al[i] = alpha * vp3d_fade(distance, fade_start, fade_end);
+        vp3d_view_to_screen(p, x, y, w, h, &sx[i], &sy[i]);
+    }
+    for (int i = 0; i < segments; i++) {
+        float t0, t1;
+        if (al[i] < 0.01f && al[i + 1] < 0.01f) continue;
+        if (!vp3d_clip_segment(sx[i], sy[i], sx[i + 1], sy[i + 1], (float)x, (float)y, (float)(x + w), (float)(y + h), &t0, &t1)) continue;
+        float ax = sx[i] + (sx[i + 1] - sx[i]) * t0, ay = sy[i] + (sy[i + 1] - sy[i]) * t0;
+        float bx = sx[i] + (sx[i + 1] - sx[i]) * t1, by = sy[i] + (sy[i + 1] - sy[i]) * t1;
+        vd_line_fade(ax, ay, al[i] + (al[i + 1] - al[i]) * t0, bx, by, al[i] + (al[i + 1] - al[i]) * t1, thickness, r, g, b);
+    }
 }
 
-static float ground_row(const vp3d_camera_basis_t *cam, float distance, int x, int y, int w, int h) {
-    vp3d_vec3_t forward = vp3d_forward_from_angles(g_cam_yaw, g_cam_pitch);
-    vp3d_vec3_t flat = vp3d_normalize((vp3d_vec3_t){ forward.x, 0.0f, forward.z });
-    vp3d_vec3_t point = { cam->eye.x + flat.x * distance, 0.0f, cam->eye.z + flat.z * distance };
-    vp3d_vec3_t v = vp3d_world_to_view(point, cam);
-    float sx, sy;
-    if (v.z > -CAM_NEAR) v.z = -CAM_NEAR;
-    vp3d_view_to_screen(v, x, y, w, h, &sx, &sy);
-    return sy;
+static void vp3d_draw_grid(const vp3d_camera_basis_t *cam, int x, int y, int w, int h) {
+    float height = fabsf(cam->eye.y);
+    if (height < 0.01f) height = 0.01f;
+    int base = (int)floorf(log10f(height)) - 2;
+    for (int level = 0; level < GRID_LEVELS; level++) {
+        float step = powf(10.0f, (float)(base + level));
+        float ratio = height / step;
+        float strength = vp3d_clampf((50.0f - ratio) / 36.0f, 0.0f, 1.0f) * vp3d_clampf((ratio - 0.25f) / 0.75f, 0.0f, 1.0f);
+        if (strength < 0.02f) continue;
+        float fade_end = 60.0f * step;
+        if (fade_end < height * 1.2f) fade_end = height * 1.2f;
+        float fade_start = fade_end * 0.35f;
+        float reach = fade_end;
+        int first_x = (int)floorf((cam->eye.x - reach) / step), last_x = (int)ceilf((cam->eye.x + reach) / step);
+        int first_z = (int)floorf((cam->eye.z - reach) / step), last_z = (int)ceilf((cam->eye.z + reach) / step);
+        for (int k = first_x; k <= last_x; k++) {
+            float kf = (float)k * step;
+            float alpha = 0.20f * strength * (k % 10 == 0 ? 1.8f : 1.0f);
+            if (k == 0) continue;
+            vp3d_vec3_t a = { kf, 0.0f, cam->eye.z - reach };
+            vp3d_vec3_t b = { kf, 0.0f, cam->eye.z + reach };
+            vp3d_draw_fading_line(cam, a, b, x, y, w, h, fade_start, fade_end, alpha, 1.0f, GRID_BASE_R, GRID_BASE_G, GRID_BASE_B, 12);
+        }
+        for (int k = first_z; k <= last_z; k++) {
+            float kf = (float)k * step;
+            float alpha = 0.20f * strength * (k % 10 == 0 ? 1.8f : 1.0f);
+            if (k == 0) continue;
+            vp3d_vec3_t a = { cam->eye.x - reach, 0.0f, kf };
+            vp3d_vec3_t b = { cam->eye.x + reach, 0.0f, kf };
+            vp3d_draw_fading_line(cam, a, b, x, y, w, h, fade_start, fade_end, alpha, 1.0f, GRID_BASE_R, GRID_BASE_G, GRID_BASE_B, 12);
+        }
+    }
 }
 
-static void draw_distance_fade(const vp3d_camera_basis_t *cam, int x, int y, int w, int h, float radius) {
-    vp3d_vec3_t forward = vp3d_forward_from_angles(g_cam_yaw, g_cam_pitch);
-    vp3d_vec3_t flat = vp3d_normalize((vp3d_vec3_t){ forward.x, 0.0f, forward.z });
-    vp3d_vec3_t horizon_v = { vp3d_dot(flat, cam->xaxis), vp3d_dot(flat, cam->yaxis), vp3d_dot(flat, cam->zaxis) };
-    float horizon_sy = (float)y + (float)h * 0.5f;
-    float far_sy = ground_row(cam, radius * 0.8f, x, y, w, h);
-    float near_sy = ground_row(cam, radius * 0.3f, x, y, w, h);
-    if (horizon_v.z < -0.0001f) {
-        float focal = 1.0f / tanf(CAM_FOV_DEG * (VP3D_PI / 180.0f) * 0.5f);
-        horizon_sy = (float)y + (float)h * 0.5f - (horizon_v.y * focal / (-horizon_v.z)) * (float)h * 0.5f;
-    }
-    float solid_top = horizon_sy < far_sy ? horizon_sy : far_sy;
-    float solid_bottom = horizon_sy < far_sy ? far_sy : horizon_sy;
-    float ramp_from = far_sy, ramp_to = near_sy;
-    int bands = 24;
-    if (solid_bottom > solid_top)
-        window_fill_rect(x, (int)solid_top, w, (int)(solid_bottom - solid_top) + 1, BG_R, BG_G, BG_B);
-    for (int i = 0; i < bands; i++) {
-        float t0 = (float)i / (float)bands, t1 = (float)(i + 1) / (float)bands;
-        float y0 = ramp_from + (ramp_to - ramp_from) * t0, y1 = ramp_from + (ramp_to - ramp_from) * t1;
-        float top = y0 < y1 ? y0 : y1, bottom = y0 < y1 ? y1 : y0;
-        int alpha = (int)(255.0f * (1.0f - (t0 + t1) * 0.5f));
-        if (bottom - top < 0.5f) continue;
-        window_fill_rect_alpha(x, (int)top, w, (int)(bottom - top) + 1, BG_R, BG_G, BG_B, (unsigned char)alpha);
-    }
+static void vp3d_draw_axes(const vp3d_camera_basis_t *cam, int x, int y, int w, int h) {
+    float height = fabsf(cam->eye.y);
+    float extent = height * 40.0f;
+    if (extent < 300.0f) extent = 300.0f;
+    float start = extent * 0.25f;
+    vp3d_vec3_t xa = { -extent, 0.0f, 0.0f }, xb = { extent, 0.0f, 0.0f };
+    vp3d_vec3_t ya = { 0.0f, -extent, 0.0f }, yb = { 0.0f, extent, 0.0f };
+    vp3d_vec3_t za = { 0.0f, 0.0f, -extent }, zb = { 0.0f, 0.0f, extent };
+    vp3d_draw_fading_line(cam, xa, xb, x, y, w, h, start, extent, 0.95f, 2.0f, k_axis_color[0][0], k_axis_color[0][1], k_axis_color[0][2], 24);
+    vp3d_draw_fading_line(cam, za, zb, x, y, w, h, start, extent, 0.95f, 2.0f, k_axis_color[2][0], k_axis_color[2][1], k_axis_color[2][2], 24);
+    vp3d_draw_fading_line(cam, ya, yb, x, y, w, h, start, extent, 0.95f, 2.0f, k_axis_color[1][0], k_axis_color[1][1], k_axis_color[1][2], 24);
 }
 
 static void draw_orientation_gizmo(const vp3d_camera_basis_t *cam, int x, int y, int w) {
     const float length = 26.0f;
-    int cx = x + w - 48, cy = y + 48;
-    vp3d_vec3_t dirs[3] = { {1, 0, 0}, {0, 1, 0}, {0, 0, 1} };
-    vp3d_line_tex_t *textures[3] = { &g_tex_axis_x, &g_tex_axis_y, &g_tex_axis_z };
+    float cx = (float)(x + w - 48), cy = (float)(y + 48);
+    vp3d_vec3_t dirs[3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
     float depth[3], sx[3], sy[3];
     int order[3] = { 0, 1, 2 };
     if (w < 140) return;
     for (int i = 0; i < 3; i++) {
-        vp3d_vec3_t v = vp3d_world_to_view(dirs[i], &(vp3d_camera_basis_t){ {0, 0, 0}, cam->xaxis, cam->yaxis, cam->zaxis });
-        sx[i] = (float)cx + v.x * length;
-        sy[i] = (float)cy - v.y * length;
-        depth[i] = v.z;
+        sx[i] = cx + vp3d_dot(dirs[i], cam->xaxis) * length;
+        sy[i] = cy - vp3d_dot(dirs[i], cam->yaxis) * length;
+        depth[i] = vp3d_dot(dirs[i], cam->zaxis);
     }
     for (int i = 0; i < 2; i++)
         for (int j = i + 1; j < 3; j++)
             if (depth[order[j]] < depth[order[i]]) { int t = order[i]; order[i] = order[j]; order[j] = t; }
+    vd_begin();
+    vd_circle(cx, cy, length + 12.0f, 20, 20, 24, 0.45f);
     for (int n = 0; n < 3; n++) {
         int i = order[n];
-        int tip = depth[i] >= 0.0f ? 6 : 4;
-        vp3d_draw_screen_line(textures[i], (float)cx, (float)cy, sx[i], sy[i], 2);
-        if (textures[i]->tex != NULL)
-            window_draw_texture_region_rotated(textures[i]->tex, 0, 0, LINE_TEX_SIZE, LINE_TEX_SIZE, (int)sx[i] - tip / 2, (int)sy[i] - tip / 2, tip, tip, 0.0);
+        float alpha = depth[i] >= 0.0f ? 1.0f : 0.55f;
+        vd_line(cx, cy, sx[i], sy[i], 2.0f, k_axis_color[i][0], k_axis_color[i][1], k_axis_color[i][2], alpha);
+        vd_circle(sx[i], sy[i], depth[i] >= 0.0f ? 4.0f : 3.0f, k_axis_color[i][0], k_axis_color[i][1], k_axis_color[i][2], alpha);
     }
+    vd_end();
+}
+
+typedef struct {
+    int valid;
+    float origin[3];
+    float ox, oy;
+    float tip_x[3], tip_y[3];
+    float world_length;
+} vp3d_gizmo_t;
+
+static int g_gizmo_node = -1;
+static int g_gizmo_drag = -1;
+static int g_gizmo_hover = -1;
+static int g_gizmo_pointer_was_down = 0;
+static float g_gizmo_grab_param = 0.0f;
+static float g_gizmo_start[3];
+
+static int vp3d_gizmo_compute(vp3d_gizmo_t *g, const vp3d_camera_basis_t *cam, int x, int y, int w, int h) {
+    int selected = scene_data_get_selected_index();
+    float t[9];
+    g->valid = 0;
+    if (selected < 0 || !scene_data_has_transform_3d(selected)) return 0;
+    scene_data_world_transform_3d(selected, t);
+    g->origin[0] = t[0]; g->origin[1] = t[1]; g->origin[2] = t[2];
+    vp3d_vec3_t origin = { t[0], t[1], t[2] };
+    vp3d_vec3_t v = vp3d_world_to_view(origin, cam);
+    if (v.z > -CAM_NEAR * 2.0f) return 0;
+    float depth = -v.z;
+    g->world_length = GIZMO_PIXELS * depth / vp3d_focal_px(h);
+    vp3d_view_to_screen(v, x, y, w, h, &g->ox, &g->oy);
+    for (int axis = 0; axis < 3; axis++) {
+        vp3d_vec3_t tip = origin;
+        if (axis == 0) tip.x += g->world_length;
+        if (axis == 1) tip.y += g->world_length;
+        if (axis == 2) tip.z += g->world_length;
+        vp3d_vec3_t tv = vp3d_world_to_view(tip, cam);
+        if (tv.z > -CAM_NEAR) tv.z = -CAM_NEAR;
+        vp3d_view_to_screen(tv, x, y, w, h, &g->tip_x[axis], &g->tip_y[axis]);
+    }
+    g->valid = 1;
+    return 1;
+}
+
+static float vp3d_segment_distance(float px, float py, float ax, float ay, float bx, float by) {
+    float dx = bx - ax, dy = by - ay;
+    float len2 = dx * dx + dy * dy;
+    float t = len2 > 0.0001f ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0.0f;
+    t = vp3d_clampf(t, 0.0f, 1.0f);
+    float cx = ax + dx * t - px, cy = ay + dy * t - py;
+    return sqrtf(cx * cx + cy * cy);
+}
+
+static float vp3d_axis_screen_length(const vp3d_gizmo_t *g, int axis) {
+    float dx = g->tip_x[axis] - g->ox, dy = g->tip_y[axis] - g->oy;
+    return sqrtf(dx * dx + dy * dy);
+}
+
+static int vp3d_pointer_read(int x, int y, int w, int h, int *px, int *py, int *down, int *is_touch) {
+    int count = window_touch_count();
+    *is_touch = 0;
+    if (count == 1) {
+        window_touch_point(0, px, py);
+        *down = 1;
+        *is_touch = 1;
+    } else if (count == 0) {
+        *px = window_mouse_x();
+        *py = window_mouse_y();
+        *down = window_mouse_left_down();
+    } else {
+        *px = *py = 0;
+        *down = 0;
+    }
+    return point_in_view(*px, *py, x, y, w, h);
+}
+
+static int vp3d_axis_param(const vp3d_camera_basis_t *cam, int x, int y, int w, int h, int px, int py,
+                           const float origin[3], int axis, float *out_param) {
+    float focal = vp3d_focal_px(h);
+    float cx = (float)x + (float)w * 0.5f, cy = (float)y + (float)h * 0.5f;
+    float dvx = ((float)px - cx) / focal, dvy = -((float)py - cy) / focal, dvz = -1.0f;
+    vp3d_vec3_t d = {
+        cam->xaxis.x * dvx + cam->yaxis.x * dvy + cam->zaxis.x * dvz,
+        cam->xaxis.y * dvx + cam->yaxis.y * dvy + cam->zaxis.y * dvz,
+        cam->xaxis.z * dvx + cam->yaxis.z * dvy + cam->zaxis.z * dvz
+    };
+    vp3d_vec3_t dir = { axis == 0 ? 1.0f : 0.0f, axis == 1 ? 1.0f : 0.0f, axis == 2 ? 1.0f : 0.0f };
+    vp3d_vec3_t w0 = { cam->eye.x - origin[0], cam->eye.y - origin[1], cam->eye.z - origin[2] };
+    float a = vp3d_dot(d, d), b = vp3d_dot(d, dir), dd = vp3d_dot(d, w0), e = vp3d_dot(dir, w0);
+    float denom = a - b * b;
+    if (denom < 0.00001f * a) return 0;
+    *out_param = (a * e - b * dd) / denom;
+    return 1;
+}
+
+static int vp3d_gizmo_update(int x, int y, int w, int h) {
+    vp3d_camera_basis_t cam = vp3d_build_camera_basis();
+    vp3d_gizmo_t g;
+    int px, py, down, is_touch;
+    int inside = vp3d_pointer_read(x, y, w, h, &px, &py, &down, &is_touch);
+    int pressed = down && !g_gizmo_pointer_was_down;
+    int selected = scene_data_get_selected_index();
+    g_gizmo_pointer_was_down = down;
+
+    if (g_gizmo_drag >= 0) {
+        float param;
+        if (!down || selected != g_gizmo_node || !scene_data_has_transform_3d(selected)) {
+            g_gizmo_drag = -1;
+            return 0;
+        }
+        if (vp3d_axis_param(&cam, x, y, w, h, px, py, g_gizmo_start, g_gizmo_drag, &param)) {
+            float delta = param - g_gizmo_grab_param;
+            float p[3] = { g_gizmo_start[0], g_gizmo_start[1], g_gizmo_start[2] };
+            p[g_gizmo_drag] += delta;
+            scene_data_set_world_position_3d(selected, p[0], p[1], p[2]);
+        }
+        return 1;
+    }
+
+    g_gizmo_hover = -1;
+    if (g_fly_active || !vp3d_gizmo_compute(&g, &cam, x, y, w, h)) return 0;
+    if (inside) {
+        float best = is_touch || pressed ? GIZMO_HIT_TOUCH : GIZMO_HIT_MOUSE;
+        float limit = is_touch ? GIZMO_HIT_TOUCH : GIZMO_HIT_MOUSE;
+        int hit = -1;
+        for (int axis = 0; axis < 3; axis++) {
+            if (vp3d_axis_screen_length(&g, axis) < GIZMO_MIN_AXIS_PIXELS) continue;
+            float dist = vp3d_segment_distance((float)px, (float)py, g.ox, g.oy, g.tip_x[axis], g.tip_y[axis]);
+            if (dist <= limit && dist < best + 0.001f) { best = dist; hit = axis; }
+        }
+        if (!is_touch) g_gizmo_hover = hit;
+        if (pressed && hit >= 0) {
+            float param;
+            g_gizmo_start[0] = g.origin[0]; g_gizmo_start[1] = g.origin[1]; g_gizmo_start[2] = g.origin[2];
+            if (vp3d_axis_param(&cam, x, y, w, h, px, py, g_gizmo_start, hit, &param)) {
+                g_gizmo_drag = hit;
+                g_gizmo_node = selected;
+                g_gizmo_grab_param = param;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static void vp3d_gizmo_draw(const vp3d_camera_basis_t *cam, int x, int y, int w, int h) {
+    vp3d_gizmo_t g;
+    int order[3] = { 0, 1, 2 };
+    float depth[3];
+    if (!vp3d_gizmo_compute(&g, cam, x, y, w, h)) return;
+    {
+        vp3d_vec3_t dirs[3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+        for (int axis = 0; axis < 3; axis++) depth[axis] = vp3d_dot(dirs[axis], cam->zaxis);
+    }
+    for (int i = 0; i < 2; i++)
+        for (int j = i + 1; j < 3; j++)
+            if (depth[order[j]] < depth[order[i]]) { int t = order[i]; order[i] = order[j]; order[j] = t; }
+    vd_begin();
+    vd_circle(g.ox, g.oy, 4.5f, 245, 245, 245, 0.95f);
+    for (int n = 0; n < 3; n++) {
+        int axis = order[n];
+        int active = g_gizmo_drag == axis, hover = g_gizmo_hover == axis;
+        int r = k_axis_color[axis][0], gg = k_axis_color[axis][1], b = k_axis_color[axis][2];
+        float length = vp3d_axis_screen_length(&g, axis);
+        float alpha = length < GIZMO_MIN_AXIS_PIXELS ? 0.35f : 1.0f;
+        if (active || hover) {
+            r = r + (255 - r) / 3;
+            gg = gg + (255 - gg) / 3;
+            b = b + (255 - b) / 3;
+        }
+        vd_arrow(g.ox, g.oy, g.tip_x[axis], g.tip_y[axis], active ? 4.0f : 3.0f, 16.0f, 13.0f, r, gg, b, alpha);
+    }
+    vd_end();
+}
+
+typedef struct {
+    int index;
+    float depth;
+} vp3d_draw_item_t;
+
+static vp3d_draw_item_t *g_items = NULL;
+static int g_items_capacity = 0;
+
+static int vp3d_compare_items(const void *a, const void *b) {
+    float da = ((const vp3d_draw_item_t *)a)->depth, db = ((const vp3d_draw_item_t *)b)->depth;
+    return da < db ? -1 : (da > db ? 1 : 0);
+}
+
+static void vp3d_draw_nodes(const vp3d_camera_basis_t *cam, int x, int y, int w, int h) {
+    int selected = scene_data_get_selected_index();
+    int node_count = scene_data_get_node_count();
+    int count = 0;
+    if (node_count > g_items_capacity) {
+        free(g_items);
+        g_items = (vp3d_draw_item_t *)malloc(sizeof(vp3d_draw_item_t) * (size_t)node_count);
+        g_items_capacity = g_items != NULL ? node_count : 0;
+    }
+    if (g_items == NULL) return;
+    for (int i = 0; i < node_count; i++) {
+        const node_editor_registry_entry_t *ed = node_editor_registry_get(scene_data_get_type(i));
+        float depth = 0.0f;
+        if (ed == NULL || ed->draw_3d == NULL) continue;
+        if (scene_data_has_transform_3d(i)) {
+            float t[9];
+            scene_data_world_transform_3d(i, t);
+            depth = vp3d_world_to_view((vp3d_vec3_t){ t[0], t[1], t[2] }, cam).z;
+        }
+        g_items[count].index = i;
+        g_items[count].depth = depth;
+        count++;
+    }
+    qsort(g_items, (size_t)count, sizeof(vp3d_draw_item_t), vp3d_compare_items);
+    for (int n = 0; n < count; n++) {
+        int i = g_items[n].index;
+        node_type_t type = scene_data_get_type(i);
+        const node_editor_registry_entry_t *ed = node_editor_registry_get(type);
+        const node_registry_entry_t *schema = node_registry_get(type);
+        node_property_value_t *values = scene_data_get_values(i);
+        if (schema == NULL || values == NULL) continue;
+        if (scene_data_has_transform_3d(i) && scene_data_get_parent(i) >= 0) {
+            node_property_value_t world[32];
+            float t[9];
+            int count_values = schema->property_count < 32 ? schema->property_count : 32;
+            for (int p = 0; p < count_values; p++) world[p] = values[p];
+            scene_data_world_transform_3d(i, t);
+            for (int p = 0; p < 9; p++) world[p].f = t[p];
+            ed->draw_3d(world, count_values, x, y, w, h, (i == selected));
+            continue;
+        }
+        ed->draw_3d(values, schema->property_count, x, y, w, h, (i == selected));
+    }
+}
+
+void development_3d_update(int x, int y, int w, int h) {
+    if (w <= 0 || h <= 0) return;
+    ensure_camera_initialized();
+    if (vp3d_gizmo_update(x, y, w, h)) {
+        g_touch.previous_count = window_touch_count();
+        g_touch.valid = 0;
+        g_touch.tap_candidate = 0;
+        return;
+    }
+    vp3d_camera_update(x, y, w, h);
 }
 
 void development_3d_draw(int x, int y, int w, int h) {
     if (w <= 0 || h <= 0) return;
-
-    vp3d_ensure_line_tex(&g_tex_grid, GRID_R, GRID_G, GRID_B);
-    vp3d_ensure_line_tex(&g_tex_grid_major, GRID_MAJOR_R, GRID_MAJOR_G, GRID_MAJOR_B);
-    vp3d_ensure_line_tex(&g_tex_axis_x, AXIS_X_R, AXIS_X_G, AXIS_X_B);
-    vp3d_ensure_line_tex(&g_tex_axis_y, AXIS_Y_R, AXIS_Y_G, AXIS_Y_B);
-    vp3d_ensure_line_tex(&g_tex_axis_z, AXIS_Z_R, AXIS_Z_G, AXIS_Z_B);
 
     window_set_clip_rect(x, y, w, h);
     window_fill_rect(x, y, w, h, BG_R, BG_G, BG_B);
 
     vp3d_camera_basis_t cam = vp3d_build_camera_basis();
 
-    float height = fabsf(cam.eye.y);
-    float step = 1.0f;
-    while (height >= step * 8.0f && step < 100000.0f) step *= 10.0f;
-    float radius = (float)GRID_RADIUS_LINES * step;
-    float reach = radius * 1.5f;
-    float major_step = step * (float)GRID_MAJOR_EVERY;
+    vd_begin();
+    vp3d_draw_grid(&cam, x, y, w, h);
+    vp3d_draw_axes(&cam, x, y, w, h);
+    vd_end();
 
-    {
-        int first_x = (int)floorf((cam.eye.x - reach) / step), last_x = (int)ceilf((cam.eye.x + reach) / step);
-        int first_z = (int)floorf((cam.eye.z - reach) / step), last_z = (int)ceilf((cam.eye.z + reach) / step);
-        for (int pass = 0; pass < 2; pass++) {
-            vp3d_line_tex_t *tex = pass == 0 ? &g_tex_grid : &g_tex_grid_major;
-            for (int k = first_x; k <= last_x; k++) {
-                float kf = (float)k * step;
-                int major = fmodf(fabsf(kf), major_step) < step * 0.5f;
-                if (k == 0 || (pass == 1) != major) continue;
-                vp3d_vec3_t a = { kf, 0.0f, cam.eye.z - reach };
-                vp3d_vec3_t b = { kf, 0.0f, cam.eye.z + reach };
-                vp3d_draw_world_line(&cam, a, b, x, y, w, h, tex, GRID_LINE_THICKNESS);
-            }
-            for (int k = first_z; k <= last_z; k++) {
-                float kf = (float)k * step;
-                int major = fmodf(fabsf(kf), major_step) < step * 0.5f;
-                if (k == 0 || (pass == 1) != major) continue;
-                vp3d_vec3_t a = { cam.eye.x - reach, 0.0f, kf };
-                vp3d_vec3_t b = { cam.eye.x + reach, 0.0f, kf };
-                vp3d_draw_world_line(&cam, a, b, x, y, w, h, tex, GRID_LINE_THICKNESS);
-            }
-        }
-    }
-
-    {
-        vp3d_vec3_t xa = { -reach, 0.0f, 0.0f };
-        vp3d_vec3_t xb = {  reach, 0.0f, 0.0f };
-        vp3d_draw_world_line(&cam, xa, xb, x, y, w, h, &g_tex_axis_x, AXIS_LINE_THICKNESS);
-
-        vp3d_vec3_t za = { 0.0f, 0.0f, -reach };
-        vp3d_vec3_t zb = { 0.0f, 0.0f,  reach };
-        vp3d_draw_world_line(&cam, za, zb, x, y, w, h, &g_tex_axis_z, AXIS_LINE_THICKNESS);
-
-        vp3d_vec3_t ya = { 0.0f, -radius * 0.5f, 0.0f };
-        vp3d_vec3_t yb = { 0.0f,  radius * 0.5f, 0.0f };
-        vp3d_draw_world_line(&cam, ya, yb, x, y, w, h, &g_tex_axis_y, AXIS_LINE_THICKNESS);
-    }
-
-    draw_distance_fade(&cam, x, y, w, h, radius);
-
-    {
-        int selected = scene_data_get_selected_index();
-        int node_count = scene_data_get_node_count();
-        for (int i = 0; i < node_count; i++) {
-            node_type_t type = scene_data_get_type(i);
-            const node_editor_registry_entry_t *ed = node_editor_registry_get(type);
-            if (ed == NULL || ed->draw_3d == NULL) continue;
-
-            const node_registry_entry_t *schema = node_registry_get(type);
-            node_property_value_t *values = scene_data_get_values(i);
-            if (schema == NULL || values == NULL) continue;
-
-            if (scene_data_has_transform_3d(i) && scene_data_get_parent(i) >= 0) {
-                node_property_value_t world[16];
-                float t[9];
-                int n = schema->property_count < 16 ? schema->property_count : 16;
-                for (int p = 0; p < n; p++) world[p] = values[p];
-                scene_data_world_transform_3d(i, t);
-                for (int p = 0; p < 9; p++) world[p].f = t[p];
-                ed->draw_3d(world, n, x, y, w, h, (i == selected));
-                continue;
-            }
-            ed->draw_3d(values, schema->property_count, x, y, w, h, (i == selected));
-        }
-    }
-
+    vp3d_draw_nodes(&cam, x, y, w, h);
+    vp3d_gizmo_draw(&cam, x, y, w, h);
     draw_orientation_gizmo(&cam, x, y, w);
     window_clear_clip_rect();
 }
@@ -665,4 +798,16 @@ int development_3d_project(float world_x, float world_y, float world_z,
     *out_screen_x = (int)(sx + 0.5f);
     *out_screen_y = (int)(sy + 0.5f);
     return 1;
+}
+
+void development_3d_get_camera(shape_draw_camera_t *camera, int cam_x, int cam_y, int cam_w, int cam_h) {
+    vp3d_camera_basis_t cam = vp3d_build_camera_basis();
+    camera->eye[0] = cam.eye.x; camera->eye[1] = cam.eye.y; camera->eye[2] = cam.eye.z;
+    camera->right[0] = cam.xaxis.x; camera->right[1] = cam.xaxis.y; camera->right[2] = cam.xaxis.z;
+    camera->up[0] = cam.yaxis.x; camera->up[1] = cam.yaxis.y; camera->up[2] = cam.yaxis.z;
+    camera->back[0] = cam.zaxis.x; camera->back[1] = cam.zaxis.y; camera->back[2] = cam.zaxis.z;
+    camera->focal = vp3d_focal_px(cam_h);
+    camera->center_x = (float)cam_x + (float)cam_w * 0.5f;
+    camera->center_y = (float)cam_y + (float)cam_h * 0.5f;
+    camera->near_plane = CAM_NEAR;
 }

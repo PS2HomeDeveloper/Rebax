@@ -23,6 +23,15 @@ typedef enum {
     NODE_PROPERTY_TYPE_STRING
 } node_property_type_t;
 
+typedef enum {
+    NODE_PROPERTY_KIND_DEFAULT = 0,
+    NODE_PROPERTY_KIND_ENUM,
+    NODE_PROPERTY_KIND_COLOR,
+    NODE_PROPERTY_KIND_ANGLE,
+    NODE_PROPERTY_KIND_BOOL,
+    NODE_PROPERTY_KIND_HIDDEN
+} node_property_kind_t;
+
 typedef struct {
     const char *name;
     node_property_type_t type;
@@ -33,6 +42,11 @@ typedef struct {
     } default_value;
 
     int is_asset_path;
+
+    int kind;
+    const char *choices;
+    const char *section;
+    int section_order;
 } node_property_t;
 
 typedef struct {

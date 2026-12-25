@@ -38,6 +38,7 @@ int sim_world_build_from_scene(sim_world_t *world);
 void sim_world_update(sim_world_t *world, float delta_time);
 void sim_world_draw(sim_world_t *world);
 void sim_world_draw_sprite(sim_world_t *world, int node_index);
+void sim_world_draw_shape3d(sim_world_t *world, int node_index);
 int sim_world_register_frame_hook(sim_world_t *world,
                                   sim_world_frame_hook_t callback,
                                   void *user_data);

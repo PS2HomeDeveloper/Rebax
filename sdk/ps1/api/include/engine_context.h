@@ -19,11 +19,14 @@
 #include <psxgpu.h>
 #include <psxapi.h>
 
+#define PS1_OT_LENGTH 1024
+#define PS1_PACKET_BYTES 65536
+
 typedef struct {
     DISPENV display;
     DRAWENV draw;
-    uint32_t ordering_table[16];
-    uint8_t packet_buffer[8192];
+    uint32_t ordering_table[PS1_OT_LENGTH];
+    uint8_t packet_buffer[PS1_PACKET_BYTES];
 } ps1_render_buffer_t;
 
 typedef struct {

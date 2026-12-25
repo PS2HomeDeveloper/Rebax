@@ -26,6 +26,8 @@ void window_fill_rect(int x, int y, int w, int h,
                        unsigned char r, unsigned char g, unsigned char b);
 void window_fill_rect_alpha(int x, int y, int w, int h,
                             unsigned char r, unsigned char g, unsigned char b, unsigned char a);
+void window_draw_triangles(const float *xy, const unsigned char *rgba, int vertex_count,
+                           const int *indices, int index_count);
 void window_set_cursor(int kind);
 
 typedef struct window_texture window_texture_t;
@@ -60,6 +62,10 @@ void window_draw_texture_region_rotated(window_texture_t *tex,
                                          int src_x, int src_y, int src_w, int src_h,
                                          int dst_x, int dst_y, int dst_w, int dst_h,
                                          double angle_degrees);
+void window_draw_texture_region_flipped(window_texture_t *tex,
+                                         int src_x, int src_y, int src_w, int src_h,
+                                         int dst_x, int dst_y, int dst_w, int dst_h,
+                                         double angle_degrees, int flip_x, int flip_y);
 window_texture_t *window_create_streaming_texture(int width, int height);
 int window_texture_update(window_texture_t *tex, const void *pixels, int pitch);
 void window_destroy_texture(window_texture_t *tex);

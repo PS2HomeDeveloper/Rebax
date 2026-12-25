@@ -38,8 +38,8 @@ void ps1_engine_init(ps1_engine_context_t *context, int width, int height, int p
     context->next_packet = context->buffers[0].packet_buffer;
     context->width = width;
     context->height = height;
-    ClearOTagR(context->buffers[0].ordering_table, 16);
-    ClearOTagR(context->buffers[1].ordering_table, 16);
+    ClearOTagR(context->buffers[0].ordering_table, PS1_OT_LENGTH);
+    ClearOTagR(context->buffers[1].ordering_table, PS1_OT_LENGTH);
     SetDispMask(1);
     (void)flags;
 }
@@ -47,7 +47,7 @@ void ps1_engine_init(ps1_engine_context_t *context, int width, int height, int p
 void ps1_engine_begin(ps1_engine_context_t *context) {
     ps1_render_buffer_t *buffer = &context->buffers[context->active_buffer];
     context->next_packet = buffer->packet_buffer;
-    ClearOTagR(buffer->ordering_table, 16);
+    ClearOTagR(buffer->ordering_table, PS1_OT_LENGTH);
 }
 
 void ps1_engine_end(ps1_engine_context_t *context) {
@@ -56,16 +56,16 @@ void ps1_engine_end(ps1_engine_context_t *context) {
     DrawSync(0);
     VSync(0);
     PutDispEnv(&display->display);
-    DrawOTagEnv(&draw->ordering_table[15], &draw->draw);
+    DrawOTagEnv(&draw->ordering_table[PS1_OT_LENGTH - 1], &draw->draw);
     context->active_buffer ^= 1;
     context->next_packet = display->packet_buffer;
-    ClearOTagR(display->ordering_table, 16);
+    ClearOTagR(display->ordering_table, PS1_OT_LENGTH);
 }
 
 void *ps1_engine_primitive(ps1_engine_context_t *context, int z, size_t size) {
     ps1_render_buffer_t *buffer = &context->buffers[context->active_buffer];
     if (z < 0) z = 0;
-    if (z > 15) z = 15;
+    if (z > PS1_OT_LENGTH - 1) z = PS1_OT_LENGTH - 1;
     if ((size_t)(context->next_packet - buffer->packet_buffer) + size > sizeof(buffer->packet_buffer)) return NULL;
     void *primitive = context->next_packet;
     addPrim(&buffer->ordering_table[z], primitive);

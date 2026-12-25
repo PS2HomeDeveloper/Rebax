@@ -31,6 +31,10 @@ typedef struct {
     int raw_width;
     int raw_height;
     int raw_format;
+    int tint;
+    int flip_x;
+    int flip_y;
+    int visible;
     SDL_Texture *texture;
     int texture_loaded;
     int load_failed;

@@ -26,6 +26,8 @@
 #include "editor/ui/theme.h"
 #include "project/current_project.h"
 #include "project/project_file.h"
+#include "project/project_main_scene.h"
+#include "editor/ui/vector_draw.h"
 #include "project/project_types.h"
 
 #define PAGE_DEF_W 760
@@ -50,6 +52,13 @@ static int btn_w(const btn_t *btn) { return ui_kit_button_width(btn->label); }
 static void btn_draw(const btn_t *btn, int x, int y) { ui_kit_button(btn->label, x, y, btn_w(btn), UI_KIT_BUTTON_H, 1, btn->blue); }
 #define BTN_GAP 10
 #define AUTOSAVE_Y 268
+#define MAIN_SCENE_Y 384
+#define MAIN_SCENE_W 260
+#define SCENE_POPUP_ROWS 7
+#define SCENE_ITEM_H 30
+static char g_scene_names[PROJECT_MAIN_SCENE_LIST_MAX][PROJECT_SCENE_NAME_MAX];
+static int g_scene_count, g_scene_popup, g_scene_scroll;
+static char g_main_scene[PROJECT_SCENE_NAME_MAX], g_main_display[PROJECT_SCENE_NAME_MAX];
 static text_field_t g_name, g_game, g_width, g_height, g_as_field;
 static int g_as_on = 1, g_as_unit = 1;
 static const int g_unit_mult[3] = {1, 60, 3600};
@@ -91,6 +100,11 @@ static void refresh_fields(void) {
     g_game.cursor_pos = (int)strlen(g_game.text);
     g_game.scroll_offset = 0;
     set_field(&g_width, s->display_width); set_field(&g_height, s->display_height);
+    snprintf(g_main_scene, sizeof(g_main_scene), "%s", s->main_scene);
+    g_scene_count = project_main_scene_list(g_scene_names, PROJECT_MAIN_SCENE_LIST_MAX);
+    project_main_scene_effective(g_main_display, sizeof(g_main_display));
+    g_scene_popup = 0;
+    g_scene_scroll = 0;
     g_as_on = s->autosave_seconds > 0;
     {
         int secs = g_as_on ? s->autosave_seconds : 120;
@@ -125,6 +139,7 @@ static void save_settings(void) {
         s.display_width = field_value(&g_width, old->display_width);
         s.display_height = field_value(&g_height, old->display_height);
     }
+    snprintf(s.main_scene, sizeof(s.main_scene), "%s", g_main_scene);
     if (g_as_on) {
         long total = (long)atoi(g_as_field.text) * g_unit_mult[g_as_unit];
         if (total < 10) total = 10;
@@ -139,9 +154,32 @@ void project_settings_dialog_update(int window_w, int window_h) {
     if (!g_open) return;
     int dx, dy; { ui_dialog_place(&g_drag, 1, window_w, window_h, PAGE_DEF_W, PAGE_DEF_H, PAGE_DEF_W, PAGE_DEF_H, 44, 1, &dx, &dy, &g_page_w, &g_page_h); }
     int content_x = dx + SIDEBAR_W + PAD + 16, content_w = PAGE_W - SIDEBAR_W - PAD * 2 - 16;
+    if (g_section == 0 && g_scene_popup) {
+        int rows = g_scene_count < SCENE_POPUP_ROWS ? g_scene_count : SCENE_POPUP_ROWS;
+        int px = content_x, py = dy + MAIN_SCENE_Y + 52 - rows * SCENE_ITEM_H - 8;
+        int mx = window_mouse_x(), my = window_mouse_y();
+        int wheel = window_mouse_wheel_delta();
+        if (wheel != 0 && ui_point_in_rect(mx, my, px, py, MAIN_SCENE_W, rows * SCENE_ITEM_H)) {
+            g_scene_scroll -= wheel > 0 ? 1 : -1;
+            if (g_scene_scroll > g_scene_count - rows) g_scene_scroll = g_scene_count - rows;
+            if (g_scene_scroll < 0) g_scene_scroll = 0;
+        }
+        if (window_mouse_left_just_pressed()) {
+            if (ui_point_in_rect(mx, my, px, py, MAIN_SCENE_W, rows * SCENE_ITEM_H)) {
+                int item = g_scene_scroll + (my - py) / SCENE_ITEM_H;
+                if (item >= 0 && item < g_scene_count) {
+                    snprintf(g_main_scene, sizeof(g_main_scene), "%s", g_scene_names[item]);
+                    snprintf(g_main_display, sizeof(g_main_display), "%s", g_scene_names[item]);
+                }
+            }
+            g_scene_popup = 0;
+        }
+        return;
+    }
     if (window_mouse_left_just_pressed()) {
         int mx = window_mouse_x(), my = window_mouse_y();
         if (ui_dialog_close_button_hit(mx, my, dx + PAGE_W - PAD - 22, dy + 11, 22)) { close_dialog(); return; }
+        if (g_section == 0 && g_scene_count > 0 && ui_point_in_rect(mx, my, content_x, dy + MAIN_SCENE_Y + 52, MAIN_SCENE_W, FIELD_H)) { g_scene_popup = 1; return; }
         for (int i = 0; i < g_section_count; i++) if (ui_point_in_rect(mx, my, dx + 12, dy + 76 + i * 48, SIDEBAR_W - 24, 38)) { if (g_section_ready[i]) g_section = i; }
         if (g_section == 0) {
             int row = dy + AUTOSAVE_Y + 52;
@@ -221,6 +259,36 @@ void project_settings_dialog_draw(int window_w, int window_h) {
                 for (int i = 0; i < 3; i++) draw_chip(g_unit_label[i], x + 312 + i * 66, row, 62, FIELD_H, g_as_unit == i);
                 if ((long)atoi(g_as_field.text) * g_unit_mult[g_as_unit] < 10)
                     ui_kit_text("Minimum is 10 seconds.", 13, x, row + FIELD_H + 8, UI_RGB(UI_COLOR_WARNING));
+            }
+        }
+        {
+            int row = dy + MAIN_SCENE_Y + 52;
+            int hot = ui_kit_hover(x, row, MAIN_SCENE_W, FIELD_H) && !g_scene_popup;
+            ui_color_t fill = hot ? UI_COLOR_SURFACE_BORDER : UI_COLOR_SURFACE_CONTROL;
+            char fit[PROJECT_SCENE_NAME_MAX];
+            ui_kit_text("Main scene", 15, x, dy + MAIN_SCENE_Y, UI_RGB(UI_COLOR_TEXT_PRIMARY));
+            draw_label("The scene that starts first when the game runs.", x, dy + MAIN_SCENE_Y + 24);
+            ui_kit_rect(x, row, MAIN_SCENE_W, FIELD_H, 6, fill.r, fill.g, fill.b);
+            ui_kit_fit_text(g_scene_count > 0 ? g_main_display : "No scenes", 13, MAIN_SCENE_W - 44, fit, (int)sizeof(fit));
+            ui_kit_text(fit, 13, x + 12, row + (FIELD_H - ui_kit_text_height(fit, 13)) / 2, UI_RGB(UI_COLOR_TEXT_BRIGHT));
+            vd_begin();
+            vd_triangle((float)(x + MAIN_SCENE_W - 22), (float)(row + FIELD_H / 2 - 3), (float)(x + MAIN_SCENE_W - 12), (float)(row + FIELD_H / 2 - 3), (float)(x + MAIN_SCENE_W - 17), (float)(row + FIELD_H / 2 + 4),
+                        UI_RGB(UI_COLOR_TEXT_MUTED), 1.0f);
+            vd_end();
+            if (g_scene_popup) {
+                int rows = g_scene_count < SCENE_POPUP_ROWS ? g_scene_count : SCENE_POPUP_ROWS;
+                int py = row - rows * SCENE_ITEM_H - 8;
+                ui_kit_rect(x, py - 4, MAIN_SCENE_W, rows * SCENE_ITEM_H + 8, 6, UI_RGB(UI_COLOR_SURFACE_RAISED));
+                ui_kit_outline(x, py - 4, MAIN_SCENE_W, rows * SCENE_ITEM_H + 8, 6, UI_RGB(UI_COLOR_BORDER_STRONG));
+                for (int i = 0; i < rows; i++) {
+                    int item = g_scene_scroll + i;
+                    int iy = py + i * SCENE_ITEM_H;
+                    if (item >= g_scene_count) break;
+                    if (ui_kit_hover(x + 4, iy, MAIN_SCENE_W - 8, SCENE_ITEM_H)) ui_kit_rect(x + 4, iy, MAIN_SCENE_W - 8, SCENE_ITEM_H, 4, UI_RGB(UI_COLOR_HOVER_BLUE));
+                    if (strcmp(g_scene_names[item], g_main_display) == 0) ui_kit_rect(x + 4, iy + 6, 3, SCENE_ITEM_H - 12, 1, UI_RGB(UI_COLOR_ACCENT_BRIGHT));
+                    ui_kit_fit_text(g_scene_names[item], 13, MAIN_SCENE_W - 32, fit, (int)sizeof(fit));
+                    ui_kit_text(fit, 13, x + 16, iy + (SCENE_ITEM_H - ui_kit_text_height(fit, 13)) / 2, UI_RGB(UI_COLOR_TEXT_PRIMARY));
+                }
             }
         }
     } else if (g_section == 1 && !current_project_is_modern()) {

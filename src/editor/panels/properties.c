@@ -13,155 +13,277 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-#include "formats/image_formats.h"
-#include "project/current_project.h"
-#include "app/i18n.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stddef.h>
 
+#include "app/i18n.h"
+#include "editor/dialogs/file_manager.h"
 #include "editor/panels/properties.h"
-#include "scene/scene_data.h"
+#include "editor/ui/common.h"
+#include "editor/ui/kit.h"
+#include "editor/ui/scrollbar.h"
+#include "editor/ui/shape_icons.h"
+#include "editor/ui/text_field.h"
+#include "editor/ui/theme.h"
+#include "editor/ui/vector_draw.h"
+#include "filesystem/path_utils.h"
+#include "formats/image_formats.h"
 #include "nodes/node_registry.h"
 #include "platform/common/window.h"
-#include "editor/ui/font.h"
-#include "editor/ui/text_field.h"
-#include "editor/dialogs/file_manager.h"
+#include "project/current_project.h"
 #include "scene/current_scene.h"
-#include "editor/ui/theme.h"
-#include "editor/ui/scrollbar.h"
-#include "editor/ui/kit.h"
-#include "filesystem/path_utils.h"
+#include "scene/scene_data.h"
 
-#define ROW_HEIGHT      26
-#define HEADER_HEIGHT   32
-#define ROW_PAD          8
-#define FIELD_WIDTH     90
-#define FIELD_VPAD       3
+#define TITLE_HEIGHT     34
+#define SECTION_HEIGHT   30
+#define ROW_HEIGHT       30
+#define ROW_PAD          10
+#define FIELD_HEIGHT     22
+#define MAX_ROWS         64
+#define MAX_SECTIONS     16
+#define MAX_FOLDS        96
+#define POPUP_ITEM_H     32
+#define POPUP_ICON       22
+#define SWATCH_SIZE      22
+#define PALETTE_COLUMNS  8
+#define PALETTE_ROWS     4
+#define PALETTE_CELL     26
+#define MAX_CHOICES      16
+#define PI_F 3.14159265358979323846f
 
+typedef enum { ROW_TEXT, ROW_ANGLE, ROW_ENUM, ROW_COLOR, ROW_BOOL, ROW_ASSET } row_kind_t;
 
 typedef struct {
-    window_texture_t *name_tex;
-    int name_w, name_h;
+    int property;
+    row_kind_t kind;
     text_field_t field;
-    node_property_type_t type;
-    int is_asset_path;
-    int hovered;
+} row_t;
 
-    window_texture_t *value_tex;
-    int value_w, value_h;
-} property_row_t;
+typedef struct {
+    char name[40];
+    int order;
+    int row_start;
+    int row_count;
+    int collapsed;
+    int first_property;
+} section_t;
+
+typedef struct {
+    int type;
+    char name[40];
+    int collapsed;
+} fold_t;
 
 typedef struct {
     int node_index;
     int property_index;
 } asset_pick_context_t;
 
+typedef struct {
+    char text[48];
+    int disabled;
+} choice_t;
+
+typedef enum { POPUP_NONE, POPUP_ENUM, POPUP_COLOR } popup_kind_t;
+
+static const unsigned char k_palette[PALETTE_ROWS * PALETTE_COLUMNS][3] = {
+    { 255, 255, 255 }, { 220, 220, 224 }, { 180, 184, 192 }, { 140, 144, 152 }, { 100, 104, 112 }, { 64, 66, 74 }, { 32, 33, 38 }, { 0, 0, 0 },
+    { 232, 72, 72 }, { 240, 128, 64 }, { 240, 192, 64 }, { 232, 226, 80 }, { 140, 210, 70 }, { 70, 190, 110 }, { 64, 200, 190 }, { 70, 170, 235 },
+    { 70, 120, 235 }, { 110, 90, 230 }, { 170, 90, 220 }, { 225, 90, 190 }, { 235, 100, 140 }, { 150, 100, 70 }, { 110, 70, 50 }, { 70, 50, 40 },
+    { 255, 214, 214 }, { 255, 228, 200 }, { 255, 244, 200 }, { 220, 244, 210 }, { 200, 240, 236 }, { 206, 224, 255 }, { 226, 214, 255 }, { 255, 214, 240 }
+};
+
 static int g_selected_node_index = -1;
-
-static window_texture_t *g_header_tex = NULL;
-static int g_header_w = 0, g_header_h = 0;
-
-static property_row_t g_rows[32];
+static row_t g_rows[MAX_ROWS];
 static int g_row_count = 0;
+static section_t g_sections[MAX_SECTIONS];
+static int g_section_count = 0;
+static fold_t g_folds[MAX_FOLDS];
+static int g_fold_count = 0;
 static int g_scroll_offset = 0;
 static int g_scroll_dragging = 0;
+static popup_kind_t g_popup = POPUP_NONE;
+static int g_popup_row = -1;
+static char g_title[96];
+
+static int g_section_y[MAX_SECTIONS];
+static int g_row_y[MAX_ROWS];
+
+static int is_default_collapsed(const char *name) {
+    return strcmp(name, "Raw Image") == 0 || strcmp(name, "Textures") == 0;
+}
+
+static int fold_lookup(int type, const char *name) {
+    for (int i = 0; i < g_fold_count; i++)
+        if (g_folds[i].type == type && strcmp(g_folds[i].name, name) == 0) return g_folds[i].collapsed;
+    return is_default_collapsed(name);
+}
+
+static void fold_store(int type, const char *name, int collapsed) {
+    for (int i = 0; i < g_fold_count; i++) {
+        if (g_folds[i].type == type && strcmp(g_folds[i].name, name) == 0) {
+            g_folds[i].collapsed = collapsed;
+            return;
+        }
+    }
+    if (g_fold_count >= MAX_FOLDS) return;
+    g_folds[g_fold_count].type = type;
+    snprintf(g_folds[g_fold_count].name, sizeof(g_folds[g_fold_count].name), "%s", name);
+    g_folds[g_fold_count].collapsed = collapsed;
+    g_fold_count++;
+}
+
+static int parse_choices(const char *choices, choice_t *out, int max) {
+    int count = 0;
+    const char *p = choices;
+    if (choices == NULL) return 0;
+    while (*p != '\0' && count < max) {
+        const char *end = strchr(p, '|');
+        size_t len = end != NULL ? (size_t)(end - p) : strlen(p);
+        int disabled = 0;
+        if (len > 0 && *p == '~') {
+            disabled = 1;
+            p++;
+            len--;
+        }
+        if (len >= sizeof(out[count].text)) len = sizeof(out[count].text) - 1;
+        memcpy(out[count].text, p, len);
+        out[count].text[len] = '\0';
+        out[count].disabled = disabled;
+        count++;
+        if (end == NULL) break;
+        p = end + 1;
+    }
+    return count;
+}
+
+static int property_is_shape(const node_property_t *prop) {
+    return prop->name != NULL && strcmp(prop->name, "Shape") == 0;
+}
+
+static void format_value(const node_property_t *prop, row_kind_t kind, const node_property_value_t *value, char *out, int size) {
+    switch (kind) {
+        case ROW_ANGLE:
+            snprintf(out, (size_t)size, "%.1f", value->f * 180.0f / PI_F);
+            break;
+        case ROW_COLOR:
+            snprintf(out, (size_t)size, "%06X", (unsigned)value->i & 0xFFFFFFu);
+            break;
+        default:
+            if (prop->type == NODE_PROPERTY_TYPE_FLOAT) snprintf(out, (size_t)size, "%.3f", value->f);
+            else if (prop->type == NODE_PROPERTY_TYPE_INT) snprintf(out, (size_t)size, "%d", value->i);
+            else snprintf(out, (size_t)size, "%s", value->s ? value->s : "");
+            break;
+    }
+}
 
 static void free_rows(void) {
-    for (int i = 0; i < g_row_count; i++) {
-        if (g_rows[i].name_tex) window_destroy_texture(g_rows[i].name_tex);
-        if (g_rows[i].value_tex) window_destroy_texture(g_rows[i].value_tex);
-        text_field_free(&g_rows[i].field);
-    }
+    for (int i = 0; i < g_row_count; i++) text_field_free(&g_rows[i].field);
     g_row_count = 0;
-    g_scroll_offset = 0;
+    g_section_count = 0;
+}
+
+static row_kind_t kind_of(const node_property_t *prop) {
+    if (prop->is_asset_path) return ROW_ASSET;
+    switch (prop->kind) {
+        case NODE_PROPERTY_KIND_ENUM: return ROW_ENUM;
+        case NODE_PROPERTY_KIND_COLOR: return ROW_COLOR;
+        case NODE_PROPERTY_KIND_ANGLE: return ROW_ANGLE;
+        case NODE_PROPERTY_KIND_BOOL: return ROW_BOOL;
+        default: return ROW_TEXT;
+    }
 }
 
 static void rebuild_rows(void) {
+    int type;
+    const char *node_name;
+    const node_registry_entry_t *entry;
+    node_property_value_t *values;
+    int order_index[MAX_SECTIONS];
     free_rows();
-
-    if (g_header_tex) {
-        window_destroy_texture(g_header_tex);
-        g_header_tex = NULL;
-    }
-
+    g_popup = POPUP_NONE;
     if (g_selected_node_index < 0) return;
-
-    node_type_t type = scene_data_get_type(g_selected_node_index);
-    const char *node_name = scene_data_get_name(g_selected_node_index);
-    const node_registry_entry_t *entry = node_registry_get(type);
-    node_property_value_t *values = scene_data_get_values(g_selected_node_index);
-
-    char header_text[96];
-    snprintf(header_text, sizeof(header_text), "%s (%s)",
-             node_name ? node_name : "?", entry ? entry->name : "?");
-
-    font_text_image_t header = font_render_text(tr(header_text), FONT_WEIGHT_BOLD, 15);
-    if (header.pixels != NULL) {
-        g_header_tex = window_create_text_texture(header.pixels, header.px_w, header.px_h);
-        g_header_w = header.width;
-        g_header_h = header.height;
-        font_free_text_image(&header);
-    }
-
+    type = (int)scene_data_get_type(g_selected_node_index);
+    node_name = scene_data_get_name(g_selected_node_index);
+    entry = node_registry_get((node_type_t)type);
+    values = scene_data_get_values(g_selected_node_index);
+    snprintf(g_title, sizeof(g_title), "%s (%s)", node_name ? node_name : "?", entry ? entry->name : "?");
     if (entry == NULL || entry->property_count <= 0 || entry->properties == NULL || values == NULL) return;
 
-    for (int i = 0; i < entry->property_count && i < 32; i++) {
+    for (int i = 0; i < entry->property_count && i < MAX_ROWS; i++) {
         const node_property_t *prop = &entry->properties[i];
-        property_row_t *row = &g_rows[g_row_count];
-
-        font_text_image_t name_txt = font_render_text(tr(prop->name), FONT_WEIGHT_REGULAR, 13);
-        row->name_tex = (name_txt.pixels != NULL) ? window_create_text_texture(name_txt.pixels, name_txt.px_w, name_txt.px_h) : NULL;
-        row->name_w = name_txt.width;
-        row->name_h = name_txt.height;
-        font_free_text_image(&name_txt);
-
-        row->type = prop->type;
-        row->is_asset_path = prop->is_asset_path;
-        row->hovered = 0;
-        row->value_tex = NULL;
-        row->value_w = row->value_h = 0;
-
-        text_field_init(&row->field);
-
-        switch (prop->type) {
-            case NODE_PROPERTY_TYPE_FLOAT:
-                snprintf(row->field.text, TEXT_FIELD_MAX_LEN, "%.3f", values[i].f);
-                break;
-            case NODE_PROPERTY_TYPE_INT:
-                snprintf(row->field.text, TEXT_FIELD_MAX_LEN, "%d", values[i].i);
-                break;
-            case NODE_PROPERTY_TYPE_STRING:
-                if (row->is_asset_path) {
-                    const char *path = values[i].s;
-                    snprintf(row->field.text, TEXT_FIELD_MAX_LEN, "%s",
-                             (path != NULL && path[0] != '\0') ? path_utils_basename(path) : "Browse...");
-                } else {
-                    snprintf(row->field.text, TEXT_FIELD_MAX_LEN, "%s", values[i].s ? values[i].s : "");
-                }
-                break;
+        const char *section_name = prop->section != NULL ? prop->section : "General";
+        int s = -1;
+        if (prop->kind == NODE_PROPERTY_KIND_HIDDEN) continue;
+        for (int k = 0; k < g_section_count; k++)
+            if (strcmp(g_sections[k].name, section_name) == 0) { s = k; break; }
+        if (s < 0 && g_section_count < MAX_SECTIONS) {
+            s = g_section_count++;
+            snprintf(g_sections[s].name, sizeof(g_sections[s].name), "%s", section_name);
+            g_sections[s].order = prop->section_order;
+            g_sections[s].first_property = i;
+            g_sections[s].collapsed = fold_lookup(type, section_name);
+            g_sections[s].row_count = 0;
         }
-        row->field.cursor_pos = (int)strlen(row->field.text);
-
-        if (row->is_asset_path) {
-            char fitted[TEXT_FIELD_MAX_LEN];
-            ui_kit_fit_text_weight(row->field.text, FONT_WEIGHT_REGULAR, 12, FIELD_WIDTH - 14, fitted, sizeof(fitted));
-            font_text_image_t value_txt = font_render_text(fitted, FONT_WEIGHT_REGULAR, 12);
-            if (value_txt.pixels != NULL) {
-                row->value_tex = window_create_text_texture(value_txt.pixels, value_txt.px_w, value_txt.px_h);
-                row->value_w = value_txt.width;
-                row->value_h = value_txt.height;
-                font_free_text_image(&value_txt);
-            }
-        }
-
-        g_row_count++;
     }
+    for (int i = 0; i < g_section_count; i++) order_index[i] = i;
+    for (int i = 1; i < g_section_count; i++) {
+        int v = order_index[i], j = i - 1;
+        while (j >= 0 && (g_sections[order_index[j]].order > g_sections[v].order ||
+                          (g_sections[order_index[j]].order == g_sections[v].order &&
+                           g_sections[order_index[j]].first_property > g_sections[v].first_property))) {
+            order_index[j + 1] = order_index[j];
+            j--;
+        }
+        order_index[j + 1] = v;
+    }
+    {
+        section_t sorted[MAX_SECTIONS];
+        for (int i = 0; i < g_section_count; i++) sorted[i] = g_sections[order_index[i]];
+        memcpy(g_sections, sorted, sizeof(section_t) * (size_t)g_section_count);
+    }
+    for (int s = 0; s < g_section_count; s++) {
+        g_sections[s].row_start = g_row_count;
+        for (int i = 0; i < entry->property_count && i < MAX_ROWS; i++) {
+            const node_property_t *prop = &entry->properties[i];
+            const char *section_name = prop->section != NULL ? prop->section : "General";
+            row_t *row;
+            if (prop->kind == NODE_PROPERTY_KIND_HIDDEN || strcmp(section_name, g_sections[s].name) != 0) continue;
+            if (g_row_count >= MAX_ROWS) break;
+            row = &g_rows[g_row_count++];
+            row->property = i;
+            row->kind = kind_of(prop);
+            text_field_init(&row->field);
+            format_value(prop, row->kind, &values[i], row->field.text, TEXT_FIELD_MAX_LEN);
+            row->field.cursor_pos = (int)strlen(row->field.text);
+            g_sections[s].row_count++;
+        }
+    }
+}
+
+static int compute_layout(void) {
+    int y = 0;
+    for (int s = 0; s < g_section_count; s++) {
+        g_section_y[s] = y;
+        y += SECTION_HEIGHT;
+        if (!g_sections[s].collapsed) {
+            for (int r = 0; r < g_sections[s].row_count; r++) {
+                g_row_y[g_sections[s].row_start + r] = y;
+                y += ROW_HEIGHT;
+            }
+        } else {
+            for (int r = 0; r < g_sections[s].row_count; r++) g_row_y[g_sections[s].row_start + r] = -1000000;
+        }
+        y += 4;
+    }
+    return y;
 }
 
 void properties_panel_set_selected(int node_index) {
     g_selected_node_index = node_index;
+    g_scroll_offset = 0;
     rebuild_rows();
 }
 
@@ -169,16 +291,12 @@ void properties_panel_clear_selection(void) {
     g_selected_node_index = -1;
     g_scroll_offset = 0;
     g_scroll_dragging = 0;
+    g_popup = POPUP_NONE;
     free_rows();
-    if (g_header_tex) {
-        window_destroy_texture(g_header_tex);
-        g_header_tex = NULL;
-    }
 }
 
 static void on_asset_picked(const char *picked_path, void *user_data) {
     asset_pick_context_t *ctx = (asset_pick_context_t *)user_data;
-
     if (picked_path != NULL && ctx->node_index == g_selected_node_index) {
         node_property_value_t *values = scene_data_get_values(ctx->node_index);
         if (values != NULL) {
@@ -188,148 +306,355 @@ static void on_asset_picked(const char *picked_path, void *user_data) {
             rebuild_rows();
         }
     }
-
     free(ctx);
 }
 
+static int value_column_width(int w) {
+    int v = w * 46 / 100;
+    if (v < 104) v = 104;
+    if (v > 190) v = 190;
+    return v;
+}
+
+static void popup_rect(int row_index, int panel_x, int panel_y, int panel_w, int panel_h, int list_y, int *px, int *py, int *pw, int *ph,
+                       int count) {
+    int value_w = value_column_width(panel_w);
+    int field_x = panel_x + panel_w - ROW_PAD - value_w;
+    int row_screen_y = list_y + g_row_y[row_index] - g_scroll_offset;
+    int width = g_popup == POPUP_COLOR ? PALETTE_COLUMNS * PALETTE_CELL + 12 : value_w + 24;
+    int height = g_popup == POPUP_COLOR ? PALETTE_ROWS * PALETTE_CELL + 12 : count * POPUP_ITEM_H + 8;
+    int x = field_x + value_w - width, y = row_screen_y + ROW_HEIGHT - 2;
+    if (g_popup == POPUP_ENUM && width < 150) { width = 150; x = field_x + value_w - width; }
+    if (y + height > panel_y + panel_h) y = row_screen_y - height + 2;
+    if (y < panel_y) y = panel_y;
+    if (x < panel_x + 4) x = panel_x + 4;
+    if (x + width > panel_x + panel_w - 4) x = panel_x + panel_w - 4 - width;
+    *px = x; *py = y; *pw = width; *ph = height;
+}
+
+static int update_popup(int x, int y, int w, int h, int list_y, node_property_value_t *values, const node_registry_entry_t *entry) {
+    row_t *row;
+    const node_property_t *prop;
+    int px, py, pw, ph, mx = window_mouse_x(), my = window_mouse_y();
+    int pressed = window_mouse_left_just_pressed();
+    choice_t choices[MAX_CHOICES];
+    int count = 0;
+    if (g_popup == POPUP_NONE) return 0;
+    if (g_popup_row < 0 || g_popup_row >= g_row_count) { g_popup = POPUP_NONE; return 0; }
+    row = &g_rows[g_popup_row];
+    prop = &entry->properties[row->property];
+    if (g_popup == POPUP_ENUM) count = parse_choices(prop->choices, choices, MAX_CHOICES);
+    popup_rect(g_popup_row, x, y, w, h, list_y, &px, &py, &pw, &ph, count);
+    if (!pressed) return 1;
+    if (!ui_point_in_rect(mx, my, px, py, pw, ph)) {
+        int value_w = value_column_width(w);
+        int field_x = x + w - ROW_PAD - value_w;
+        int row_y = list_y + g_row_y[g_popup_row] - g_scroll_offset;
+        if (ui_point_in_rect(mx, my, field_x, row_y, value_w, ROW_HEIGHT)) { g_popup = POPUP_NONE; return 1; }
+        g_popup = POPUP_NONE;
+        return 0;
+    }
+    if (g_popup == POPUP_ENUM) {
+        int item = (my - py - 4) / POPUP_ITEM_H;
+        if (item >= 0 && item < count && !choices[item].disabled) {
+            if (values[row->property].i != item) {
+                values[row->property].i = item;
+                current_scene_mark_dirty();
+            }
+            g_popup = POPUP_NONE;
+        }
+    } else if (g_popup == POPUP_COLOR) {
+        int column = (mx - px - 6) / PALETTE_CELL, line = (my - py - 6) / PALETTE_CELL;
+        if (column >= 0 && column < PALETTE_COLUMNS && line >= 0 && line < PALETTE_ROWS) {
+            const unsigned char *c = k_palette[line * PALETTE_COLUMNS + column];
+            values[row->property].i = (c[0] << 16) | (c[1] << 8) | c[2];
+            current_scene_mark_dirty();
+            snprintf(row->field.text, TEXT_FIELD_MAX_LEN, "%06X", (unsigned)values[row->property].i);
+            row->field.cursor_pos = (int)strlen(row->field.text);
+            g_popup = POPUP_NONE;
+        }
+    }
+    return 1;
+}
+
+static void apply_text_change(row_t *row, const node_property_t *prop, node_property_value_t *value) {
+    switch (row->kind) {
+        case ROW_ANGLE: {
+            float radians = (float)atof(row->field.text) * PI_F / 180.0f;
+            if (fabsf(radians - value->f) > 0.000001f) { value->f = radians; current_scene_mark_dirty(); }
+            break;
+        }
+        case ROW_COLOR: {
+            char *end = NULL;
+            long parsed;
+            if (strlen(row->field.text) != 6) break;
+            parsed = strtol(row->field.text, &end, 16);
+            if (end != NULL && *end == '\0' && (int)parsed != value->i) { value->i = (int)parsed; current_scene_mark_dirty(); }
+            break;
+        }
+        default:
+            if (prop->type == NODE_PROPERTY_TYPE_FLOAT) {
+                float v = (float)atof(row->field.text);
+                if (v != value->f) { value->f = v; current_scene_mark_dirty(); }
+            } else if (prop->type == NODE_PROPERTY_TYPE_INT) {
+                int v = atoi(row->field.text);
+                if (v != value->i) { value->i = v; current_scene_mark_dirty(); }
+            } else if (strcmp(row->field.text, value->s ? value->s : "") != 0) {
+                free(value->s);
+                value->s = strdup(row->field.text);
+                current_scene_mark_dirty();
+            }
+            break;
+    }
+}
+
 void properties_panel_update(int x, int y, int w, int h) {
-    (void)h;
+    node_property_value_t *values;
+    const node_registry_entry_t *entry;
+    int list_y = y + TITLE_HEIGHT, viewport_h = h - TITLE_HEIGHT;
+    int mx = window_mouse_x(), my = window_mouse_y();
+    int value_w, content_h, any_field_focused = 0;
     if (g_selected_node_index < 0) return;
-
-    node_property_value_t *values = scene_data_get_values(g_selected_node_index);
-    if (values == NULL) return;
-
-    int mx = window_mouse_x();
-    int my = window_mouse_y();
-    int viewport_y = y + HEADER_HEIGHT;
-    int viewport_h = h - HEADER_HEIGHT;
+    values = scene_data_get_values(g_selected_node_index);
+    entry = node_registry_get(scene_data_get_type(g_selected_node_index));
+    if (values == NULL || entry == NULL) return;
     if (viewport_h < ROW_HEIGHT) viewport_h = ROW_HEIGHT;
-    int content_h = g_row_count * ROW_HEIGHT;
-    ui_scrollbar_update(&g_scroll_offset, &g_scroll_dragging, x, w, viewport_y, viewport_h, content_h, ROW_HEIGHT);
+    content_h = compute_layout();
+    if (update_popup(x, y, w, h, list_y, values, entry)) return;
+    ui_scrollbar_update(&g_scroll_offset, &g_scroll_dragging, x, w, list_y, viewport_h, content_h, ROW_HEIGHT);
+    content_h = compute_layout();
+    value_w = value_column_width(w);
 
-    int any_field_focused = 0;
-    int list_y = y + HEADER_HEIGHT;
-    for (int i = 0; i < g_row_count; i++) {
-        int row_y = list_y + i * ROW_HEIGHT - g_scroll_offset;
-        if (row_y + ROW_HEIGHT < list_y || row_y >= y + h) continue;
-        int field_w = FIELD_WIDTH;
-        int field_h = ROW_HEIGHT - FIELD_VPAD * 2;
-        int field_x = x + w - ROW_PAD - field_w;
-        int field_y = row_y + FIELD_VPAD;
-
-        if (g_rows[i].is_asset_path) {
-            g_rows[i].hovered = (mx >= field_x && mx < field_x + field_w &&
-                                 my >= field_y && my < field_y + field_h);
-
-            if (g_rows[i].hovered && window_mouse_left_just_pressed() && !file_manager_is_open()) {
-                asset_pick_context_t *ctx = malloc(sizeof(asset_pick_context_t));
-                ctx->node_index = g_selected_node_index;
-                ctx->property_index = i;
-                file_manager_open(FILE_MANAGER_ROOT_ASSETS, FILE_MANAGER_MODE_PICK_FILE,
-                                    image_formats_extensions(current_project_get_settings()->type), image_formats_count(current_project_get_settings()->type),
-                                    on_asset_picked, ctx);
+    if (window_mouse_left_just_pressed() && ui_point_in_rect(mx, my, x, list_y, w - UI_SCROLLBAR_WIDTH, viewport_h)) {
+        for (int s = 0; s < g_section_count; s++) {
+            int sy = list_y + g_section_y[s] - g_scroll_offset;
+            if (ui_point_in_rect(mx, my, x + 4, sy, w - UI_SCROLLBAR_WIDTH - 8, SECTION_HEIGHT)) {
+                g_sections[s].collapsed = !g_sections[s].collapsed;
+                fold_store((int)scene_data_get_type(g_selected_node_index), g_sections[s].name, g_sections[s].collapsed);
+                return;
             }
-            continue;
         }
+    }
 
-        char previous_text[TEXT_FIELD_MAX_LEN];
-        strncpy(previous_text, g_rows[i].field.text, sizeof(previous_text) - 1);
-        previous_text[sizeof(previous_text) - 1] = '\0';
-        text_field_update(&g_rows[i].field, field_x, field_y, field_w, field_h, field_w);
-        int text_changed = strcmp(previous_text, g_rows[i].field.text) != 0;
-        if (g_rows[i].field.focused) any_field_focused = 1;
-
-        if (!g_rows[i].field.focused && !text_changed) {
-            switch (g_rows[i].type) {
-                case NODE_PROPERTY_TYPE_FLOAT:
-                    snprintf(g_rows[i].field.text, TEXT_FIELD_MAX_LEN, "%.3f", values[i].f);
-                    break;
-                case NODE_PROPERTY_TYPE_INT:
-                    snprintf(g_rows[i].field.text, TEXT_FIELD_MAX_LEN, "%d", values[i].i);
-                    break;
-                case NODE_PROPERTY_TYPE_STRING:
-                    snprintf(g_rows[i].field.text, TEXT_FIELD_MAX_LEN, "%s", values[i].s ? values[i].s : "");
-                    break;
+    for (int s = 0; s < g_section_count; s++) {
+        if (g_sections[s].collapsed) continue;
+        for (int r = 0; r < g_sections[s].row_count; r++) {
+            int i = g_sections[s].row_start + r;
+            row_t *row = &g_rows[i];
+            const node_property_t *prop = &entry->properties[row->property];
+            int row_y = list_y + g_row_y[i] - g_scroll_offset;
+            int field_x = x + w - ROW_PAD - value_w, field_y = row_y + (ROW_HEIGHT - FIELD_HEIGHT) / 2;
+            int in_view = row_y >= list_y - 2 && row_y + ROW_HEIGHT <= y + h + 2;
+            int hover = in_view && ui_point_in_rect(mx, my, field_x, field_y, value_w, FIELD_HEIGHT);
+            if (row_y + ROW_HEIGHT < list_y || row_y >= y + h) continue;
+            if (row->kind == ROW_ASSET) {
+                if (hover && window_mouse_left_just_pressed() && !file_manager_is_open()) {
+                    asset_pick_context_t *ctx = malloc(sizeof(asset_pick_context_t));
+                    if (ctx == NULL) continue;
+                    ctx->node_index = g_selected_node_index;
+                    ctx->property_index = row->property;
+                    file_manager_open(FILE_MANAGER_ROOT_ASSETS, FILE_MANAGER_MODE_PICK_FILE,
+                                      image_formats_extensions(current_project_get_settings()->type),
+                                      image_formats_count(current_project_get_settings()->type), on_asset_picked, ctx);
+                }
+                continue;
             }
-            g_rows[i].field.cursor_pos = (int)strlen(g_rows[i].field.text);
-            g_rows[i].field.scroll_offset = 0;
-        }
-
-        if (!text_changed) continue;
-
-        switch (g_rows[i].type) {
-            case NODE_PROPERTY_TYPE_FLOAT: {
-                float new_val = (float)atof(g_rows[i].field.text);
-                if (new_val != values[i].f) {
-                    values[i].f = new_val;
+            if (row->kind == ROW_ENUM) {
+                if (hover && window_mouse_left_just_pressed()) { g_popup = POPUP_ENUM; g_popup_row = i; return; }
+                continue;
+            }
+            if (row->kind == ROW_BOOL) {
+                if (ui_point_in_rect(mx, my, field_x + value_w - 48, field_y, 48, FIELD_HEIGHT) && window_mouse_left_just_pressed()) {
+                    values[row->property].i = !values[row->property].i;
                     current_scene_mark_dirty();
                 }
-                break;
+                continue;
             }
-            case NODE_PROPERTY_TYPE_INT: {
-                int new_val = atoi(g_rows[i].field.text);
-                if (new_val != values[i].i) {
-                    values[i].i = new_val;
-                    current_scene_mark_dirty();
+            if (row->kind == ROW_COLOR) {
+                if (ui_point_in_rect(mx, my, field_x, field_y, SWATCH_SIZE, FIELD_HEIGHT) && window_mouse_left_just_pressed()) {
+                    g_popup = POPUP_COLOR; g_popup_row = i; return;
                 }
-                break;
             }
-            case NODE_PROPERTY_TYPE_STRING:
-                if (strcmp(g_rows[i].field.text, values[i].s ? values[i].s : "") != 0) {
-                    free(values[i].s);
-                    values[i].s = strdup(g_rows[i].field.text);
-                    current_scene_mark_dirty();
+            {
+                int text_x = row->kind == ROW_COLOR ? field_x + SWATCH_SIZE + 6 : field_x;
+                int text_w = row->kind == ROW_COLOR ? value_w - SWATCH_SIZE - 6 : value_w;
+                char previous[TEXT_FIELD_MAX_LEN];
+                int changed;
+                snprintf(previous, sizeof(previous), "%s", row->field.text);
+                text_field_update(&row->field, text_x, field_y, text_w, FIELD_HEIGHT, text_w);
+                changed = strcmp(previous, row->field.text) != 0;
+                if (row->field.focused) any_field_focused = 1;
+                if (!row->field.focused && !changed) {
+                    format_value(prop, row->kind, &values[row->property], row->field.text, TEXT_FIELD_MAX_LEN);
+                    row->field.cursor_pos = (int)strlen(row->field.text);
+                    row->field.scroll_offset = 0;
                 }
-                break;
+                if (changed) apply_text_change(row, prop, &values[row->property]);
+            }
         }
     }
     if (any_field_focused) window_start_text_input();
     else window_stop_text_input();
 }
 
-void properties_panel_draw(int x, int y, int w, int h) {
-    (void)h;
+static void draw_chevron(float cx, float cy, int open, int r, int g, int b) {
+    if (open) vd_triangle(cx - 5.0f, cy - 2.5f, cx + 5.0f, cy - 2.5f, cx, cy + 3.5f, r, g, b, 1.0f);
+    else vd_triangle(cx - 2.5f, cy - 5.0f, cx - 2.5f, cy + 5.0f, cx + 3.5f, cy, r, g, b, 1.0f);
+}
 
-    if (g_selected_node_index < 0) return;
-
-    if (g_header_tex != NULL) {
-        window_draw_texture(g_header_tex, x + ROW_PAD, y + (HEADER_HEIGHT - g_header_h) / 2, g_header_w, g_header_h);
+static void draw_enum_button(int x, int y, int w, int h, const node_property_t *prop, int selected, int hover) {
+    choice_t choices[MAX_CHOICES];
+    int count = parse_choices(prop->choices, choices, MAX_CHOICES);
+    int shape = property_is_shape(prop);
+    int text_x = x + 8;
+    ui_color_t fill = hover ? UI_COLOR_HOVER_BLUE : UI_COLOR_SURFACE_CONTROL;
+    ui_kit_rect(x, y, w, h, 4, fill.r, fill.g, fill.b);
+    ui_kit_outline(x, y, w, h, 4, UI_RGB(UI_COLOR_SURFACE_BORDER));
+    if (selected < 0 || selected >= count) selected = 0;
+    if (shape) {
+        shape_icons_draw(selected, (float)(x + 8 + POPUP_ICON / 2), (float)(y + h / 2), (float)POPUP_ICON - 4.0f, 1.0f);
+        text_x += POPUP_ICON + 2;
     }
+    if (count > 0) {
+        char fitted[64];
+        ui_kit_fit_text(tr(choices[selected].text), 12, w - (text_x - x) - 24, fitted, sizeof(fitted));
+        ui_kit_text(fitted, 12, text_x, y + (h - ui_kit_text_height(fitted, 12)) / 2, UI_RGB(UI_COLOR_TEXT_PRIMARY));
+    }
+    vd_begin();
+    draw_chevron((float)(x + w - 12), (float)(y + h / 2), 1, UI_RGB(UI_COLOR_TEXT_MUTED));
+    vd_end();
+}
 
-    int list_y = y + HEADER_HEIGHT;
-    for (int i = 0; i < g_row_count; i++) {
-        int row_y = list_y + i * ROW_HEIGHT - g_scroll_offset;
-        if (row_y + ROW_HEIGHT < list_y || row_y >= y + h) continue;
+static void draw_toggle(int x, int y, int w, int h, int on) {
+    int tw = 40, th = 20, tx = x + w - tw, ty = y + (h - th) / 2;
+    ui_color_t track = on ? UI_COLOR_BUTTON_BLUE : UI_COLOR_SURFACE_BORDER;
+    ui_kit_rect(tx, ty, tw, th, th / 2, track.r, track.g, track.b);
+    vd_begin();
+    vd_circle((float)(on ? tx + tw - th / 2 : tx + th / 2), (float)(ty + th / 2), (float)th / 2 - 3.0f, 245, 246, 250, 1.0f);
+    vd_end();
+}
 
-        if (g_rows[i].name_tex != NULL) {
-            window_draw_texture(g_rows[i].name_tex, x + ROW_PAD, row_y + (ROW_HEIGHT - g_rows[i].name_h) / 2,
-                                 g_rows[i].name_w, g_rows[i].name_h);
-        }
-
-        int field_w = FIELD_WIDTH;
-        int field_h = ROW_HEIGHT - FIELD_VPAD * 2;
-        int field_x = x + w - ROW_PAD - field_w;
-        int field_y = row_y + FIELD_VPAD;
-
-        if (g_rows[i].is_asset_path) {
-            unsigned char r = g_rows[i].hovered ? UI_COLOR_BUTTON_BLUE.r : UI_COLOR_GRAY_MUTED.r;
-            unsigned char g = g_rows[i].hovered ? UI_COLOR_BUTTON_BLUE.g : UI_COLOR_GRAY_MUTED.g;
-            unsigned char b = g_rows[i].hovered ? UI_COLOR_BUTTON_BLUE.b : UI_COLOR_GRAY_MUTED.b;
-            window_fill_rect(field_x, field_y, field_w, field_h, r, g, b);
-            if (g_rows[i].value_tex != NULL) {
-                window_draw_texture(g_rows[i].value_tex,
-                                     field_x + (field_w - g_rows[i].value_w) / 2,
-                                     field_y + (field_h - g_rows[i].value_h) / 2,
-                                     g_rows[i].value_w, g_rows[i].value_h);
+static void draw_popup(int x, int y, int w, int h, int list_y, node_property_value_t *values, const node_registry_entry_t *entry) {
+    row_t *row;
+    const node_property_t *prop;
+    choice_t choices[MAX_CHOICES];
+    int px, py, pw, ph, count = 0, mx = window_mouse_x(), my = window_mouse_y();
+    if (g_popup == POPUP_NONE || g_popup_row < 0 || g_popup_row >= g_row_count) return;
+    row = &g_rows[g_popup_row];
+    prop = &entry->properties[row->property];
+    if (g_popup == POPUP_ENUM) count = parse_choices(prop->choices, choices, MAX_CHOICES);
+    popup_rect(g_popup_row, x, y, w, h, list_y, &px, &py, &pw, &ph, count);
+    window_clear_clip_rect();
+    ui_kit_rect(px + 2, py + 3, pw, ph, 6, 0, 0, 0);
+    ui_kit_rect(px, py, pw, ph, 6, UI_RGB(UI_COLOR_SURFACE_RAISED));
+    ui_kit_outline(px, py, pw, ph, 6, UI_RGB(UI_COLOR_BORDER_STRONG));
+    if (g_popup == POPUP_ENUM) {
+        int shape = property_is_shape(prop);
+        for (int i = 0; i < count; i++) {
+            int iy = py + 4 + i * POPUP_ITEM_H;
+            int hover = ui_point_in_rect(mx, my, px + 4, iy, pw - 8, POPUP_ITEM_H) && !choices[i].disabled;
+            float alpha = choices[i].disabled ? 0.45f : 1.0f;
+            ui_color_t text = choices[i].disabled ? UI_COLOR_TEXT_DISABLED : UI_COLOR_TEXT_PRIMARY;
+            int text_x = px + 12;
+            if (hover) ui_kit_rect(px + 4, iy, pw - 8, POPUP_ITEM_H, 4, UI_RGB(UI_COLOR_HOVER_BLUE));
+            if (i == values[row->property].i) ui_kit_rect(px + 4, iy + 6, 3, POPUP_ITEM_H - 12, 1, UI_RGB(UI_COLOR_ACCENT_BRIGHT));
+            if (shape) {
+                shape_icons_draw(i, (float)(px + 12 + POPUP_ICON / 2), (float)(iy + POPUP_ITEM_H / 2), (float)POPUP_ICON, alpha);
+                text_x += POPUP_ICON + 8;
             }
-        } else {
-            text_field_draw(&g_rows[i].field, field_x, field_y, field_w, field_h, 13);
+            ui_kit_text(tr(choices[i].text), 13, text_x, iy + (POPUP_ITEM_H - ui_kit_text_height(choices[i].text, 13)) / 2, UI_RGB(text));
+        }
+    } else if (g_popup == POPUP_COLOR) {
+        for (int line = 0; line < PALETTE_ROWS; line++) {
+            for (int column = 0; column < PALETTE_COLUMNS; column++) {
+                const unsigned char *c = k_palette[line * PALETTE_COLUMNS + column];
+                int cx = px + 6 + column * PALETTE_CELL, cy = py + 6 + line * PALETTE_CELL;
+                int current = (values[row->property].i & 0xFFFFFF) == ((c[0] << 16) | (c[1] << 8) | c[2]);
+                ui_kit_rect(cx + 2, cy + 2, PALETTE_CELL - 4, PALETTE_CELL - 4, 4, c[0], c[1], c[2]);
+                if (current) ui_kit_outline(cx, cy, PALETTE_CELL, PALETTE_CELL, 5, UI_RGB(UI_COLOR_ACCENT_BRIGHT));
+                else if (ui_point_in_rect(mx, my, cx, cy, PALETTE_CELL, PALETTE_CELL)) ui_kit_outline(cx, cy, PALETTE_CELL, PALETTE_CELL, 5, UI_RGB(UI_COLOR_TEXT_MUTED));
+            }
         }
     }
-    int viewport_y = y + HEADER_HEIGHT;
-    int viewport_h = h - HEADER_HEIGHT; if (viewport_h < ROW_HEIGHT) viewport_h = ROW_HEIGHT;
-    int content_h = g_row_count * ROW_HEIGHT;
-    ui_scrollbar_draw(g_scroll_offset, x, w, viewport_y, viewport_h, content_h);
+}
+
+void properties_panel_draw(int x, int y, int w, int h) {
+    node_property_value_t *values;
+    const node_registry_entry_t *entry;
+    int list_y = y + TITLE_HEIGHT, viewport_h = h - TITLE_HEIGHT;
+    int value_w = value_column_width(w), content_h;
+    int mx = window_mouse_x(), my = window_mouse_y();
+    if (g_selected_node_index < 0) return;
+    values = scene_data_get_values(g_selected_node_index);
+    entry = node_registry_get(scene_data_get_type(g_selected_node_index));
+    if (values == NULL || entry == NULL) return;
+    if (viewport_h < ROW_HEIGHT) viewport_h = ROW_HEIGHT;
+    content_h = compute_layout();
+
+    {
+        char fitted[96];
+        ui_kit_fit_text(tr(g_title), 15, w - ROW_PAD * 2, fitted, sizeof(fitted));
+        ui_kit_text(fitted, 15, x + ROW_PAD, y + (TITLE_HEIGHT - ui_kit_text_height(fitted, 15)) / 2, UI_RGB(UI_COLOR_TEXT_BRIGHT));
+    }
+
+    window_set_clip_rect(x, list_y, w, viewport_h);
+    for (int s = 0; s < g_section_count; s++) {
+        int sy = list_y + g_section_y[s] - g_scroll_offset;
+        int hover = ui_point_in_rect(mx, my, x + 4, sy, w - UI_SCROLLBAR_WIDTH - 8, SECTION_HEIGHT) && g_popup == POPUP_NONE;
+        ui_color_t bar = hover ? UI_COLOR_SURFACE_RAISED : UI_COLOR_SURFACE_CONTROL;
+        if (sy + SECTION_HEIGHT < list_y || sy > y + h) continue;
+        ui_kit_rect(x + 4, sy + 1, w - UI_SCROLLBAR_WIDTH - 8, SECTION_HEIGHT - 2, 5, bar.r, bar.g, bar.b);
+        vd_begin();
+        draw_chevron((float)(x + 18), (float)(sy + SECTION_HEIGHT / 2), !g_sections[s].collapsed, UI_RGB(UI_COLOR_TEXT_MUTED));
+        vd_end();
+        ui_kit_text(tr(g_sections[s].name), 13, x + 32, sy + (SECTION_HEIGHT - ui_kit_text_height(g_sections[s].name, 13)) / 2, UI_RGB(UI_COLOR_TEXT_BRIGHT));
+        if (g_sections[s].collapsed) continue;
+        for (int r = 0; r < g_sections[s].row_count; r++) {
+            int i = g_sections[s].row_start + r;
+            row_t *row = &g_rows[i];
+            const node_property_t *prop = &entry->properties[row->property];
+            int row_y = list_y + g_row_y[i] - g_scroll_offset;
+            int field_x = x + w - ROW_PAD - value_w, field_y = row_y + (ROW_HEIGHT - FIELD_HEIGHT) / 2;
+            int hover_field = ui_point_in_rect(mx, my, field_x, field_y, value_w, FIELD_HEIGHT) && g_popup == POPUP_NONE;
+            char fitted[64];
+            if (row_y + ROW_HEIGHT < list_y || row_y > y + h) continue;
+            ui_kit_fit_text(tr(prop->name), 12, field_x - x - ROW_PAD * 2, fitted, sizeof(fitted));
+            ui_kit_text(fitted, 12, x + ROW_PAD + 6, row_y + (ROW_HEIGHT - ui_kit_text_height(fitted, 12)) / 2, UI_RGB(UI_COLOR_TEXT_MUTED));
+            switch (row->kind) {
+                case ROW_ASSET: {
+                    ui_color_t fill = hover_field ? UI_COLOR_BUTTON_BLUE : UI_COLOR_SURFACE_CONTROL;
+                    const char *path = values[row->property].s;
+                    const char *label = (path != NULL && path[0] != '\0') ? path_utils_basename(path) : tr("Browse...");
+                    char text[64];
+                    ui_kit_rect(field_x, field_y, value_w, FIELD_HEIGHT, 4, fill.r, fill.g, fill.b);
+                    ui_kit_outline(field_x, field_y, value_w, FIELD_HEIGHT, 4, UI_RGB(UI_COLOR_SURFACE_BORDER));
+                    ui_kit_fit_text(label, 12, value_w - 14, text, sizeof(text));
+                    ui_kit_text(text, 12, field_x + (value_w - ui_kit_text_width(text, 12)) / 2, field_y + (FIELD_HEIGHT - ui_kit_text_height(text, 12)) / 2,
+                                UI_RGB(UI_COLOR_TEXT_PRIMARY));
+                    break;
+                }
+                case ROW_ENUM:
+                    draw_enum_button(field_x, field_y, value_w, FIELD_HEIGHT, prop, values[row->property].i, hover_field || (g_popup == POPUP_ENUM && g_popup_row == i));
+                    break;
+                case ROW_BOOL:
+                    draw_toggle(field_x, row_y, value_w, ROW_HEIGHT, values[row->property].i);
+                    break;
+                case ROW_COLOR: {
+                    int color = values[row->property].i;
+                    ui_kit_rect(field_x, field_y, SWATCH_SIZE, FIELD_HEIGHT, 4, (color >> 16) & 255, (color >> 8) & 255, color & 255);
+                    ui_kit_outline(field_x, field_y, SWATCH_SIZE, FIELD_HEIGHT, 4, UI_RGB(UI_COLOR_BORDER_STRONG));
+                    text_field_draw(&row->field, field_x + SWATCH_SIZE + 6, field_y, value_w - SWATCH_SIZE - 6, FIELD_HEIGHT, 12);
+                    break;
+                }
+                default:
+                    text_field_draw(&row->field, field_x, field_y, value_w, FIELD_HEIGHT, 12);
+                    break;
+            }
+        }
+    }
+    window_clear_clip_rect();
+    ui_scrollbar_draw(g_scroll_offset, x, w, list_y, viewport_h, content_h);
+    draw_popup(x, y, w, h, list_y, values, entry);
 }
 
 void properties_panel_shutdown(void) {

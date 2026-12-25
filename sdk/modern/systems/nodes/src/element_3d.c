@@ -21,15 +21,15 @@ void element3d_update(void *self, float delta_time) { (void)self; (void)delta_ti
 void element3d_draw(void *self) { (void)self; }
 void element3d_destroy(void *self) { (void)self; }
 static const node_property_t element3d_properties[] = {
-    { "Position X", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0 },
-    { "Position Y", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0 },
-    { "Position Z", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0 },
-    { "Rotation X", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0 },
-    { "Rotation Y", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0 },
-    { "Rotation Z", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0 },
-    { "Scale X", NODE_PROPERTY_TYPE_FLOAT, { .f = 1.0f }, 0 },
-    { "Scale Y", NODE_PROPERTY_TYPE_FLOAT, { .f = 1.0f }, 0 },
-    { "Scale Z", NODE_PROPERTY_TYPE_FLOAT, { .f = 1.0f }, 0 }
+    { "Position X", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Transform", 1 },
+    { "Position Y", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Transform", 1 },
+    { "Position Z", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Transform", 1 },
+    { "Rotation X", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0, NODE_PROPERTY_KIND_ANGLE, NULL, "Transform", 1 },
+    { "Rotation Y", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0, NODE_PROPERTY_KIND_ANGLE, NULL, "Transform", 1 },
+    { "Rotation Z", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0, NODE_PROPERTY_KIND_ANGLE, NULL, "Transform", 1 },
+    { "Scale X", NODE_PROPERTY_TYPE_FLOAT, { .f = 1.0f }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Transform", 1 },
+    { "Scale Y", NODE_PROPERTY_TYPE_FLOAT, { .f = 1.0f }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Transform", 1 },
+    { "Scale Z", NODE_PROPERTY_TYPE_FLOAT, { .f = 1.0f }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Transform", 1 }
 };
 static const size_t element3d_offsets[] = {
     offsetof(element3d_instance_t, position_x), offsetof(element3d_instance_t, position_y),

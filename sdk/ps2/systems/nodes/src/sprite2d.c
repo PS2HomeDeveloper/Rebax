@@ -42,6 +42,7 @@
 
 #include "node_interface.h"
 #include "sprite2d.h"
+#include "rebax.h"
 #include "engine_context.h"
 #include "embedded_images.h"
 
@@ -85,14 +86,26 @@ void sprite2d_update(void *self, float delta_time) {
 
 void sprite2d_draw(void *self) {
     sprite2d_instance_t *inst = (sprite2d_instance_t *)self;
+    if (!inst->visible) return;
 
     sprite2d_load_texture(inst);
     if (!inst->texture_loaded) return;
 
     GSGLOBAL *gsGlobal = engine_get_gs_global();
+    float camera_x, camera_y, zoom;
+    rebax_camera2d_get(&camera_x, &camera_y, &zoom);
 
-    float half_w = ((float)inst->texture.Width  * inst->scale_x) / 2.0f;
-    float half_h = ((float)inst->texture.Height * inst->scale_y) / 2.0f;
+    float draw_scale_x = inst->scale_x * zoom;
+    float draw_scale_y = inst->scale_y * zoom;
+    int flip_x = inst->flip_x;
+    int flip_y = inst->flip_y;
+    if (draw_scale_x < 0.0f) { draw_scale_x = -draw_scale_x; flip_x = !flip_x; }
+    if (draw_scale_y < 0.0f) { draw_scale_y = -draw_scale_y; flip_y = !flip_y; }
+
+    float half_w = ((float)inst->texture.Width  * draw_scale_x) / 2.0f;
+    float half_h = ((float)inst->texture.Height * draw_scale_y) / 2.0f;
+    float center_x = (float)gsGlobal->Width * 0.5f + (inst->position_x - camera_x) * zoom;
+    float center_y = (float)gsGlobal->Height * 0.5f + (inst->position_y - camera_y) * zoom;
 
     float c = cosf(inst->rotation);
     float s = sinf(inst->rotation);
@@ -100,15 +113,22 @@ void sprite2d_draw(void *self) {
     float local_y[4] = { -half_h, -half_h, half_h, half_h };
     float x[4], y[4];
     for (int i = 0; i < 4; i++) {
-        x[i] = inst->position_x + local_x[i] * c - local_y[i] * s;
-        y[i] = inst->position_y + local_x[i] * s + local_y[i] * c;
+        x[i] = center_x + local_x[i] * c - local_y[i] * s;
+        y[i] = center_y + local_x[i] * s + local_y[i] * c;
     }
+    float u0 = flip_x ? (float)inst->texture.Width : 0.0f;
+    float u1 = flip_x ? 0.0f : (float)inst->texture.Width;
+    float v0 = flip_y ? (float)inst->texture.Height : 0.0f;
+    float v1 = flip_y ? 0.0f : (float)inst->texture.Height;
+    int red = (((inst->tint >> 16) & 255) * 128) / 255;
+    int green = (((inst->tint >> 8) & 255) * 128) / 255;
+    int blue = ((inst->tint & 255) * 128) / 255;
     gsKit_prim_quad_texture(gsGlobal, &inst->texture,
-        x[0], y[0], 0.0f, 0.0f,
-        x[1], y[1], (float)inst->texture.Width, 0.0f,
-        x[2], y[2], 0.0f, (float)inst->texture.Height,
-        x[3], y[3], (float)inst->texture.Width, (float)inst->texture.Height,
-        1, GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x00));
+        x[0], y[0], u0, v0,
+        x[1], y[1], u1, v0,
+        x[2], y[2], u0, v1,
+        x[3], y[3], u1, v1,
+        1, GS_SETREG_RGBAQ(red, green, blue, 0x80, 0x00));
 }
 
 void sprite2d_destroy(void *self) {
@@ -120,15 +140,19 @@ void sprite2d_destroy(void *self) {
 }
 
 static const node_property_t sprite2d_properties[] = {
-    { "Position X",  NODE_PROPERTY_TYPE_FLOAT,  { .f = 0.0f }, 0 },
-    { "Position Y",  NODE_PROPERTY_TYPE_FLOAT,  { .f = 0.0f }, 0 },
-    { "Rotation",    NODE_PROPERTY_TYPE_FLOAT,  { .f = 0.0f }, 0 },
-    { "Scale X",     NODE_PROPERTY_TYPE_FLOAT,  { .f = 1.0f }, 0 },
-    { "Scale Y",     NODE_PROPERTY_TYPE_FLOAT,  { .f = 1.0f }, 0 },
-    { "Image Path",  NODE_PROPERTY_TYPE_STRING, { .s = "" },   1 },
-    { "Raw Width",   NODE_PROPERTY_TYPE_INT,    { .i = 0 },     0 },
-    { "Raw Height",  NODE_PROPERTY_TYPE_INT,    { .i = 0 },     0 },
-    { "Raw Format",  NODE_PROPERTY_TYPE_INT,    { .i = 0 },     0 }
+    { "Position X", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Transform", 1 },
+    { "Position Y", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Transform", 1 },
+    { "Rotation", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0, NODE_PROPERTY_KIND_ANGLE, NULL, "Transform", 1 },
+    { "Scale X", NODE_PROPERTY_TYPE_FLOAT, { .f = 1.0f }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Transform", 1 },
+    { "Scale Y", NODE_PROPERTY_TYPE_FLOAT, { .f = 1.0f }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Transform", 1 },
+    { "Image Path", NODE_PROPERTY_TYPE_STRING, { .s = "" }, 1, NODE_PROPERTY_KIND_DEFAULT, NULL, "Image", 0 },
+    { "Raw Width", NODE_PROPERTY_TYPE_INT, { .i = 0 }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Raw Image", 4 },
+    { "Raw Height", NODE_PROPERTY_TYPE_INT, { .i = 0 }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Raw Image", 4 },
+    { "Raw Format", NODE_PROPERTY_TYPE_INT, { .i = 0 }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Raw Image", 4 },
+    { "Tint", NODE_PROPERTY_TYPE_INT, { .i = 16777215 }, 0, NODE_PROPERTY_KIND_COLOR, NULL, "Image", 0 },
+    { "Flip X", NODE_PROPERTY_TYPE_INT, { .i = 0 }, 0, NODE_PROPERTY_KIND_BOOL, NULL, "Image", 0 },
+    { "Flip Y", NODE_PROPERTY_TYPE_INT, { .i = 0 }, 0, NODE_PROPERTY_KIND_BOOL, NULL, "Image", 0 },
+    { "Visible", NODE_PROPERTY_TYPE_INT, { .i = 1 }, 0, NODE_PROPERTY_KIND_BOOL, NULL, "Appearance", 2 }
 };
 
 static const size_t sprite2d_property_offsets[] = {
@@ -140,7 +164,11 @@ static const size_t sprite2d_property_offsets[] = {
     offsetof(sprite2d_instance_t, image_path),
     offsetof(sprite2d_instance_t, raw_width),
     offsetof(sprite2d_instance_t, raw_height),
-    offsetof(sprite2d_instance_t, raw_format)
+    offsetof(sprite2d_instance_t, raw_format),
+    offsetof(sprite2d_instance_t, tint),
+    offsetof(sprite2d_instance_t, flip_x),
+    offsetof(sprite2d_instance_t, flip_y),
+    offsetof(sprite2d_instance_t, visible)
 };
 
 const node_interface_t sprite2d_interface = {

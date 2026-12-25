@@ -4,6 +4,8 @@
 #include <string.h>
 
 #include "run/simulation/sim_world.h"
+#include "render/shape_draw.h"
+#include "scene/transform3d.h"
 #include "platform/common/window.h"
 #include "formats/image_loader.h"
 #include "node_sim_registry_generated.h"
@@ -37,6 +39,24 @@ typedef struct {
     void *user_data;
 } sim_hook_t;
 
+typedef struct {
+    float x;
+    float y;
+    float zoom;
+} sim_camera_2d_t;
+
+typedef struct {
+    float position[3];
+    float rotation[3];
+    float fov;
+    float near_plane;
+} sim_camera_3d_t;
+
+typedef struct {
+    int index;
+    float depth;
+} sim_depth_item_t;
+
 struct sim_world {
     sim_node_t nodes[SIM_MAX_NODES];
     int node_count;
@@ -51,6 +71,8 @@ struct sim_world {
     int warning_count;
     sim_hook_t hooks[SIM_MAX_HOOKS];
     int hook_count;
+    sim_camera_2d_t camera_2d;
+    sim_camera_3d_t camera_3d;
 };
 
 static char *sim_strdup(const char *value) {
@@ -302,55 +324,149 @@ void sim_world_update(sim_world_t *world, float delta_time) {
     }
 }
 
+static int property_int(const sim_node_t *node, const char *name, int fallback) {
+    int index = property_index(node, name);
+    if (index < 0 || node->values == NULL) return fallback;
+    return node->values[index].i;
+}
+
+static int compare_depth(const void *a, const void *b) {
+    float da = ((const sim_depth_item_t *)a)->depth, db = ((const sim_depth_item_t *)b)->depth;
+    return da < db ? -1 : (da > db ? 1 : 0);
+}
+
+static void node_world_transform_3d(const sim_world_t *world, int index, float out[9]) {
+    static const float identity[9] = { 0, 0, 0, 0, 0, 0, 1, 1, 1 };
+    const sim_node_t *node = &world->nodes[index];
+    int parent = node->parent, guard = 0, i;
+    for (i = 0; i < 9; i++) out[i] = identity[i];
+    if (node->values == NULL || property_index(node, "Position Z") < 0) return;
+    for (i = 0; i < 9; i++) out[i] = node->values[i].f;
+    while (parent >= 0 && parent < world->node_count && guard++ < SIM_MAX_NODES) {
+        const sim_node_t *up = &world->nodes[parent];
+        if (up->values != NULL && property_index(up, "Position Z") >= 0) {
+            float parent_transform[9];
+            for (i = 0; i < 9; i++) parent_transform[i] = up->values[i].f;
+            transform3d_to_world(parent_transform, out);
+        }
+        parent = up->parent;
+    }
+}
+
+static void find_cameras(sim_world_t *world) {
+    int i, have_2d = 0, have_3d = 0;
+    world->camera_2d.x = 0.0f;
+    world->camera_2d.y = 0.0f;
+    world->camera_2d.zoom = 1.0f;
+    world->camera_3d.position[0] = 9.0f;
+    world->camera_3d.position[1] = 7.0f;
+    world->camera_3d.position[2] = 9.0f;
+    world->camera_3d.rotation[0] = -0.5030f;
+    world->camera_3d.rotation[1] = 0.7854f;
+    world->camera_3d.rotation[2] = 0.0f;
+    world->camera_3d.fov = 60.0f;
+    world->camera_3d.near_plane = 0.1f;
+    for (i = 0; i < world->node_count; i++) {
+        const sim_node_t *node = &world->nodes[i];
+        if (node->type == NODE_TYPE_CAMERA_2D && !have_2d && property_int(node, "Current", 0)) {
+            float zoom = property_float(node, "Zoom", 1.0f);
+            world->camera_2d.x = node->transform.x;
+            world->camera_2d.y = node->transform.y;
+            world->camera_2d.zoom = zoom > 0.01f ? zoom : 1.0f;
+            have_2d = 1;
+        } else if (node->type == NODE_TYPE_CAMERA_3D && !have_3d && property_int(node, "Current", 0)) {
+            float transform[9];
+            int k;
+            node_world_transform_3d(world, i, transform);
+            for (k = 0; k < 3; k++) {
+                world->camera_3d.position[k] = transform[k];
+                world->camera_3d.rotation[k] = transform[3 + k];
+            }
+            world->camera_3d.fov = property_float(node, "Field Of View", 60.0f);
+            world->camera_3d.near_plane = property_float(node, "Near Plane", 0.1f);
+            have_3d = 1;
+        }
+    }
+}
+
 void sim_world_draw(sim_world_t *world) {
-    int i;
+    int i, shapes = 0;
+    sim_depth_item_t items[SIM_MAX_NODES];
+    shape_draw_camera_t camera;
     const node_sim_registry_entry_t *entry;
     if (world == NULL) return;
+    find_cameras(world);
+    shape_draw_camera_from_rotation(&camera, world->camera_3d.position, world->camera_3d.rotation, world->camera_3d.fov,
+                                    world->camera_3d.near_plane, (float)world->origin_x, (float)world->origin_y,
+                                    (float)world->origin_y * 2.0f);
     for (i = 0; i < world->node_count; i++) {
+        if (world->nodes[i].type == NODE_TYPE_SHAPE_3D) {
+            float transform[9], sx, sy, depth;
+            node_world_transform_3d(world, i, transform);
+            shape_draw_world_to_screen(&camera, transform, &sx, &sy, &depth);
+            items[shapes].index = i;
+            items[shapes].depth = -depth;
+            shapes++;
+        }
+    }
+    qsort(items, (size_t)shapes, sizeof(items[0]), compare_depth);
+    for (i = 0; i < shapes; i++) {
+        entry = simulation_entry(NODE_TYPE_SHAPE_3D);
+        if (entry != NULL && entry->draw != NULL) entry->draw(world, items[i].index);
+    }
+    for (i = 0; i < world->node_count; i++) {
+        if (world->nodes[i].type == NODE_TYPE_SHAPE_3D) continue;
         entry = simulation_entry(world->nodes[i].type);
         if (entry != NULL && entry->draw != NULL) entry->draw(world, i);
     }
+}
+
+void sim_world_draw_shape3d(sim_world_t *world, int node_index) {
+    sim_node_t *node;
+    shape_draw_camera_t camera;
+    float transform[9];
+    if (world == NULL || node_index < 0 || node_index >= world->node_count) return;
+    node = &world->nodes[node_index];
+    if (node->values == NULL || !property_int(node, "Visible", 1)) return;
+    node_world_transform_3d(world, node_index, transform);
+    shape_draw_camera_from_rotation(&camera, world->camera_3d.position, world->camera_3d.rotation, world->camera_3d.fov,
+                                    world->camera_3d.near_plane, (float)world->origin_x, (float)world->origin_y,
+                                    (float)world->origin_y * 2.0f);
+    shape_draw_mesh(&camera, property_int(node, "Shape", 0), property_int(node, "Detail", 16), transform,
+                    property_int(node, "Color", 0xFFFFFF), property_int(node, "Wireframe", 0), 0);
 }
 
 void sim_world_draw_sprite(sim_world_t *world, int node_index) {
     sim_node_t *node;
     sim_texture_t *texture;
     int path_index;
-    int raw_width_index;
-    int raw_height_index;
-    int raw_format_index;
-    int raw_width;
-    int raw_height;
-    int raw_format;
-    int width;
-    int height;
-    int x;
-    int y;
-    int draw_width;
-    int draw_height;
+    int raw_width, raw_height, raw_format;
+    int width, height, x, y, draw_width, draw_height, tint;
+    float zoom;
     if (world == NULL || node_index < 0 || node_index >= world->node_count) return;
     node = &world->nodes[node_index];
     path_index = property_index(node, "Image Path");
-    raw_width_index = property_index(node, "Raw Width");
-    raw_height_index = property_index(node, "Raw Height");
-    raw_format_index = property_index(node, "Raw Format");
     if (path_index < 0 || node->values == NULL) return;
-    raw_width = raw_width_index >= 0 ? node->values[raw_width_index].i : 0;
-    raw_height = raw_height_index >= 0 ? node->values[raw_height_index].i : 0;
-    raw_format = raw_format_index >= 0 ? node->values[raw_format_index].i : 0;
-    texture = texture_for(world, node->values[path_index].s,
-                          raw_width, raw_height, raw_format);
+    if (!property_int(node, "Visible", 1)) return;
+    raw_width = property_int(node, "Raw Width", 0);
+    raw_height = property_int(node, "Raw Height", 0);
+    raw_format = property_int(node, "Raw Format", 0);
+    texture = texture_for(world, node->values[path_index].s, raw_width, raw_height, raw_format);
     if (texture == NULL || texture->failed || texture->texture == NULL) return;
-    width = property_float(node, "Scale X", 1.0f) * texture->width;
-    height = property_float(node, "Scale Y", 1.0f) * texture->height;
-    if (width < 1 || height < 1) return;
+    zoom = world->camera_2d.zoom;
+    width = (int)(property_float(node, "Scale X", 1.0f) * (float)texture->width * zoom);
+    height = (int)(property_float(node, "Scale Y", 1.0f) * (float)texture->height * zoom);
     draw_width = abs(width);
     draw_height = abs(height);
-    x = (int)node->transform.x + world->origin_x - draw_width / 2;
-    y = (int)node->transform.y + world->origin_y - draw_height / 2;
-    window_draw_texture_region_rotated(texture->texture, 0, 0,
-        texture->width, texture->height, x, y, draw_width, draw_height,
-        (double)node->transform.rotation * 180.0 / SIM_PI);
+    if (draw_width < 1 || draw_height < 1) return;
+    x = (int)((node->transform.x - world->camera_2d.x) * zoom) + world->origin_x - draw_width / 2;
+    y = (int)((node->transform.y - world->camera_2d.y) * zoom) + world->origin_y - draw_height / 2;
+    tint = property_int(node, "Tint", 0xFFFFFF);
+    window_texture_set_modulate(texture->texture, (unsigned char)((tint >> 16) & 255), (unsigned char)((tint >> 8) & 255), (unsigned char)(tint & 255));
+    window_draw_texture_region_flipped(texture->texture, 0, 0, texture->width, texture->height, x, y, draw_width, draw_height,
+                                       (double)node->transform.rotation * 180.0 / SIM_PI,
+                                       property_int(node, "Flip X", 0) != (width < 0), property_int(node, "Flip Y", 0) != (height < 0));
+    window_texture_set_modulate(texture->texture, 255, 255, 255);
 }
 
 int sim_world_register_frame_hook(sim_world_t *world,

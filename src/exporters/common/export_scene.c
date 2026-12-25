@@ -299,14 +299,6 @@ static const node_registry_entry_t *find_registry_entry_by_name(const char *name
     return NULL;
 }
 
-static float reference_screen_width(void) {
-    const project_settings_t *settings = current_project_get_settings();
-    return settings != NULL && settings->display_width > 0 ? (float)settings->display_width : 640.0f;
-}
-static float reference_screen_height(void) {
-    const project_settings_t *settings = current_project_get_settings();
-    return settings != NULL && settings->display_height > 0 ? (float)settings->display_height : 448.0f;
-}
 
 static void lower_symbol(const char *text, char *out, size_t out_size) {
     size_t n = 0;
@@ -343,8 +335,6 @@ static void write_initializer_value(FILE *f, const node_property_t *prop, const 
     switch (prop->type) {
         case NODE_PROPERTY_TYPE_FLOAT: {
             float v = value != NULL ? (float)atof(value) : prop->default_value.f;
-            if (strcmp(prop->name, "Position X") == 0) v += reference_screen_width() / 2.0f;
-            else if (strcmp(prop->name, "Position Y") == 0) v += reference_screen_height() / 2.0f;
             fprintf(f, "%.6ff", v);
             break;
         }
@@ -522,6 +512,15 @@ static void generate_scene(const char *path) {
     free(content);
 }
 
+static void write_c_literal(FILE *out, const char *text) {
+    fputc('"', out);
+    for (const char *c = text; *c != '\0'; c++) {
+        if (*c == '"' || *c == '\\') fputc('\\', out);
+        fputc(*c, out);
+    }
+    fputc('"', out);
+}
+
 static void write_scene_switch(FILE *out) {
     fputs("static int g_scene_active = -1;\n\n"
           "static void scene_leave(void) {\n"
@@ -537,8 +536,9 @@ static void write_scene_switch(FILE *out) {
                      "    scene_leave();\n"
                      "    g_scene_active = %d;\n"
                      "    scene_%s_load();\n"
-                     "    return 1;\n"
-                     "}\n\n", g_scene_names[i], i, g_scene_names[i]);
+                     "    rebax_hook_scene_loaded(", g_scene_names[i], i, g_scene_names[i]);
+        write_c_literal(out, g_scene_raw_names[i]);
+        fputs(");\n    return 1;\n}\n\n", out);
     }
     for (int i = 0; i < g_scene_name_count; i++) {
         fprintf(out, "int scene_play_%s(void) {\n"
@@ -564,6 +564,7 @@ static void write_scene_switch(FILE *out) {
           "void scene_unload(void) {\n    scene_leave();\n}\n\n"
           "void scene_run(void) {\n"
           "    while (rebax_begin_frame()) {\n"
+          "        rebax_hook_update(rebax_delta_time());\n"
           "        scene_update(rebax_delta_time());\n"
           "        scene_draw();\n"
           "        rebax_end_frame();\n"
@@ -769,7 +770,10 @@ int export_scenes_generate(const char *project_root, const char *src_dir) {
           "void scene_draw(void);\n"
           "void scene_unload(void);\n"
           "void scene_run(void);\n"
-          "const char *scene_current(void);\n\n", real_header);
+          "const char *scene_current(void);\n"
+          "void rebax_hook_start(void);\n"
+          "void rebax_hook_update(float delta_time);\n"
+          "void rebax_hook_scene_loaded(const char *scene_name);\n\n", real_header);
     fputs("#ifdef __cplusplus\n}\n#endif\n\n#endif\n", real_header);
     fclose(real_header);
     remove(header_body_path);
@@ -783,6 +787,28 @@ int export_scenes_generate(const char *project_root, const char *src_dir) {
     fclose(out);
     remove(body_path);
     log_pushf("[exporter] scenes converted to native code: %d", g_scene_total);
+    return 1;
+}
+
+int export_scene_choose_main(const char *wanted, char *symbol, size_t symbol_size, char *chosen_name, size_t chosen_size) {
+    int pick = -1;
+    if (g_scene_name_count <= 0) return 0;
+    if (wanted != NULL && wanted[0] != '\0') {
+        for (int i = 0; i < g_scene_name_count; i++)
+            if (strcmp(g_scene_raw_names[i], wanted) == 0) { pick = i; break; }
+        if (pick < 0) log_pushf("[exporter] the main scene \"%s\" was not found; using a fallback scene.", wanted);
+    }
+    if (pick < 0) {
+        for (int i = 0; i < g_scene_name_count; i++)
+            if (strcmp(g_scene_raw_names[i], "main") == 0) { pick = i; break; }
+    }
+    if (pick < 0) {
+        pick = 0;
+        for (int i = 1; i < g_scene_name_count; i++)
+            if (strcmp(g_scene_raw_names[i], g_scene_raw_names[pick]) < 0) pick = i;
+    }
+    snprintf(symbol, symbol_size, "%s", g_scene_names[pick]);
+    snprintf(chosen_name, chosen_size, "%s", g_scene_raw_names[pick]);
     return 1;
 }
 

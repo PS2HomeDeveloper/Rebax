@@ -28,6 +28,7 @@
 #include "editor/panels/properties.h"
 #include "project/current_project.h"
 #include "nodes/editor/sprite2d.h"
+#include "editor/ui/vector_draw.h"
 
 #define BG_R 0x2B
 #define BG_G 0x2B
@@ -94,7 +95,7 @@ static int is_visible_2d_node(int index, const node_registry_entry_t **out_schem
     return 1;
 }
 
-#define WORLD_VALUES_MAX 16
+#define WORLD_VALUES_MAX 32
 static const node_property_value_t *world_values(int i, node_property_value_t *out, int count) {
     node_property_value_t *values = scene_data_get_values(i);
     if (values == NULL || count > WORLD_VALUES_MAX) return values;
@@ -159,8 +160,47 @@ static void move_selected(float dx, float dy) {
     }
 }
 
+static void find_camera_2d(float *x, float *y, float *zoom) {
+    int best = -1;
+    for (int i = 0; i < scene_data_get_node_count(); i++) {
+        node_property_value_t *values;
+        if (scene_data_get_type(i) != NODE_TYPE_CAMERA_2D) continue;
+        values = scene_data_get_values(i);
+        if (values == NULL) continue;
+        if (best < 0) best = i;
+        if (values[6].i) { best = i; break; }
+    }
+    if (best < 0) return;
+    {
+        node_property_value_t *values = scene_data_get_values(best);
+        float wx, wy;
+        world_xy(best, &wx, &wy);
+        *x = wx;
+        *y = wy;
+        *zoom = values[5].f > 0.01f ? values[5].f : 1.0f;
+    }
+}
+
 static int point_near(int px, int py, int x, int y, int radius) {
     return abs(px - x) <= radius && abs(py - y) <= radius;
+}
+
+static float segment_distance(float px, float py, float ax, float ay, float bx, float by) {
+    float dx = bx - ax, dy = by - ay;
+    float len2 = dx * dx + dy * dy;
+    float t = len2 > 0.0001f ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0.0f;
+    if (t < 0.0f) t = 0.0f;
+    if (t > 1.0f) t = 1.0f;
+    float cx = ax + dx * t - px, cy = ay + dy * t - py;
+    return sqrtf(cx * cx + cy * cy);
+}
+
+static int gizmo_hit_axis(int mx, int my, int sx, int sy) {
+    float reach = window_pointer_is_touch() ? 18.0f : 9.0f;
+    float dx = segment_distance((float)mx, (float)my, (float)sx, (float)sy, (float)(sx + GIZMO_LENGTH), (float)sy);
+    float dy = segment_distance((float)mx, (float)my, (float)sx, (float)sy, (float)sx, (float)(sy - GIZMO_LENGTH));
+    if (dx > reach && dy > reach) return 0;
+    return dx <= dy ? 1 : 2;
 }
 
 static int hit_node(int mx, int my, int x, int y, int w, int h) {
@@ -370,14 +410,17 @@ void development_2d_update(int x, int y, int w, int h) {
         !g_horizontal_scroll.dragging && !g_vertical_scroll.dragging) {
         int selected = scene_data_get_selected_index();
         int sx = 0, sy = 0;
+        int selected_has_gizmo = 0;
         if (selected >= 0 && scene_data_is_selected(selected) && is_visible_2d_node(selected, NULL, NULL)) {
             float wx, wy;
+            selected_has_gizmo = 1;
             world_xy(selected, &wx, &wy);
             development_2d_project(wx, wy, x, y, view_w, view_h, &sx, &sy);
         }
-        if (selected >= 0 && point_near(mx, my, sx + GIZMO_LENGTH, sy, 9)) {
+        int gizmo_axis = selected >= 0 && selected_has_gizmo ? gizmo_hit_axis(mx, my, sx, sy) : 0;
+        if (gizmo_axis == 1) {
             g_drag_mode = DRAG_AXIS_X;
-        } else if (selected >= 0 && point_near(mx, my, sx, sy - GIZMO_LENGTH, 9)) {
+        } else if (gizmo_axis == 2) {
             g_drag_mode = DRAG_AXIS_Y;
         } else {
             int hit = hit_node(mx, my, x, y, view_w, view_h);
@@ -432,17 +475,12 @@ void development_2d_update(int x, int y, int w, int h) {
 }
 
 static void draw_gizmo(int x, int y) {
-    window_fill_rect(x, y - 1, GIZMO_LENGTH, 3, AXIS_X_R, AXIS_X_G, AXIS_X_B);
-    window_fill_rect(x, y - GIZMO_LENGTH, 3, GIZMO_LENGTH, AXIS_Y_R, AXIS_Y_G, AXIS_Y_B);
-    for (int offset = -5; offset <= 5; offset++) {
-        int width = 5 - abs(offset);
-        window_fill_rect(x + GIZMO_LENGTH - width, y + offset, width + 1, 1,
-                         AXIS_X_R, AXIS_X_G, AXIS_X_B);
-        int height = 5 - abs(offset);
-        window_fill_rect(x + offset, y - GIZMO_LENGTH, 1, height + 1,
-                         AXIS_Y_R, AXIS_Y_G, AXIS_Y_B);
-    }
-    window_fill_rect(x - 4, y - 4, 8, 8, UI_RGB(UI_COLOR_TEXT_PRIMARY));
+    float fx = (float)x, fy = (float)y;
+    vd_begin();
+    vd_arrow(fx, fy, fx + (float)GIZMO_LENGTH, fy, 3.0f, 15.0f, 13.0f, AXIS_X_R, AXIS_X_G, AXIS_X_B, 1.0f);
+    vd_arrow(fx, fy, fx, fy - (float)GIZMO_LENGTH, 3.0f, 15.0f, 13.0f, AXIS_Y_R, AXIS_Y_G, AXIS_Y_B, 1.0f);
+    vd_circle(fx, fy, 4.5f, UI_RGB(UI_COLOR_TEXT_PRIMARY), 1.0f);
+    vd_end();
 }
 
 static void draw_marquee(void) {
@@ -485,13 +523,20 @@ void development_2d_draw(int x, int y, int w, int h) {
     const project_settings_t *settings = current_project_get_settings();
     int reference_width = settings != NULL ? settings->display_width : 640;
     int reference_height = settings != NULL ? settings->display_height : 448;
-    int left = origin_x - (int)(reference_width * g_zoom / 2.0f);
-    int top = origin_y - (int)(reference_height * g_zoom / 2.0f);
-    int frame_w = (int)(reference_width * g_zoom), frame_h = (int)(reference_height * g_zoom);
-    window_fill_rect(left, top, frame_w, 2, UI_RGB(UI_COLOR_WARNING));
-    window_fill_rect(left, top + frame_h - 2, frame_w, 2, UI_RGB(UI_COLOR_WARNING));
-    window_fill_rect(left, top, 2, frame_h, UI_RGB(UI_COLOR_WARNING));
-    window_fill_rect(left + frame_w - 2, top, 2, frame_h, UI_RGB(UI_COLOR_WARNING));
+    float frame_cx = 0.0f, frame_cy = 0.0f, frame_zoom = 1.0f;
+    find_camera_2d(&frame_cx, &frame_cy, &frame_zoom);
+    {
+        float frame_w = (float)reference_width * g_zoom / frame_zoom, frame_h = (float)reference_height * g_zoom / frame_zoom;
+        int fsx, fsy;
+        development_2d_project(frame_cx, frame_cy, x, y, view_w, view_h, &fsx, &fsy);
+        float left = (float)fsx - frame_w * 0.5f, top = (float)fsy - frame_h * 0.5f;
+        vd_begin();
+        vd_line(left, top, left + frame_w, top, 2.0f, UI_RGB(UI_COLOR_WARNING), 1.0f);
+        vd_line(left + frame_w, top, left + frame_w, top + frame_h, 2.0f, UI_RGB(UI_COLOR_WARNING), 1.0f);
+        vd_line(left + frame_w, top + frame_h, left, top + frame_h, 2.0f, UI_RGB(UI_COLOR_WARNING), 1.0f);
+        vd_line(left, top + frame_h, left, top, 2.0f, UI_RGB(UI_COLOR_WARNING), 1.0f);
+        vd_end();
+    }
 
     for (int i = 0; i < scene_data_get_node_count(); i++) {
         node_type_t type = scene_data_get_type(i);

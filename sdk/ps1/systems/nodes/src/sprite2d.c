@@ -15,6 +15,7 @@
 #include <string.h>
 #include "node_interface.h"
 #include "sprite2d.h"
+#include "rebax.h"
 #include "engine_context.h"
 #include "embedded_images.h"
 #include "ps1_tim.h"
@@ -43,27 +44,65 @@ static void sprite2d_load(sprite2d_instance_t *instance) {
 void sprite2d_draw(void *self) {
     sprite2d_instance_t *instance = (sprite2d_instance_t *)self;
     ps1_engine_context_t *context = ps1_engine_context();
+    float camera_x, camera_y, zoom;
+    float scale_x, scale_y;
+    int flip_x, flip_y, red, green, blue;
+    if (!instance->visible) return;
+    rebax_camera2d_get(&camera_x, &camera_y, &zoom);
+    scale_x = instance->scale_x * zoom;
+    scale_y = instance->scale_y * zoom;
+    flip_x = instance->flip_x;
+    flip_y = instance->flip_y;
+    if (scale_x < 0.0f) { scale_x = -scale_x; flip_x = !flip_x; }
+    if (scale_y < 0.0f) { scale_y = -scale_y; flip_y = !flip_y; }
+    red = (((instance->tint >> 16) & 255) * 128) / 255;
+    green = (((instance->tint >> 8) & 255) * 128) / 255;
+    blue = ((instance->tint & 255) * 128) / 255;
     sprite2d_load(instance);
-    if (instance->loaded) {
-        DR_TPAGE *page = (DR_TPAGE *)ps1_engine_primitive(context, 1, sizeof(DR_TPAGE));
-        SPRT *sprite = (SPRT *)ps1_engine_primitive(context, 1, sizeof(SPRT));
-        if (page == NULL || sprite == NULL) return;
-        setDrawTPage(page, 0, 0, getTPage(instance->tim.mode, 0, instance->tim.image.x, instance->tim.image.y));
-        setSprt(sprite);
-        setXY0(sprite, (int)instance->position_x, (int)instance->position_y);
-        setWH(sprite, instance->tim.width, instance->tim.height);
-        setUV0(sprite, 0, instance->tim.v);
-        setRGB0(sprite, 128, 128, 128);
-        if (instance->tim.has_clut) setClut(sprite, instance->tim.clut.x, instance->tim.clut.y);
-        return;
-    }
     {
-        TILE *tile = (TILE *)ps1_engine_primitive(context, 1, sizeof(TILE));
-        if (tile == NULL) return;
-        setTile(tile);
-        setXY0(tile, (int)instance->position_x, (int)instance->position_y);
-        setWH(tile, instance->raw_width > 0 ? instance->raw_width : 16, instance->raw_height > 0 ? instance->raw_height : 16);
-        setRGB0(tile, 255, 255, 255);
+        int width = instance->loaded ? instance->tim.width : (instance->raw_width > 0 ? instance->raw_width : 16);
+        int height = instance->loaded ? instance->tim.height : (instance->raw_height > 0 ? instance->raw_height : 16);
+        int draw_width = (int)((float)width * scale_x);
+        int draw_height = (int)((float)height * scale_y);
+        int x0 = (int)((float)(context->width / 2) + (instance->position_x - camera_x) * zoom) - draw_width / 2;
+        int y0 = (int)((float)(context->height / 2) + (instance->position_y - camera_y) * zoom) - draw_height / 2;
+        if (draw_width <= 0 || draw_height <= 0) return;
+        if (instance->loaded) {
+            DR_TPAGE *page = (DR_TPAGE *)ps1_engine_primitive(context, 1, sizeof(DR_TPAGE));
+            if (page == NULL) return;
+            setDrawTPage(page, 0, 0, getTPage(instance->tim.mode, 0, instance->tim.image.x, instance->tim.image.y));
+            if (scale_x == 1.0f && scale_y == 1.0f && !flip_x && !flip_y) {
+                SPRT *sprite = (SPRT *)ps1_engine_primitive(context, 1, sizeof(SPRT));
+                if (sprite == NULL) return;
+                setSprt(sprite);
+                setXY0(sprite, x0, y0);
+                setWH(sprite, width, height);
+                setUV0(sprite, 0, instance->tim.v);
+                setRGB0(sprite, red, green, blue);
+                if (instance->tim.has_clut) setClut(sprite, instance->tim.clut.x, instance->tim.clut.y);
+            } else {
+                POLY_FT4 *quad = (POLY_FT4 *)ps1_engine_primitive(context, 1, sizeof(POLY_FT4));
+                int u_left = flip_x ? width - 1 : 0, u_right = flip_x ? 0 : width - 1;
+                int v_top = instance->tim.v + (flip_y ? height - 1 : 0), v_bottom = instance->tim.v + (flip_y ? 0 : height - 1);
+                if (quad == NULL) return;
+                setPolyFT4(quad);
+                setXY4(quad, x0, y0, x0 + draw_width, y0, x0, y0 + draw_height, x0 + draw_width, y0 + draw_height);
+                setUV4(quad, u_left, v_top, u_right, v_top, u_left, v_bottom, u_right, v_bottom);
+                setRGB0(quad, red, green, blue);
+                quad->tpage = getTPage(instance->tim.mode, 0, instance->tim.image.x, instance->tim.image.y);
+                if (instance->tim.has_clut) setClut(quad, instance->tim.clut.x, instance->tim.clut.y);
+                else quad->clut = 0;
+            }
+            return;
+        }
+        {
+            TILE *tile = (TILE *)ps1_engine_primitive(context, 1, sizeof(TILE));
+            if (tile == NULL) return;
+            setTile(tile);
+            setXY0(tile, x0, y0);
+            setWH(tile, draw_width, draw_height);
+            setRGB0(tile, (red * 255) / 128, (green * 255) / 128, (blue * 255) / 128);
+        }
     }
 }
 
@@ -73,15 +112,19 @@ void sprite2d_destroy(void *self) {
 }
 
 static const node_property_t sprite2d_properties[] = {
-    { "Position X", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0 },
-    { "Position Y", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0 },
-    { "Rotation", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0 },
-    { "Scale X", NODE_PROPERTY_TYPE_FLOAT, { .f = 1.0f }, 0 },
-    { "Scale Y", NODE_PROPERTY_TYPE_FLOAT, { .f = 1.0f }, 0 },
-    { "Image Path", NODE_PROPERTY_TYPE_STRING, { .s = "" }, 1 },
-    { "Raw Width", NODE_PROPERTY_TYPE_INT, { .i = 0 }, 0 },
-    { "Raw Height", NODE_PROPERTY_TYPE_INT, { .i = 0 }, 0 },
-    { "Raw Format", NODE_PROPERTY_TYPE_INT, { .i = 0 }, 0 }
+    { "Position X", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Transform", 1 },
+    { "Position Y", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Transform", 1 },
+    { "Rotation", NODE_PROPERTY_TYPE_FLOAT, { .f = 0.0f }, 0, NODE_PROPERTY_KIND_ANGLE, NULL, "Transform", 1 },
+    { "Scale X", NODE_PROPERTY_TYPE_FLOAT, { .f = 1.0f }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Transform", 1 },
+    { "Scale Y", NODE_PROPERTY_TYPE_FLOAT, { .f = 1.0f }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Transform", 1 },
+    { "Image Path", NODE_PROPERTY_TYPE_STRING, { .s = "" }, 1, NODE_PROPERTY_KIND_DEFAULT, NULL, "Image", 0 },
+    { "Raw Width", NODE_PROPERTY_TYPE_INT, { .i = 0 }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Raw Image", 4 },
+    { "Raw Height", NODE_PROPERTY_TYPE_INT, { .i = 0 }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Raw Image", 4 },
+    { "Raw Format", NODE_PROPERTY_TYPE_INT, { .i = 0 }, 0, NODE_PROPERTY_KIND_DEFAULT, NULL, "Raw Image", 4 },
+    { "Tint", NODE_PROPERTY_TYPE_INT, { .i = 16777215 }, 0, NODE_PROPERTY_KIND_COLOR, NULL, "Image", 0 },
+    { "Flip X", NODE_PROPERTY_TYPE_INT, { .i = 0 }, 0, NODE_PROPERTY_KIND_BOOL, NULL, "Image", 0 },
+    { "Flip Y", NODE_PROPERTY_TYPE_INT, { .i = 0 }, 0, NODE_PROPERTY_KIND_BOOL, NULL, "Image", 0 },
+    { "Visible", NODE_PROPERTY_TYPE_INT, { .i = 1 }, 0, NODE_PROPERTY_KIND_BOOL, NULL, "Appearance", 2 }
 };
 
 static const size_t sprite2d_offsets[] = {
@@ -89,7 +132,11 @@ static const size_t sprite2d_offsets[] = {
     offsetof(sprite2d_instance_t, rotation), offsetof(sprite2d_instance_t, scale_x),
     offsetof(sprite2d_instance_t, scale_y), offsetof(sprite2d_instance_t, image_path),
     offsetof(sprite2d_instance_t, raw_width), offsetof(sprite2d_instance_t, raw_height),
-    offsetof(sprite2d_instance_t, raw_format)
+    offsetof(sprite2d_instance_t, raw_format),
+    offsetof(sprite2d_instance_t, tint),
+    offsetof(sprite2d_instance_t, flip_x),
+    offsetof(sprite2d_instance_t, flip_y),
+    offsetof(sprite2d_instance_t, visible)
 };
 
 const node_interface_t sprite2d_interface = {

@@ -28,6 +28,7 @@
 #include "platform/common/window.h"
 #include "project/current_project.h"
 #include "project/project_file.h"
+#include "scene/scene_data.h"
 
 #define DIAGNOSTICS_MAX 200
 #define DIAGNOSTICS_DELAY_MS 1000
@@ -232,6 +233,14 @@ static void parse_output(void) {
                 if (mains > 1) add_item("source", 0, 0, DIAGNOSTIC_WARNING, "The project has more than one main function.");
             }
         }
+    }
+    {
+        int has_3d = 0, has_camera = 0;
+        for (int i = 0; i < scene_data_get_node_count(); i++) {
+            if (scene_data_get_type(i) == NODE_TYPE_CAMERA_3D) has_camera = 1;
+            else if (scene_data_has_transform_3d(i)) has_3d = 1;
+        }
+        if (has_3d && !has_camera) add_item("scene", 0, 0, DIAGNOSTIC_WARNING, "This scene has 3D nodes but no Camera3D, so a default camera is used.");
     }
     snprintf(g_result_title, sizeof(g_result_title), "%s", g_job_title);
 }

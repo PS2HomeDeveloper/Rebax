@@ -107,9 +107,9 @@ int project_file_save(const char *root, const project_settings_t *s) {
     snprintf(path, sizeof(path), "%s/%s", root, PROJECT_FILE_NAME);
     project_platforms_format(s->platforms, platforms, sizeof(platforms));
     int n = snprintf(text, sizeof(text),
-                     "project_format=%d\nname=%s\ngame_name=%s\nengine_version=%s\nproject_type=%s\ndev_system=%s\nplatforms=%s\ndisplay_width=%d\ndisplay_height=%d\nautosave_seconds=%d\nrun_mode=%s\n",
+                     "project_format=%d\nname=%s\ngame_name=%s\nengine_version=%s\nproject_type=%s\ndev_system=%s\nplatforms=%s\ndisplay_width=%d\ndisplay_height=%d\nautosave_seconds=%d\nrun_mode=%s\nmain_scene=%s\n",
                      s->format, s->name, s->game_name[0] ? s->game_name : s->name, s->engine_version, project_type_id(s->type), dev_system_id(s->dev_system),
-                     platforms, s->display_width, s->display_height, s->autosave_seconds, s->run_mode);
+                     platforms, s->display_width, s->display_height, s->autosave_seconds, s->run_mode, s->main_scene);
     if (n < 0 || n >= (int)sizeof(text)) return 0;
     return rebax_fs_write_atomic(path, text, (size_t)n);
 }
@@ -139,6 +139,7 @@ static void on_project_line(const char *key, const char *value, void *user) {
     else if (strcmp(key, "platforms") == 0) s->platforms = project_platforms_parse(value);
     else if (strcmp(key, "display_width") == 0) s->display_width = atoi(value);
     else if (strcmp(key, "display_height") == 0) s->display_height = atoi(value);
+    else if (strcmp(key, "main_scene") == 0) snprintf(s->main_scene, sizeof(s->main_scene), "%s", value);
     else if (strcmp(key, "run_mode") == 0) snprintf(s->run_mode, sizeof(s->run_mode), "%s", value);
     else if (strcmp(key, "autosave_seconds") == 0) { int v = atoi(value); s->autosave_seconds = (v >= 10 && v <= 86400) ? v : 0; }
 }

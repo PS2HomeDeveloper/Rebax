@@ -669,6 +669,32 @@ void window_fill_rect_alpha(int x, int y, int w, int h,
     SDL_SetRenderDrawBlendMode(g_renderer, SDL_BLENDMODE_NONE);
 }
 
+void window_draw_triangles(const float *xy, const unsigned char *rgba, int vertex_count,
+                           const int *indices, int index_count) {
+    static SDL_Vertex *vertices = NULL;
+    static int capacity = 0;
+    if (g_renderer == NULL || vertex_count <= 0 || index_count < 3) return;
+    if (vertex_count > capacity) {
+        SDL_Vertex *grown = (SDL_Vertex *)realloc(vertices, sizeof(SDL_Vertex) * (size_t)vertex_count);
+        if (grown == NULL) return;
+        vertices = grown;
+        capacity = vertex_count;
+    }
+    for (int i = 0; i < vertex_count; i++) {
+        vertices[i].position.x = xy[i * 2];
+        vertices[i].position.y = xy[i * 2 + 1];
+        vertices[i].color.r = rgba[i * 4];
+        vertices[i].color.g = rgba[i * 4 + 1];
+        vertices[i].color.b = rgba[i * 4 + 2];
+        vertices[i].color.a = rgba[i * 4 + 3];
+        vertices[i].tex_coord.x = 0.0f;
+        vertices[i].tex_coord.y = 0.0f;
+    }
+    SDL_SetRenderDrawBlendMode(g_renderer, SDL_BLENDMODE_BLEND);
+    SDL_RenderGeometry(g_renderer, NULL, vertices, vertex_count, indices, index_count);
+    SDL_SetRenderDrawBlendMode(g_renderer, SDL_BLENDMODE_NONE);
+}
+
 void window_set_cursor(int kind) {
     if (kind >= 0 && kind < 5) g_cursor_want = kind;
 }
@@ -944,6 +970,20 @@ void window_draw_texture_region_rotated(window_texture_t *tex,
     SDL_Rect dst = { dst_x, dst_y, dst_w, dst_h };
     SDL_RenderCopyEx(g_renderer, tex->sdl_texture, &src, &dst,
                       angle_degrees, NULL, SDL_FLIP_NONE);
+}
+
+void window_draw_texture_region_flipped(window_texture_t *tex,
+                                         int src_x, int src_y, int src_w, int src_h,
+                                         int dst_x, int dst_y, int dst_w, int dst_h,
+                                         double angle_degrees, int flip_x, int flip_y) {
+    if (tex == NULL) return;
+    SDL_Rect src = { src_x, src_y, src_w, src_h };
+    SDL_Rect dst = { dst_x, dst_y, dst_w, dst_h };
+    int flip = SDL_FLIP_NONE;
+    if (flip_x) flip |= SDL_FLIP_HORIZONTAL;
+    if (flip_y) flip |= SDL_FLIP_VERTICAL;
+    SDL_RenderCopyEx(g_renderer, tex->sdl_texture, &src, &dst,
+                      angle_degrees, NULL, (SDL_RendererFlip)flip);
 }
 
 window_texture_t *window_create_streaming_texture(int width, int height) {

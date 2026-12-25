@@ -255,11 +255,12 @@ const char *export_native_unresolved_at(int index) {
     return g_unresolved[index];
 }
 
-static int g_main_count;
-static int line_defines_main(const char *line) {
-    const char *p = strstr(line, "main");
+static int g_function_count;
+static int line_defines_function(const char *line, const char *name) {
+    size_t name_length = strlen(name);
+    const char *p = strstr(line, name);
     while (p != NULL) {
-        const char *after = p + 4;
+        const char *after = p + name_length;
         while (*after == ' ' || *after == '\t') after++;
         int before_ok = (p == line) || p[-1] == ' ' || p[-1] == '\t' || p[-1] == '*';
         if (before_ok && *after == '(') {
@@ -271,11 +272,11 @@ static int line_defines_main(const char *line) {
                 return 1;
             }
         }
-        p = strstr(p + 4, "main");
+        p = strstr(p + name_length, name);
     }
     return 0;
 }
-static void scan_main(const char *root) {
+static void scan_functions(const char *root, const char *name) {
     DIR *dir = opendir(root); struct dirent *e;
     if (!dir) return;
     while ((e = readdir(dir)) != NULL) {
@@ -283,32 +284,34 @@ static void scan_main(const char *root) {
         if (e->d_name[0] == '.') continue;
         snprintf(path, sizeof(path), "%s/%s", root, e->d_name);
         if (stat(path, &st) != 0) continue;
-        if (S_ISDIR(st.st_mode)) { scan_main(path); continue; }
+        if (S_ISDIR(st.st_mode)) { scan_functions(path, name); continue; }
         if (!S_ISREG(st.st_mode) || !(has_suffix(e->d_name, ".c") || has_suffix(e->d_name, ".cpp") || has_suffix(e->d_name, ".cc") || has_suffix(e->d_name, ".cxx"))) continue;
         { FILE *f = fopen(path, "r"); char line[2048];
           if (!f) continue;
-          while (fgets(line, sizeof(line), f)) if (line_defines_main(line)) g_main_count++;
+          while (fgets(line, sizeof(line), f)) if (line_defines_function(line, name)) g_function_count++;
           fclose(f); }
     }
     closedir(dir);
 }
+static int count_functions(const char *dir, const char *name) {
+    g_function_count = 0;
+    if (dir) scan_functions(dir, name);
+    return g_function_count;
+}
 int export_native_main_count(const char *dir) {
-    g_main_count = 0;
-    if (dir) scan_main(dir);
-    return g_main_count;
+    return count_functions(dir, "main");
 }
 int export_native_finish(const char *src_dir) {
     char project_dir[DISCOVERY_MAX_PATH];
-    g_main_count = 0;
+    int mains;
     if (!src_dir) return 0;
     snprintf(project_dir, sizeof(project_dir), "%s/project", src_dir);
-    scan_main(project_dir);
-    if (g_main_count == 0) {
-        log_push("[native] No main function found. Add \"int main(void)\" to one of your scripts.");
-        return 0;
-    }
-    if (g_main_count > 1) { log_push("[native] the project has more than one main function - keep only one."); return 0; }
-    return 1;
+    mains = count_functions(project_dir, "main");
+    if (mains > 1) { log_push("[native] the project has more than one main function - keep only one."); return 0; }
+    return export_entry_write(src_dir, mains == 0,
+                              count_functions(project_dir, "rebax_start") > 0,
+                              count_functions(project_dir, "rebax_update") > 0,
+                              count_functions(project_dir, "rebax_scene_loaded") > 0);
 }
 int export_native_section_count(void) { return g_section_count; }
 
@@ -327,7 +330,7 @@ void export_native_resolve_sdk_flags(const char *sdk_root) {
 }
 
 int export_is_reserved_name(const char *name) {
-    static const char *const RESERVED[] = { "rebax.h", "rebax.hpp", "rebax_scenes.h", "rebax_run_entry.c" };
+    static const char *const RESERVED[] = { "rebax.h", "rebax.hpp", "rebax_scenes.h", "rebax_run_entry.c", "rebax_entry.c" };
     if (name == NULL) return 0;
     for (size_t i = 0; i < sizeof(RESERVED) / sizeof(RESERVED[0]); i++) {
         const char *a = name, *b = RESERVED[i];

@@ -16,6 +16,7 @@
 #include "exporters/common/export_native.h"
 #include "formats/image_formats.h"
 #include "project/project_rules.h"
+#include "project/project_main_scene.h"
 #include "editor/core/output_log.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -202,7 +203,7 @@ enum {
     MENU_OPEN = 1, MENU_PREVIEW, MENU_TOGGLE, MENU_NEW_FOLDER, MENU_NEW_SCRIPT,
     MENU_RENAME, MENU_DUPLICATE, MENU_DELETE, MENU_COPY_PATH,
     MENU_IMPORT, MENU_RENAME_SECTION, MENU_REMOVE_SECTION,
-    MENU_REFRESH, MENU_EXPAND_ALL, MENU_COLLAPSE_ALL, MENU_CLEAR_SEARCH, MENU_IMPORT_SECTION
+    MENU_REFRESH, MENU_EXPAND_ALL, MENU_COLLAPSE_ALL, MENU_CLEAR_SEARCH, MENU_IMPORT_SECTION, MENU_SET_MAIN_SCENE
 };
 
 #define MAX_SECTIONS 16
@@ -253,6 +254,16 @@ static void unique_copy_path(const char *path, char *out, size_t out_size) {
     }
 }
 
+static const char *scene_base_name(const char *file_name) {
+    static char base[PROJECT_SCENE_NAME_MAX];
+    size_t length = strlen(file_name);
+    if (length > 7 && strcmp(file_name + length - 7, ".rscene") == 0) length -= 7;
+    if (length >= sizeof(base)) length = sizeof(base) - 1;
+    memcpy(base, file_name, length);
+    base[length] = '\0';
+    return base;
+}
+
 static void on_rename(const char *text, void *unused) {
     (void)unused;
     char dir[600], target[640];
@@ -269,7 +280,7 @@ static void on_rename(const char *text, void *unused) {
         output_log_error("Scene name already used in this project.");
         return;
     }
-    rebax_fs_move(g_target_path, target);
+    if (rebax_fs_move(g_target_path, target)) project_main_scene_renamed(g_target_path, target);
     g_needs_rebuild = 1;
 }
 
@@ -303,6 +314,7 @@ static void on_new_script(const char *text, void *unused) {
 
 static void on_delete(const char *text, void *unused) {
     (void)text; (void)unused;
+    project_main_scene_removed(g_target_path);
     rebax_fs_remove_recursive(g_target_path);
     g_needs_rebuild = 1;
 }
@@ -358,6 +370,7 @@ static void on_menu_choice(int id, void *user_data) {
         case MENU_NEW_FOLDER: prompt_input_open("New Folder", "NewFolder", "Create", on_new_folder, NULL); break;
         case MENU_NEW_SCRIPT: prompt_input_open("New Script", "script.c", "Create", on_new_script, NULL); break;
         case MENU_RENAME: prompt_input_open("Rename", name, "Rename", on_rename, NULL); break;
+        case MENU_SET_MAIN_SCENE: project_main_scene_set(scene_base_name(name)); break;
         case MENU_DUPLICATE:
             unique_copy_path(g_target_path, target, sizeof(target));
             if (!g_target_is_dir && has_rscene_extension(name)) {
@@ -533,6 +546,7 @@ static void open_row_menu(const fs_row_t *row, int x, int y) {
         items[n++] = (context_menu_item_t){ "Import from Device", MENU_IMPORT, 1, 1 };
     } else if (has_rscene_extension(row->display_name)) {
         items[n++] = (context_menu_item_t){ "Open Scene", MENU_OPEN, 1, 0 };
+        items[n++] = (context_menu_item_t){ "Set as Main Scene", MENU_SET_MAIN_SCENE, 1, 0 };
     } else if (script_extension_supported(row->display_name)) {
         items[n++] = (context_menu_item_t){ "Open in Editor", MENU_OPEN, 1, 0 };
     } else if (image_extension_supported(row->display_name)) {

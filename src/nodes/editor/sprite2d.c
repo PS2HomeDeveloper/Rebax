@@ -93,7 +93,12 @@ void sprite2d_editor_draw(const node_property_value_t *values, int property_coun
     int sx, sy;
     development_2d_project(pos_x, pos_y, cam_x, cam_y, cam_w, cam_h, &sx, &sy);
 
-    if (path != NULL && path[0] != '\0') {
+    int has_extras = property_count >= 13;
+    int visible = has_extras ? values[12].i : 1;
+    int tint = has_extras ? values[9].i : 0xFFFFFF;
+    int flip_x = has_extras ? values[10].i : 0, flip_y = has_extras ? values[11].i : 0;
+
+    if (visible && path != NULL && path[0] != '\0') {
         sprite_cache_entry_t *entry = sprite_cache_find(path);
         if (entry == NULL) entry = sprite_cache_load(path, raw_width, raw_height, raw_format);
 
@@ -102,10 +107,12 @@ void sprite2d_editor_draw(const node_property_value_t *values, int property_coun
             int draw_h = (int)((float)entry->height * scale_y * zoom);
             if (draw_w < 1) draw_w = 1;
             if (draw_h < 1) draw_h = 1;
-            window_draw_texture_region_rotated(entry->tex, 0, 0,
+            window_texture_set_modulate(entry->tex, (unsigned char)((tint >> 16) & 255), (unsigned char)((tint >> 8) & 255), (unsigned char)(tint & 255));
+            window_draw_texture_region_flipped(entry->tex, 0, 0,
                                                entry->width, entry->height,
                                                sx - draw_w / 2, sy - draw_h / 2, draw_w, draw_h,
-                                               (double)values[2].f * 180.0 / 3.14159265358979323846);
+                                               (double)values[2].f * 180.0 / 3.14159265358979323846, flip_x, flip_y);
+            window_texture_set_modulate(entry->tex, 255, 255, 255);
         }
     }
 

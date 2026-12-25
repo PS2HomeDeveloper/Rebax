@@ -96,6 +96,8 @@ int engine_context_get_height(void) {
 }
 float engine_context_scale_x(void) { return (float)engine_context_get_width() / (float)g_reference_width; }
 float engine_context_scale_y(void) { return (float)engine_context_get_height() / (float)g_reference_height; }
+int engine_context_reference_width(void) { return g_reference_width; }
+int engine_context_reference_height(void) { return g_reference_height; }
 float engine_context_delta_time(void) { return g_delta_time; }
 void engine_context_set_delta_time(float delta_time) {
     g_delta_time = delta_time >= 0.0f ? delta_time : 0.0f;

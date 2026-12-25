@@ -24,6 +24,7 @@
 #define PROJECT_META_DIR ".rebax"
 #define PROJECT_FORMAT_VERSION 1
 #define PROJECT_NAME_MAX 64
+#define PROJECT_SCENE_NAME_MAX 96
 
 typedef struct {
     int format;
@@ -37,6 +38,7 @@ typedef struct {
     int display_height;
     int autosave_seconds;
     char run_mode[24];
+    char main_scene[PROJECT_SCENE_NAME_MAX];
 } project_settings_t;
 
 void project_settings_defaults(project_settings_t *settings, const char *name, project_type_t type, dev_system_t dev_system);
