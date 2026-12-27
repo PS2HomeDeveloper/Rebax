@@ -1,0 +1,264 @@
+[33mdc254e4[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m Initial commit
+[33m8bb1544[m[33m ([m[1;33mtag: [m[1;33mv1.0.0[m[33m)[m Clean and extract archive
+[33m95ba0ee[m Add files via upload
+[33mb57133b[m Revise README for clarity and project updates
+[33m7dd1aed[m Enhance README with detailed project information
+[33mb2df15a[m Clean and extract archive
+[33m365a8de[m Add files via upload
+[33me737e76[m Clean and extract archive
+[33m28f5636[m Add files via upload
+[33mcc442cd[m Clean and extract archive
+[33mee5898c[m Add files via upload
+[33m3c2337c[m Add files via upload
+[33mc7defd5[m Clean and extract archive
+[33mc744612[m Add files via upload
+[33m2ed78cd[m Add files via upload
+[33m6930871[m Clean and extract archive
+[33m5585daf[m Add files via upload
+[33m8e8d13a[m Add files via upload
+[33mfa60bcf[m Add files via upload
+[33m536130c[m Add files via upload
+[33m89c7b70[m Add files via upload
+[33m4ca4846[m Add files via upload
+[33m7735787[m Add files via upload
+[33m79f3a48[m Add status section to README
+[33m1e81265[m Add files via upload
+[33m805d1ca[m Add files via upload
+[33mf8f02b2[m Clean and extract archive
+[33m19cb4b8[m Add files via upload
+[33mff9d134[m Add files via upload
+[33me4186ae[m Add files via upload
+[33m84c7466[m Add files via upload
+[33md1ad2a1[m Add files via upload
+[33m24360c7[m Add files via upload
+[33m4380010[m Add files via upload
+[33mc099373[m Add files via upload
+[33mcd9eba7[m Add files via upload
+[33mcc00c43[m Add files via upload
+[33m02779b1[m Add files via upload
+[33mac9fa71[m Add files via upload
+[33m6844956[m Clean and extract archive
+[33m541926f[m Add files via upload
+[33m620b4d2[m Clean and extract archive
+[33madb72ff[m Add files via upload
+[33mc888c91[m Create AAAA
+[33mb345887[m Clean and extract archive
+[33mc7c3558[m Add files via upload
+[33ma7d690c[m Update zip file handling in workflow
+[33mdb04a3e[m Clean and extract archive
+[33mcdf196f[m Add files via upload
+[33ma9b488d[m Add workflow to clean and extract zip files
+[33m2d7439b[m Delete .github/workflows/extract-rebax-engine.yml
+[33m5a6828e[m Extract Rebax Engine into repository root
+[33m7766fb3[m Add files via upload
+[33m0b58a9e[m Refactor extraction workflow for Rebax Engine
+[33mc5d72ec[m Add files via upload
+[33m4aaa6d8[m Update workflow to extract Rebax Engine files
+[33m12e5063[m Replace repository with extracted Rebax Engine
+[33m0e37420[m Add files via upload
+[33m8b2ea8f[m Update GitHub Actions workflow for Rebax Engine extraction
+[33m3e00e35[m Extract Rebax Engine
+[33mce3e95a[m Add files via upload
+[33mc69c6b3[m Update workflow for extracting Rebax Engine
+[33md4d6aa7[m Extract Rebax Engine
+[33m33797ad[m Add files via upload
+[33mc9dfbaf[m Add push trigger for Rebax Engine extraction workflow
+[33m05e2820[m Add workflow to extract Rebax Engine from zip
+[33m24c2499[m Delete .github/workflows/clean-repository.yml
+[33mc840ba3[m Delete .github/workflows/extract-rebax-engine.yml
+[33m56335e3[m Extract Rebax Engine
+[33med0658d[m Add files via upload
+[33me14a4b4[m Clean repository
+[33m438e3e2[m Update RELEASE_TAG to v1.0.0
+[33m6e0c8b5[m Extract Rebax Engine
+[33mdfac888[m Add files via upload
+[33m510071f[m Clean repository
+[33m6a05b5f[m Update RELEASE_TAG to v0.1.0
+[33m3165341[m Add files via upload
+[33m44f4cc2[m Add files via upload
+[33m29d5f8c[m Add files via upload
+[33m154bb32[m Add files via upload
+[33mdbf8d56[m Delete Makefile
+[33m3486fdf[m Add files via upload
+[33m2309a52[m Add files via upload
+[33m9ef3103[m Add files via upload
+[33m6a65953[m Add files via upload
+[33m9f38a62[m Add files via upload
+[33m8606e0c[m Add files via upload
+[33m39e6be2[m Add files via upload
+[33m59050de[m Add files via upload
+[33md4ccb5b[m Add files via upload
+[33m025d103[m Add files via upload
+[33mecaa235[m Add files via upload
+[33m7cf3ac2[m Add files via upload
+[33m24b27a4[m Add files via upload
+[33m475af1b[m Add files via upload
+[33m13c31e7[m Add files via upload
+[33mf508fe9[m Add files via upload
+[33m1d27ece[m Add files via upload
+[33m5c7d84c[m Add files via upload
+[33m54dd94d[m Add files via upload
+[33m001d31c[m Add files via upload
+[33mda48d77[m Add files via upload
+[33m4d7bb62[m Add files via upload
+[33m8b78d5b[m Extract Rebax Engine
+[33md0cef75[m Add files via upload
+[33m57583c8[m Clean repository
+[33m00c68f3[m Add files via upload
+[33m19104ad[m Add files via upload
+[33m40b6a24[m Add files via upload
+[33ma83308b[m Add files via upload
+[33mc6c82ec[m Add files via upload
+[33mae131c2[m Add files via upload
+[33m744b6a9[m Add files via upload
+[33mb430ed3[m Add files via upload
+[33ma0bed35[m Add files via upload
+[33m163dda8[m Add files via upload
+[33m83f8920[m Add files via upload
+[33mb07efc6[m Add files via upload
+[33m25667df[m Add files via upload
+[33m31e8463[m Refactor build process in GitHub Actions workflow
+[33m09b5109[m Add files via upload
+[33m116635d[m Add files via upload
+[33mab08cb4[m Extract Rebax Engine
+[33m8e19e89[m Add files via upload
+[33m62c3c10[m Clean repository
+[33m268a8b5[m Update RELEASE_TAG to v0.0.5
+[33m8958859[m Add files via upload
+[33md960777[m Remove duplicate SDL2 build step
+[33me381670[m Update build-rebax.yml for SDL2 version and cleanup
+[33m5d62716[m Add diagnosis step for rebax_build_tool build
+[33m18a1218[m Add files via upload
+[33mb0a29a8[m Add files via upload
+[33m4196a61[m Delete Makefile
+[33m79cbe67[m Add files via upload
+[33m7a460ab[m Add files via upload
+[33m843e99f[m Add files via upload
+[33m0e6ead1[m Update build-rebax.yml
+[33mc7a4ba0[m Extract Rebax Engine
+[33me87ef12[m Add files via upload
+[33m2a4281a[m Clean repository
+[33mbb6965f[m Update RELEASE_TAG to v0.0.2
+[33m52dfffb[m Add manual build step for rebax_build_tool
+[33ma574463[m Add macOS compiler diagnosis step to workflow
+[33m28ab47b[m Add files via upload
+[33m139b3a9[m Simplify build command in GitHub Actions workflow
+[33m735b5f9[m Extract Rebax Engine
+[33m0bf168f[m Add files via upload
+[33m8a13fa0[m Clean repository
+[33md76e485[m Add files via upload
+[33m7a1ddc2[m Add files via upload
+[33m1d8dc45[m Update README.md
+[33m447f7a4[m Fix README formatting and remove duplicate content
+[33m3c328d0[m Add files via upload
+[33m26bd0f2[m Update README.md
+[33m5d13ed5[m Revise README for better readability and structure
+[33m0cea181[m Revise README for better readability and structure
+[33mc6d501f[m Format README.md with Markdown syntax
+[33m33946d3[m Extract Rebax Engine
+[33mb55aec8[m Add files via upload
+[33mee06396[m Clean repository
+[33md106e55[m Remove pre-build step for rebax-tool.exe
+[33m3dc6efe[m Update clean-repository.yml
+[33ma78e532[m Extract Rebax Engine
+[33mc6b9792[m Add files via upload
+[33m77a890c[m Clean repository
+[33mf5d9f01[m Add files via upload
+[33mfde09ea[m Add files via upload
+[33m41a5c96[m Add files via upload
+[33md0101d8[m Add files via upload
+[33ma98776d[m Add files via upload
+[33m3ece52a[m Add files via upload
+[33m1d33be7[m Add files via upload
+[33m189afac[m Add files via upload
+[33m0e56021[m Add files via upload
+[33mdf6250b[m Add files via upload
+[33mb97ed47[m Add files via upload
+[33mfd8bab2[m Update workflow to check llvm-objcopy version
+[33m91239af[m Update llvm-objcopy check to use --info option
+[33mef5221a[m Add llvm-objcopy format check step
+[33m06777c0[m Add files via upload
+[33m76c9eae[m Fix SDL2_CFLAGS path in build-rebax.yml
+[33ma660e8a[m Update SDL2_CFLAGS in build-rebax.yml
+[33mdc93e4e[m Add files via upload
+[33m6c04f71[m Fix SDL2_CFLAGS path in build-rebax.yml
+[33m6316bfc[m Add files via upload
+[33mc90ddbf[m Add files via upload
+[33m4f9372b[m Add files via upload
+[33m459f674[m Add files via upload
+[33me105727[m Update build-rebax.yml
+[33md0d2bf3[m Refactor build workflow for multiple platforms
+[33m2fad101[m Add files via upload
+[33mb1402cc[m Add files via upload
+[33m53d642d[m Add files via upload
+[33mc6be8f2[m Add files via upload
+[33m05428c3[m Add files via upload
+[33m5be8b6d[m Extract Rebax Engine
+[33m11ba424[m Add files via upload
+[33m6a0c3ee[m Clean repository
+[33mf733916[m Add files via upload
+[33m8562e1d[m Add files via upload
+[33m4dad707[m Add files via upload
+[33m22e30c9[m Add files via upload
+[33mca69c72[m Add files via upload
+[33m5f79262[m Add files via upload
+[33m46dd0b4[m Add files via upload
+[33mf4e30fc[m Update build-rebax.yml
+[33m33792d9[m Refactor build workflow for SDL2 compilation
+[33ma2215ca[m Add files via upload
+[33m8d7d01d[m Add files via upload
+[33m39f2346[m Add files via upload
+[33m24fcd2e[m Add files via upload
+[33m8ceea5e[m Add files via upload
+[33m777e506[m Add files via upload
+[33ma2ad72d[m Add files via upload
+[33m1dc33d0[m Add files via upload
+[33mcec7309[m Add files via upload
+[33m5877a6a[m Add files via upload
+[33m0716aed[m Extract Rebax Engine
+[33m91e66ef[m Add files via upload
+[33mbd9cefe[m Clean repository
+[33maaa64ed[m Add workflow to clean repository files
+[33m7d56534[m Change EXPORT_TEMPLATE_MODE to embedded
+[33m095a617[m Add files via upload
+[33m0aa19f6[m Extract Rebax Engine
+[33m8599110[m Refactor extraction process for Rebax Engine
+[33mf8da25e[m Refactor Rebax Engine extraction process
+[33m05e260b[m Update extract-rebax-engine.yml
+[33me3bf4e8[m Add files via upload
+[33md190519[m Delete Rebax_Engine.zip
+[33m2e644c2[m Delete .github/workflows/build-rebax.yml
+[33mf5b35db[m Delete .github/workflows/clean-repository.yml
+[33m277c688[m Add GitHub Actions workflow to extract Rebax Engine
+[33mc5434e1[m Update build-rebax.yml
+[33m2da062c[m Add files via upload
+[33m14529e0[m Clean repository
+[33mdabe25f[m Add files via upload
+[33m90d69fc[m Add files via upload
+[33m76a5b23[m Delete embedded/images/icons/icons_src directory
+[33m0298db2[m Delete embedded/fonts directory
+[33m07757c1[m Add files via upload
+[33m48b9d0b[m Add files via upload
+[33m2391bb5[m Delete src/nodes directory
+[33mb3ecc40[m Add files via upload
+[33mf19738a[m Refactor CI workflow for multiple platforms
+[33m0abadc5[m Update build-rebax.yml
+[33m13de21b[m Delete .github/workflows/delete-tag.yml
+[33ma91ef70[m Update delete-tag.yml
+[33m387f788[m Add workflow to delete and recreate a Git tag
+[33m964bd19[m Add files via upload
+[33maf59729[m Add files via upload
+[33mae0a7e5[m Add files via upload
+[33m6e80aca[m Remove redundant line from README
+[33m871ca6f[m Update README.md
+[33m49d55e5[m Update README with project details and requirements
+[33m38d3829[m Add files via upload
+[33mab72804[m Add files via upload
+[33ma14a11b[m Add files via upload
+[33m78d2298[m Add files via upload
+[33mbd068ea[m Add files via upload
+[33mda92657[m Delete nodes directory
+[33m4de8dea[m Add files via upload
+[33m3c06710[m Add files via upload
+[33mb48472f[m Add files via upload
+[33m270709d[m Initial commit

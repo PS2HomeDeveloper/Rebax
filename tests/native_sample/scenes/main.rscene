@@ -1,0 +1,15 @@
+scene_version=1
+node_count=2
+
+[node 0]
+type=Element2D
+name=Player
+parent=-1
+prop:Position X=40.000000
+
+[node 1]
+type=Element2D
+name=Weapon
+parent=0
+prop:Position X=16.000000
+

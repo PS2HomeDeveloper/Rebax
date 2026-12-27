@@ -1,0 +1,179 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [rebax-sdk-published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: Decide
+    runs-on: ubuntu-26.04
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: decide
+        shell: bash
+        run: |
+          build=true
+          if [ "${{ github.event_name }}" = "push" ]; then
+            before="${{ github.event.before }}"
+            if [ -n "$before" ] && ! echo "$before" | grep -Eq '^0+$' && git diff --name-only "$before" "${{ github.sha }}" | grep -q '^sdk/'; then
+              build=false
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.platform }} ${{ matrix.arch }}
+    needs: gate
+    if: needs.gate.outputs.build == 'true'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-26.04, platform: android, arch: all }
+          - { runner: ubuntu-26.04, platform: linux, arch: x86_64 }
+          - { runner: ubuntu-26.04, platform: linux, arch: x86 }
+          - { runner: ubuntu-26.04, platform: linux, arch: arm64 }
+          - { runner: ubuntu-26.04, platform: linux, arch: arm }
+          - { runner: windows-2025, platform: windows, arch: x86_64 }
+          - { runner: windows-2025, platform: windows, arch: x86 }
+          - { runner: windows-2025, platform: windows, arch: arm64 }
+          - { runner: windows-2025, platform: windows, arch: arm }
+          - { runner: macos-26-intel, platform: macos, arch: x86_64 }
+          - { runner: macos-26-intel, platform: macos, arch: arm64 }
+          - { runner: macos-26-intel, platform: ios, arch: x86_64 }
+          - { runner: macos-26-intel, platform: ios, arch: arm64 }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install make on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          for ($i = 1; $i -le 5; $i++) {
+            choco install -y make
+            if (Test-Path "C:\ProgramData\chocolatey\lib\make\tools\install\bin\make.exe") { exit 0 }
+            Start-Sleep -Seconds (15 * $i)
+          }
+          exit 1
+
+      - name: Install make on macOS
+        if: runner.os == 'macOS'
+        run: brew install make
+
+      - name: Prepare the Android signing file
+        if: matrix.platform == 'android'
+        env:
+          ANDROID_SIGNING_BASE64: ${{ secrets.ANDROID_SIGNING_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_SIGNING_BASE64" ]; then
+            echo "::warning::The ANDROID_SIGNING_BASE64 secret is not available here, so a temporary signing key will be created."
+            exit 0
+          fi
+          mkdir -p keystore
+          printf '%s' "$ANDROID_SIGNING_BASE64" | base64 -d > keystore/rebax_signing.pem
+
+      - name: Build
+        shell: bash
+        run: |
+          case "${{ runner.os }}" in
+            Windows) MAKE_BIN="/c/ProgramData/chocolatey/lib/make/tools/install/bin/make.exe" ;;
+            macOS) MAKE_BIN=gmake ;;
+            *) MAKE_BIN=make ;;
+          esac
+          if [ "${{ matrix.platform }}" = "android" ]; then
+            "$MAKE_BIN" android universal
+            "$MAKE_BIN" android all
+          else
+            "$MAKE_BIN" ${{ matrix.platform }} ${{ matrix.arch }}
+          fi
+
+      - name: Check the output
+        shell: bash
+        run: |
+          version=$(grep -m1 '^ENGINE_VERSION' Makefile | sed -E 's/^ENGINE_VERSION[[:space:]]*:=[[:space:]]*//')
+          base="build/output/Rebax-Engine-${version}-${{ matrix.platform }}"
+          case "${{ matrix.platform }}" in
+            android) test -f "${base}-universal.apk" && test -f "${base}-arm64-v8a.apk" && test -f "${base}-armeabi-v7a.apk" && test -f "${base}-x86.apk" && test -f "${base}-x86_64.apk" ;;
+            ios) test -f "${base}-${{ matrix.arch }}.ipa" || test -f "${base}-${{ matrix.arch }}.zip" ;;
+            *) test -d "${base}-${{ matrix.arch }}" ;;
+          esac
+
+      - name: Check Native sample headlessly
+        if: matrix.platform == 'linux' && matrix.arch == 'x86_64'
+        shell: bash
+        run: |
+          engine=$(find build/output -type f -perm -111 -name 'Rebax-Engine-*' | head -n 1)
+          test -n "$engine"
+          "$engine" check tests/native_sample linux x86_64
+
+      - name: Upload the build
+        if: matrix.platform != 'android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}-${{ matrix.arch }}
+          path: build/output
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload Android universal
+        if: matrix.platform == 'android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-universal
+          path: build/output/*-universal.apk
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload Android arm64-v8a
+        if: matrix.platform == 'android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64-v8a
+          path: build/output/*-arm64-v8a.apk
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload Android armeabi-v7a
+        if: matrix.platform == 'android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-armeabi-v7a
+          path: build/output/*-armeabi-v7a.apk
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload Android x86
+        if: matrix.platform == 'android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-x86
+          path: build/output/*-x86.apk
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload Android x86_64
+        if: matrix.platform == 'android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-x86_64
+          path: build/output/*-x86_64.apk
+          retention-days: 7
+          if-no-files-found: error
