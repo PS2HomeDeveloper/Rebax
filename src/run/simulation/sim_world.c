@@ -61,6 +61,7 @@ typedef struct {
 struct sim_world {
     sim_node_t nodes[SIM_MAX_NODES];
     int node_count;
+    int default_camera_3d;
     sim_texture_t textures[SIM_MAX_TEXTURES];
     int texture_count;
     size_t texture_bytes;
@@ -367,6 +368,7 @@ static void find_cameras(sim_world_t *world) {
     world->camera_3d.rotation[2] = 0.0f;
     world->camera_3d.fov = 60.0f;
     world->camera_3d.near_plane = 0.1f;
+    world->default_camera_3d = 0;
     for (i = 0; i < world->node_count; i++) {
         const sim_node_t *node = &world->nodes[i];
         if (node->type == NODE_TYPE_CAMERA_2D && !have_2d && property_int(node, "Current", 0)) {
@@ -387,6 +389,9 @@ static void find_cameras(sim_world_t *world) {
             world->camera_3d.near_plane = property_float(node, "Near Plane", 0.1f);
             have_3d = 1;
         }
+    }
+    for (i = 0; i < world->node_count && !have_3d; i++) {
+        if (world->nodes[i].type == NODE_TYPE_SHAPE_3D) world->default_camera_3d = 1;
     }
 }
 
@@ -533,6 +538,10 @@ void sim_world_unregister_frame_hook(sim_world_t *world,
             return;
         }
     }
+}
+
+int sim_world_uses_default_camera(const sim_world_t *world) {
+    return world != NULL && world->default_camera_3d;
 }
 
 int sim_world_get_node_count(const sim_world_t *world) {

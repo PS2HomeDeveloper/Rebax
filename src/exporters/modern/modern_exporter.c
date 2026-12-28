@@ -37,6 +37,7 @@
 #include "project/current_project.h"
 #include "project/project_types.h"
 #include "libraries/apk/apk_pack.h"
+#include "packages/package_version.h"
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -668,6 +669,16 @@ static void prepare_export(void) {
         log_pushf("[modern] FAILED: the %s-%s SDK package is missing: %s. Install that architecture's SDK package.", g_modern_target, g_modern_arch, g_modern_sdk_root);
         g_modern_status = MODERN_EXPORT_FAILED;
         return;
+    }
+    {
+        char version_message[400];
+        pkg_version_t version_state = package_version_check(g_modern_sdk_root, version_message, sizeof(version_message));
+        if (version_state == PKG_VERSION_NEWER) log_pushf("[modern] WARNING: %s", version_message);
+        if (version_state == PKG_VERSION_OLDER || version_state == PKG_VERSION_UNKNOWN) {
+            log_pushf("[modern] FAILED: %s", version_message);
+            g_modern_status = MODERN_EXPORT_FAILED;
+            return;
+        }
     }
     char sdk_part[MODERN_PATH_CAP];
     snprintf(sdk_part, sizeof(sdk_part), "%s/standard", g_modern_sdk_root);

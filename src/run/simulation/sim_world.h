@@ -47,6 +47,7 @@ void sim_world_unregister_frame_hook(sim_world_t *world,
                                      void *user_data);
 
 int sim_world_get_node_count(const sim_world_t *world);
+int sim_world_uses_default_camera(const sim_world_t *world);
 int sim_world_get_transform(const sim_world_t *world, int index,
                             sim_transform_t *out);
 int sim_world_get_property(const sim_world_t *world, int index,

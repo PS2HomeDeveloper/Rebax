@@ -35,6 +35,7 @@
 #include "filesystem/rebax_fs.h"
 #include "filesystem/rebax_paths.h"
 #include "filesystem/resource_file.h"
+#include "packages/package_version.h"
 
 #define TOOLCHAINS_URL "https://github.com/PS2HomeDeveloper/Rebax-Toolchains/releases/latest/download"
 #define REBAX_STR2(x) #x
@@ -368,6 +369,7 @@ static int run_install(const job_t *j, slot_t *slot, char *err, size_t cap) {
         snprintf(err, cap, tr("the package %s does not have the expected folders"), j->file);
         return 0;
     }
+    if (j->kind == KIND_SDK) package_version_write(dest);
     return 1;
 }
 

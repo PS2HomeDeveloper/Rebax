@@ -36,6 +36,7 @@
 #include "exporters/ps1/ps1_exe.h"
 #include "project/current_project.h"
 #include "filesystem/rebax_paths.h"
+#include "packages/package_version.h"
 #include "filesystem/rebax_fs.h"
 #include "exporters/common/node_source.h"
 #include "filesystem/rebax_fs.h"
@@ -107,6 +108,17 @@ int ps1_export_start(const char *exe_name, int is_release, const char *output_di
     memset(g_image_specs, 0, sizeof(g_image_specs));
 
     log_pushf("[exporter] starting export: %s (%s)", g_exe_name, g_is_release ? "Release" : "Debug");
+    {
+        char sdk_check_message[400], sdk_check_dir[1536];
+        snprintf(sdk_check_dir, sizeof(sdk_check_dir), "%s/ps1", rebax_sdks_dir());
+        pkg_version_t sdk_check = package_version_check(sdk_check_dir, sdk_check_message, sizeof(sdk_check_message));
+        if (sdk_check == PKG_VERSION_NEWER) log_pushf("[exporter] WARNING: %s", sdk_check_message);
+        if (sdk_check == PKG_VERSION_OLDER || sdk_check == PKG_VERSION_UNKNOWN) {
+            log_pushf("[exporter] FAILED: %s", sdk_check_message);
+            g_state = EXPORT_STATE_FAILED;
+            return 1;
+        }
+    }
     g_state = EXPORT_STATE_PREPARE_BUILD;
     return 1;
 }
