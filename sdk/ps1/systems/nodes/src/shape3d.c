@@ -24,6 +24,8 @@
 #include "engine_context.h"
 #include "rebax.h"
 #include "rebax_shape3d.h"
+#include "rebax_texture.h"
+/* @EXPORT_UNITS: rebax_texture */
 
 #define SHAPE3D_UNIT 256
 #define SHAPE3D_OT_SHIFT 5
@@ -43,6 +45,10 @@ static void shape3d_free_mesh(shape3d_instance_t *shape) {
     free(shape->triangles);
     free(shape->edges);
     free(shape->normals);
+    free(shape->uvs);
+    free(shape->uv_bytes);
+    shape->uvs = NULL;
+    shape->uv_bytes = NULL;
     shape->vertices = NULL;
     shape->triangles = NULL;
     shape->edges = NULL;
@@ -74,6 +80,12 @@ static void shape3d_build_mesh(shape3d_instance_t *shape) {
         return;
     }
     shape3d_build(kind, detail, source, shape->triangles, shape->edges);
+    if (shape->base_color_image != NULL && shape->base_color_image[0] != '\0') {
+        shape->uvs = (float *)malloc(sizeof(float) * 6 * (size_t)shape->triangle_count);
+        if (shape->uvs != NULL) shape3d_corner_uvs(kind, source, shape->triangles, shape->triangle_count, shape->uvs);
+    }
+    shape->texture_state = 0;
+    shape->tim = NULL;
     for (i = 0; i < shape->vertex_count; i++) {
         vertices[i].vx = (short)(source[i * 3] * 4096.0f);
         vertices[i].vy = (short)(source[i * 3 + 1] * 4096.0f);
@@ -107,10 +119,37 @@ void shape3d_init(void *self) {
     shape->triangles = NULL;
     shape->edges = NULL;
     shape->normals = NULL;
+    shape->uvs = NULL;
+    shape->uv_bytes = NULL;
+    shape->tim = NULL;
+    shape->texture_state = 0;
     shape->vertex_count = shape->triangle_count = shape->edge_count = 0;
     shape->built_shape = -1;
     shape->built_detail = -1;
     shape3d_build_mesh(shape);
+}
+
+static int shape3d_texture(shape3d_instance_t *shape) {
+    if (shape->texture_state == 0) {
+        shape->texture_state = 2;
+        if (shape->uvs != NULL) shape->tim = rebax_texture_get(shape->base_color_image);
+        if (shape->tim != NULL) {
+            int count = shape->triangle_count * 6, i;
+            shape->uv_bytes = (unsigned char *)malloc((size_t)count);
+            if (shape->uv_bytes != NULL) {
+                int last_u = shape->tim->width - 1, last_v = shape->tim->height - 1;
+                for (i = 0; i < count; i += 2) {
+                    int u = (int)(shape->uvs[i] * (float)last_u), v = (int)(shape->uvs[i + 1] * (float)last_v);
+                    shape->uv_bytes[i] = (unsigned char)(u < 0 ? 0 : (u > last_u ? last_u : u));
+                    shape->uv_bytes[i + 1] = (unsigned char)((v < 0 ? 0 : (v > last_v ? last_v : v)) + shape->tim->v);
+                }
+                shape->texture_state = 1;
+            }
+        }
+        free(shape->uvs);
+        shape->uvs = NULL;
+    }
+    return shape->texture_state == 1;
 }
 
 void shape3d_update(void *self, float delta_time) {
@@ -225,6 +264,42 @@ void shape3d_draw(void *self) {
     gte_SetLightMatrix(&light_matrix);
     gte_SetColorMatrix(&color_matrix);
     gte_SetBackColor(80, 80, 80);
+    if (shape3d_texture(shape)) {
+        const ps1_tim_image_t *tim = shape->tim;
+        unsigned short page = getTPage(tim->mode, 0, tim->image.x, tim->image.y);
+        for (i = 0; i < shape->triangle_count; i++) {
+            POLY_FT3 *poly;
+            const unsigned char *uv = shape->uv_bytes + i * 6;
+            gte_ldv3(&vertices[shape->triangles[i * 3]], &vertices[shape->triangles[i * 3 + 1]], &vertices[shape->triangles[i * 3 + 2]]);
+            gte_rtpt();
+            gte_nclip();
+            gte_stopz(&p);
+            if (p >= 0) continue;
+            gte_avsz3();
+            gte_stotz(&p);
+            p >>= SHAPE3D_OT_SHIFT;
+            if (p <= 0 || p >= SHAPE3D_OT_LENGTH) continue;
+            poly = (POLY_FT3 *)ps1_engine_primitive(context, p, sizeof(POLY_FT3));
+            if (poly == NULL) return;
+            setPolyFT3(poly);
+            gte_stsxy3(&poly->x0, &poly->x1, &poly->x2);
+            poly->r0 = (unsigned char)base_r;
+            poly->g0 = (unsigned char)base_g;
+            poly->b0 = (unsigned char)base_b;
+            gte_ldrgb(&poly->r0);
+            gte_ldv0(&normals[i]);
+            gte_nccs();
+            gte_strgb(&poly->r0);
+            poly->r0 >>= 1;
+            poly->g0 >>= 1;
+            poly->b0 >>= 1;
+            setUV3(poly, uv[0], uv[1], uv[2], uv[3], uv[4], uv[5]);
+            poly->tpage = page;
+            if (tim->has_clut) setClut(poly, tim->clut.x, tim->clut.y);
+            else poly->clut = 0;
+        }
+        return;
+    }
     for (i = 0; i < shape->triangle_count; i++) {
         POLY_F3 *poly;
         gte_ldv3(&vertices[shape->triangles[i * 3]], &vertices[shape->triangles[i * 3 + 1]], &vertices[shape->triangles[i * 3 + 2]]);

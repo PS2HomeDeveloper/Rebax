@@ -84,6 +84,9 @@ typedef struct {
     float *view;
     float *screen;
     shape3d_sort_t *order;
+    float *uvs;
+    void *texture;
+    int texture_state;
 } shape3d_instance_t;
 
 void shape3d_init(void *self);

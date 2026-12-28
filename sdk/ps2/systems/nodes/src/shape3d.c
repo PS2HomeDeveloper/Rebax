@@ -17,11 +17,18 @@
 #include <stdlib.h>
 #include <math.h>
 #include <gsKit.h>
+#include <gsInline.h>
 #include "node_interface.h"
 #include "shape3d.h"
 #include "engine_context.h"
 #include "rebax.h"
 #include "rebax_shape3d.h"
+#include "rebax_texture.h"
+/* @EXPORT_UNITS: rebax_texture */
+
+#define SHAPE3D_BATCH 96
+
+static GSPRIMSTQPOINT g_batch[SHAPE3D_BATCH * 3];
 
 static int shape3d_compare(const void *a, const void *b) {
     float da = ((const shape3d_sort_t *)a)->depth;
@@ -36,6 +43,8 @@ static void shape3d_free_mesh(shape3d_instance_t *shape) {
     free(shape->view);
     free(shape->screen);
     free(shape->order);
+    free(shape->uvs);
+    shape->uvs = NULL;
     shape->vertices = NULL;
     shape->triangles = NULL;
     shape->edges = NULL;
@@ -59,11 +68,15 @@ static void shape3d_build_mesh(shape3d_instance_t *shape) {
     shape->view = (float *)malloc(sizeof(float) * 3 * (size_t)shape->vertex_count);
     shape->screen = (float *)malloc(sizeof(float) * 2 * (size_t)shape->vertex_count);
     shape->order = (shape3d_sort_t *)malloc(sizeof(shape3d_sort_t) * (size_t)shape->triangle_count);
-    if (!shape->vertices || !shape->triangles || !shape->edges || !shape->view || !shape->screen || !shape->order) {
+    if (shape->base_color_image != NULL && shape->base_color_image[0] != '\0')
+        shape->uvs = (float *)malloc(sizeof(float) * 6 * (size_t)shape->triangle_count);
+    if (!shape->vertices || !shape->triangles || !shape->edges || !shape->view || !shape->screen || !shape->order ||
+        (shape->base_color_image != NULL && shape->base_color_image[0] != '\0' && !shape->uvs)) {
         shape3d_free_mesh(shape);
         return;
     }
     shape3d_build(kind, detail, shape->vertices, shape->triangles, shape->edges);
+    if (shape->uvs != NULL) shape3d_corner_uvs(kind, shape->vertices, shape->triangles, shape->triangle_count, shape->uvs);
     shape->built_shape = kind;
     shape->built_detail = detail;
 }
@@ -76,10 +89,27 @@ void shape3d_init(void *self) {
     shape->view = NULL;
     shape->screen = NULL;
     shape->order = NULL;
+    shape->uvs = NULL;
+    shape->texture = NULL;
+    shape->texture_state = 0;
     shape->vertex_count = shape->triangle_count = shape->edge_count = 0;
     shape->built_shape = -1;
     shape->built_detail = -1;
     shape3d_build_mesh(shape);
+}
+
+static GSTEXTURE *shape3d_texture(shape3d_instance_t *shape) {
+    if (shape->texture_state == 0) {
+        shape->texture = shape->uvs != NULL ? rebax_texture_get(shape->base_color_image) : NULL;
+        shape->texture_state = shape->texture != NULL ? 1 : 2;
+    }
+    return (GSTEXTURE *)shape->texture;
+}
+
+static int shape3d_power_of_two(int value) {
+    int size = 1;
+    while (size < value) size <<= 1;
+    return size;
 }
 
 void shape3d_update(void *self, float delta_time) {
@@ -94,6 +124,7 @@ void shape3d_draw(void *self) {
     float camera_matrix[9], model_matrix[9], light[3];
     float width, height, focal;
     int base_r, base_g, base_b, i, visible = 0;
+    GSTEXTURE *texture;
     static const float light_world[3] = { 0.349f, 0.848f, 0.399f };
     if (gs == NULL || !shape->visible) return;
     shape3d_build_mesh(shape);
@@ -156,6 +187,39 @@ void shape3d_draw(void *self) {
         visible++;
     }
     qsort(shape->order, (size_t)visible, sizeof(shape3d_sort_t), shape3d_compare);
+    texture = shape3d_texture(shape);
+    if (texture != NULL) {
+        int width = (int)texture->Width, height = (int)texture->Height;
+        int pad_width = shape3d_power_of_two(width), pad_height = shape3d_power_of_two(height);
+        int repeat = pad_width == width && pad_height == height;
+        float tile_x = repeat ? shape->base_color_tile_x : 1.0f, tile_y = repeat ? shape->base_color_tile_y : 1.0f;
+        float offset_x = repeat ? shape->base_color_offset_x : 0.0f, offset_y = repeat ? shape->base_color_offset_y : 0.0f;
+        float scale_u = (float)width / (float)pad_width, scale_v = (float)height / (float)pad_height;
+        int count = 0;
+        if (repeat) gsKit_set_clamp(gs, GS_CMODE_REPEAT);
+        for (i = 0; i < visible; i++) {
+            int t = shape->order[i].index, k;
+            float shade = shape->order[i].shade;
+            int corner[3];
+            int red = (int)((float)base_r * shade * 0.50196f), green = (int)((float)base_g * shade * 0.50196f), blue = (int)((float)base_b * shade * 0.50196f);
+            corner[0] = shape->triangles[t * 3]; corner[1] = shape->triangles[t * 3 + 1]; corner[2] = shape->triangles[t * 3 + 2];
+            for (k = 0; k < 3; k++) {
+                float q = 1.0f / -shape->view[corner[k] * 3 + 2];
+                float u = (shape->uvs[t * 6 + k * 2] * tile_x + offset_x) * scale_u;
+                float v = (shape->uvs[t * 6 + k * 2 + 1] * tile_y + offset_y) * scale_v;
+                g_batch[count].rgbaq = color_to_RGBAQ((u8)red, (u8)green, (u8)blue, 0x80, q);
+                g_batch[count].stq = vertex_to_STQ(u * q, v * q);
+                g_batch[count].xyz2 = vertex_to_XYZ2(gs, shape->screen[corner[k] * 2], shape->screen[corner[k] * 2 + 1], 1);
+                count++;
+            }
+            if (count == SHAPE3D_BATCH * 3 || i == visible - 1) {
+                gsKit_prim_list_triangle_goraud_texture_stq_3d(gs, texture, count, g_batch);
+                count = 0;
+            }
+        }
+        if (repeat) gsKit_set_clamp(gs, GS_CMODE_CLAMP);
+        return;
+    }
     for (i = 0; i < visible; i++) {
         int t = shape->order[i].index;
         float shade = shape->order[i].shade;

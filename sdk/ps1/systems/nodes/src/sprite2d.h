@@ -49,8 +49,7 @@ typedef struct {
     int raw_width;
     int raw_height;
     int raw_format;
-    ps1_tim_image_t tim;
-    int loaded;
+    const ps1_tim_image_t *tim;
 } sprite2d_instance_t;
 
 void sprite2d_init(void *self);

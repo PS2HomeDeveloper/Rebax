@@ -126,10 +126,9 @@ int export_use_prebuilt(const char *unit) {
     int known = 0;
     for (int i = 0; i < g_prebuilt_objects_count; i++)
         if (strcmp(g_prebuilt_objects[i], path) == 0) known = 1;
-    if (!known) {
-        if (g_prebuilt_objects_count >= EXPORT_MAX_PREBUILT) return 0;
-        snprintf(g_prebuilt_objects[g_prebuilt_objects_count++], sizeof(g_prebuilt_objects[0]), "%s", path);
-    }
+    if (known) return 1;
+    if (g_prebuilt_objects_count >= EXPORT_MAX_PREBUILT) return 0;
+    snprintf(g_prebuilt_objects[g_prebuilt_objects_count++], sizeof(g_prebuilt_objects[0]), "%s", path);
     long size = 0;
     char *info = node_source_read_object_file("package.txt", &size);
     if (info == NULL) return 0;
@@ -146,6 +145,7 @@ int export_use_prebuilt(const char *unit) {
         else if (strncmp(line, "needs", 5) == 0) {
             if (strcmp(mark + strlen(key), "image_loader") == 0) g_needs_image_loader = 1;
             else if (strcmp(mark + strlen(key), "engine_context") == 0) g_needs_engine_context_stub = 1;
+            else if (!export_use_prebuilt(mark + strlen(key))) { free(info); return 0; }
         }
     }
     free(info);

@@ -492,3 +492,4 @@ Centered=>في المنتصف
 Path=>المسار
 Nodes=>العقد
 Default camera=>كاميرا افتراضية
+Texture size is not a power of two: tiling is ignored on this console=>حجم الصورة ليس من قوى الرقم ٢: يُهمَل التكرار على هذا الجهاز

@@ -91,6 +91,10 @@ def read_markers(source):
             for header, tag in (('#include "image_loader.h"', "image_loader"), ('#include "engine_context.h"', "engine_context")):
                 if header in line and tag not in needs:
                     needs.append(tag)
+            if "@EXPORT_UNITS:" in line:
+                for value in line.split("@EXPORT_UNITS:", 1)[1].split("*/", 1)[0].split():
+                    if value not in needs:
+                        needs.append(value)
             if "@NODE" in line and "name=" in line and node is None:
                 value = line.split("name=", 1)[1]
                 node = value.split()[0].rstrip("*/").strip()

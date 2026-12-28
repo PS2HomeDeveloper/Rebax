@@ -9,6 +9,7 @@
 #include "scene/transform3d.h"
 #include "platform/common/window.h"
 #include "formats/image_loader.h"
+#include "project/current_project.h"
 #include "node_sim_registry_generated.h"
 
 #define SIM_MAX_NODES SCENE_DATA_MAX_NODES
@@ -245,6 +246,24 @@ void sim_world_set_origin(sim_world_t *world, int x, int y) {
     world->origin_y = y;
 }
 
+static void check_shape_textures(sim_world_t *world) {
+    const project_settings_t *settings = current_project_get_settings();
+    int i;
+    if (settings == NULL || settings->type != PROJECT_TYPE_PS2) return;
+    for (i = 0; i < world->node_count; i++) {
+        sim_node_t *node = &world->nodes[i];
+        int image_index, width = 0, height = 0;
+        unsigned char *pixels;
+        if (node->values == NULL || property_index(node, "Shape") < 0) continue;
+        image_index = property_index(node, "Base Color Image");
+        if (image_index < 0 || node->values[image_index].s == NULL || node->values[image_index].s[0] == '\0') continue;
+        pixels = image_loader_editor_load(node->values[image_index].s, &width, &height, 0, 0, 0);
+        free(pixels);
+        if (width > 0 && height > 0 && ((width & (width - 1)) != 0 || (height & (height - 1)) != 0))
+            add_warning(world, "Texture size is not a power of two: tiling is ignored on this console");
+    }
+}
+
 int sim_world_build_from_scene(sim_world_t *world) {
     int scene_count;
     int i;
@@ -296,6 +315,7 @@ int sim_world_build_from_scene(sim_world_t *world) {
         }
         world->node_count++;
     }
+    check_shape_textures(world);
     return 1;
 }
 

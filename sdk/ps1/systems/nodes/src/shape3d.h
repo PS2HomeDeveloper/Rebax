@@ -16,6 +16,8 @@
 #ifndef REBAX_NODE_SHAPE3D_H
 #define REBAX_NODE_SHAPE3D_H
 
+#include "ps1_tim.h"
+
 
 #ifdef __cplusplus
 extern "C" {
@@ -77,6 +79,10 @@ typedef struct {
     int built_shape;
     int built_detail;
     void *normals;
+    float *uvs;
+    unsigned char *uv_bytes;
+    const ps1_tim_image_t *tim;
+    int texture_state;
 } shape3d_instance_t;
 
 void shape3d_init(void *self);

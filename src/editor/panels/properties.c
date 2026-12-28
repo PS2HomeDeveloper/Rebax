@@ -333,7 +333,7 @@ static void rebuild_rows(void) {
             char section_name[40];
             row_t *row;
             section_top(prop, section_name, sizeof(section_name));
-            if (prop->kind == NODE_PROPERTY_KIND_HIDDEN || strcmp(section_name, g_sections[s].name) != 0) continue;
+            if (prop->kind == NODE_PROPERTY_KIND_HIDDEN || prop->is_asset_path == 2 || strcmp(section_name, g_sections[s].name) != 0) continue;
             if (g_row_count >= MAX_ROWS) break;
             row = &g_rows[g_row_count++];
             row->property = i;
@@ -426,15 +426,15 @@ static void open_asset_picker(int property_index, int asset_kind) {
                           image_formats_count(current_project_get_settings()->type), on_asset_picked, ctx);
 }
 
-static void open_picker_for_choice(const node_registry_entry_t *entry, const node_property_value_t *values, int choice_property, int item) {
+static int import_property_for(const node_registry_entry_t *entry, int choice_property, int item) {
     const char *name = entry->properties[choice_property].name;
+    char rule[48];
+    snprintf(rule, sizeof(rule), "%s=%d", name, item);
     for (int j = 0; j < entry->property_count; j++) {
         const node_property_t *p = &entry->properties[j];
-        char rule[48];
-        if (p->is_asset_path != 2 || p->show_if == NULL || (values[j].s != NULL && values[j].s[0] != '\0')) continue;
-        snprintf(rule, sizeof(rule), "%s=%d", name, item);
-        if (strcmp(p->show_if, rule) == 0) { open_asset_picker(j, p->is_asset_path); return; }
+        if (p->is_asset_path == 2 && p->show_if != NULL && strcmp(p->show_if, rule) == 0) return j;
     }
+    return -1;
 }
 
 static int value_column_width(int w) {
@@ -485,11 +485,12 @@ static int update_popup(int x, int y, int w, int h, int list_y, node_property_va
     if (g_popup == POPUP_ENUM) {
         int item = (my - py - 4) / POPUP_ITEM_H;
         if (item >= 0 && item < count && !choices[item].disabled) {
+            int import_index = import_property_for(entry, row->property, item);
             if (values[row->property].i != item) {
                 values[row->property].i = item;
                 current_scene_mark_dirty();
-                open_picker_for_choice(entry, values, row->property, item);
             }
+            if (import_index >= 0) open_asset_picker(import_index, 2);
             g_popup = POPUP_NONE;
         }
     } else if (g_popup == POPUP_COLOR) {
@@ -665,7 +666,10 @@ static void draw_chevron(float cx, float cy, int open, int r, int g, int b) {
     else vd_triangle(cx - 2.5f, cy - 5.0f, cx - 2.5f, cy + 5.0f, cx + 3.5f, cy, r, g, b, 1.0f);
 }
 
-static void draw_enum_button(int x, int y, int w, int h, const node_property_t *prop, int selected, int hover) {
+static void draw_enum_button(int x, int y, int w, int h, const node_registry_entry_t *entry, const node_property_value_t *values, int property, int hover) {
+    const node_property_t *prop = &entry->properties[property];
+    int selected = values[property].i;
+    int import_index;
     choice_t choices[MAX_CHOICES];
     int count = parse_property_choices(prop, choices, MAX_CHOICES);
     int shape = property_is_shape(prop);
@@ -680,7 +684,15 @@ static void draw_enum_button(int x, int y, int w, int h, const node_property_t *
     }
     if (count > 0) {
         char fitted[64];
-        ui_kit_fit_text(tr(choices[selected].text), 12, w - (text_x - x) - 24, fitted, sizeof(fitted));
+        const char *label = tr(choices[selected].text);
+        import_index = import_property_for(entry, property, selected);
+        if (import_index >= 0 && values[import_index].s != NULL && values[import_index].s[0] != '\0') {
+            const char *slash = strrchr(values[import_index].s, '/');
+            const char *back = strrchr(values[import_index].s, '\\');
+            if (back != NULL && (slash == NULL || back > slash)) slash = back;
+            label = slash != NULL ? slash + 1 : values[import_index].s;
+        }
+        ui_kit_fit_text(label, 12, w - (text_x - x) - 24, fitted, sizeof(fitted));
         ui_kit_text(fitted, 12, text_x, y + (h - ui_kit_text_height(fitted, 12)) / 2, UI_RGB(UI_COLOR_TEXT_PRIMARY));
     }
     vd_begin();
@@ -806,7 +818,7 @@ void properties_panel_draw(int x, int y, int w, int h) {
                     break;
                 }
                 case ROW_ENUM:
-                    draw_enum_button(field_x, field_y, value_w, FIELD_HEIGHT, prop, values[row->property].i, hover_field || (g_popup == POPUP_ENUM && g_popup_row == i));
+                    draw_enum_button(field_x, field_y, value_w, FIELD_HEIGHT, entry, values, row->property, hover_field || (g_popup == POPUP_ENUM && g_popup_row == i));
                     break;
                 case ROW_BOOL:
                     draw_toggle(field_x, row_y, value_w, ROW_HEIGHT, values[row->property].i);

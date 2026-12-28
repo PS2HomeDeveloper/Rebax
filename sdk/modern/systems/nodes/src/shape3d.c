@@ -79,7 +79,8 @@ static void shape3d_build_mesh(shape3d_instance_t *shape) {
         shape3d_free_mesh(shape);
         return;
     }
-    shape3d_build(kind, detail, shape->vertices, shape->triangles, shape->edges);
+    if (model != NULL) shape3d_build_model(model, shape->vertices, shape->triangles, shape->edges);
+    else shape3d_build(kind, detail, shape->vertices, shape->triangles, shape->edges);
     if (model != NULL && model->uvs != NULL) {
         int u;
         for (u = 0; u < shape->triangle_count * 6; u++) shape->uvs[u] = model->uvs[u];

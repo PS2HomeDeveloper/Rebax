@@ -50,8 +50,7 @@ typedef struct {
     int raw_height;
     int raw_format;
 
-    GSTEXTURE texture;
-    int texture_loaded;
+    GSTEXTURE *texture;
 } sprite2d_instance_t;
 
 void sprite2d_init(void *self);

@@ -45,39 +45,12 @@
 #include "rebax.h"
 #include "rebax_sprite2d.h"
 #include "engine_context.h"
-#include "embedded_images.h"
-
-extern int gsKit_texture_finish(GSGLOBAL *gsGlobal, GSTEXTURE *Texture);
-
-
+#include "rebax_texture.h"
+/* @EXPORT_UNITS: rebax_texture */
 
 void sprite2d_init(void *self) {
     sprite2d_instance_t *inst = (sprite2d_instance_t *)self;
-    memset(&inst->texture, 0, sizeof(GSTEXTURE));
-    inst->texture_loaded = 0;
-}
-
-static void sprite2d_load_texture(sprite2d_instance_t *inst) {
-    if (inst->texture_loaded) return;
-    if (inst->image_path == NULL || inst->image_path[0] == '\0') return;
-
-    const embedded_image_t *img = embedded_image_find(inst->image_path);
-    if (img == NULL) return;
-
-    GSGLOBAL *gsGlobal = engine_get_gs_global();
-
-    inst->texture.Width  = img->width;
-    inst->texture.Height = img->height;
-    inst->texture.PSM    = GS_PSM_CT32;
-    inst->texture.Filter = GS_FILTER_LINEAR;
-
-    unsigned int need = gsKit_texture_size_ee(inst->texture.Width, inst->texture.Height, inst->texture.PSM);
-    inst->texture.Mem = memalign(128, need);
-    if (inst->texture.Mem == NULL) return;
-
-    memcpy(inst->texture.Mem, img->data, need);
-
-    inst->texture_loaded = (gsKit_texture_finish(gsGlobal, &inst->texture) == 0);
+    inst->texture = NULL;
 }
 
 void sprite2d_update(void *self, float delta_time) {
@@ -89,8 +62,8 @@ void sprite2d_draw(void *self) {
     sprite2d_instance_t *inst = (sprite2d_instance_t *)self;
     if (!inst->visible) return;
 
-    sprite2d_load_texture(inst);
-    if (!inst->texture_loaded) return;
+    if (inst->texture == NULL) inst->texture = rebax_texture_get(inst->image_path);
+    if (inst->texture == NULL) return;
 
     GSGLOBAL *gsGlobal = engine_get_gs_global();
     float camera_x, camera_y, zoom;
@@ -104,7 +77,7 @@ void sprite2d_draw(void *self) {
     if (draw_scale_y < 0.0f) { draw_scale_y = -draw_scale_y; flip_y = !flip_y; }
 
     int source[4];
-    sprite2d_source_rect(inst->texture.Width, inst->texture.Height, inst->region_enabled, inst->region_x, inst->region_y,
+    sprite2d_source_rect(inst->texture->Width, inst->texture->Height, inst->region_enabled, inst->region_x, inst->region_y,
                          inst->region_width, inst->region_height, inst->frames_horizontal, inst->frames_vertical, inst->frames_current, source);
     float base_w = inst->size_width > 0.0f ? inst->size_width : (float)source[2];
     float base_h = inst->size_height > 0.0f ? inst->size_height : (float)source[3];
@@ -132,7 +105,7 @@ void sprite2d_draw(void *self) {
     int green = (((inst->tint >> 8) & 255) * 128) / 255;
     int blue = ((inst->tint & 255) * 128) / 255;
     float opacity = inst->opacity < 0.0f ? 0.0f : (inst->opacity > 1.0f ? 1.0f : inst->opacity);
-    gsKit_prim_quad_texture(gsGlobal, &inst->texture,
+    gsKit_prim_quad_texture(gsGlobal, inst->texture,
         x[0], y[0], u0, v0,
         x[1], y[1], u1, v0,
         x[2], y[2], u0, v1,
@@ -141,11 +114,7 @@ void sprite2d_draw(void *self) {
 }
 
 void sprite2d_destroy(void *self) {
-    sprite2d_instance_t *inst = (sprite2d_instance_t *)self;
-    if (inst->texture.Mem != NULL) {
-        free(inst->texture.Mem);
-        inst->texture.Mem = NULL;
-    }
+    ((sprite2d_instance_t *)self)->texture = NULL;
 }
 
 static const node_property_t sprite2d_properties[] = {

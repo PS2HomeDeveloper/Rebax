@@ -102,9 +102,8 @@ static mesh_t *mesh_get(int shape, int detail, const char *model_path) {
         return NULL;
     }
     if (model != NULL) {
-        memcpy(mesh->vertices, model->vertices, sizeof(float) * 3 * (size_t)mesh->vertex_count);
-        memcpy(mesh->triangles, model->triangles, sizeof(unsigned short) * 3 * (size_t)mesh->triangle_count);
-        if (mesh->edge_count > 0) memcpy(mesh->edges, model->edges, sizeof(unsigned short) * 2 * (size_t)mesh->edge_count);
+        rebax_model_t shared = { model->vertex_count, model->triangle_count, model->edge_count, model->vertices, model->triangles, model->edges, model->uvs };
+        shape3d_build_model(&shared, mesh->vertices, mesh->triangles, mesh->edges);
         if (model->uvs != NULL) memcpy(mesh->uvs, model->uvs, sizeof(float) * 6 * (size_t)mesh->triangle_count);
         else shape3d_corner_uvs(SHAPE3D_CUBE, mesh->vertices, mesh->triangles, mesh->triangle_count, mesh->uvs);
         strncpy(mesh->model_path, key, sizeof(mesh->model_path) - 1);

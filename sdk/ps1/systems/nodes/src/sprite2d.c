@@ -18,15 +18,14 @@
 #include "rebax.h"
 #include "rebax_sprite2d.h"
 #include "engine_context.h"
-#include "embedded_images.h"
-#include "ps1_tim.h"
+#include "rebax_texture.h"
+/* @EXPORT_UNITS: rebax_texture */
 
 
 
 void sprite2d_init(void *self) {
     sprite2d_instance_t *instance = (sprite2d_instance_t *)self;
-    memset(&instance->tim, 0, sizeof(instance->tim));
-    instance->loaded = 0;
+    instance->tim = NULL;
 }
 
 void sprite2d_update(void *self, float delta_time) {
@@ -35,11 +34,7 @@ void sprite2d_update(void *self, float delta_time) {
 }
 
 static void sprite2d_load(sprite2d_instance_t *instance) {
-    const embedded_image_t *image;
-    if (instance->loaded || instance->image_path == NULL || instance->image_path[0] == '\0') return;
-    image = embedded_image_find(instance->image_path);
-    if (image != NULL && image->data != NULL && image->data_size != 0)
-        instance->loaded = ps1_tim_upload(image->data, image->data_size, &instance->tim);
+    if (instance->tim == NULL) instance->tim = rebax_texture_get(instance->image_path);
 }
 
 void sprite2d_draw(void *self) {
@@ -63,8 +58,8 @@ void sprite2d_draw(void *self) {
     if (instance->opacity <= 0.0f) return;
     {
         int source[4];
-        int image_width = instance->loaded ? instance->tim.width : (instance->raw_width > 0 ? instance->raw_width : 16);
-        int image_height = instance->loaded ? instance->tim.height : (instance->raw_height > 0 ? instance->raw_height : 16);
+        int image_width = instance->tim != NULL ? instance->tim->width : (instance->raw_width > 0 ? instance->raw_width : 16);
+        int image_height = instance->tim != NULL ? instance->tim->height : (instance->raw_height > 0 ? instance->raw_height : 16);
         int width, height, draw_width, draw_height, x0, y0, left, top;
         sprite2d_source_rect(image_width, image_height, instance->region_enabled, instance->region_x, instance->region_y,
                              instance->region_width, instance->region_height, instance->frames_horizontal,
@@ -78,30 +73,30 @@ void sprite2d_draw(void *self) {
         x0 = (int)((float)(context->width / 2) + (instance->position_x - camera_x) * zoom) + left;
         y0 = (int)((float)(context->height / 2) + (instance->position_y - camera_y) * zoom) + top;
         if (draw_width <= 0 || draw_height <= 0) return;
-        if (instance->loaded) {
+        if (instance->tim != NULL) {
             DR_TPAGE *page = (DR_TPAGE *)ps1_engine_primitive(context, 1, sizeof(DR_TPAGE));
             if (page == NULL) return;
-            setDrawTPage(page, 0, 0, getTPage(instance->tim.mode, 0, instance->tim.image.x, instance->tim.image.y));
+            setDrawTPage(page, 0, 0, getTPage(instance->tim->mode, 0, instance->tim->image.x, instance->tim->image.y));
             if (draw_width == width && draw_height == height && !flip_x && !flip_y && width <= 255 && height <= 255 && source[0] <= 255) {
                 SPRT *sprite = (SPRT *)ps1_engine_primitive(context, 1, sizeof(SPRT));
                 if (sprite == NULL) return;
                 setSprt(sprite);
                 setXY0(sprite, x0, y0);
                 setWH(sprite, width, height);
-                setUV0(sprite, source[0], instance->tim.v + source[1]);
+                setUV0(sprite, source[0], instance->tim->v + source[1]);
                 setRGB0(sprite, red, green, blue);
-                if (instance->tim.has_clut) setClut(sprite, instance->tim.clut.x, instance->tim.clut.y);
+                if (instance->tim->has_clut) setClut(sprite, instance->tim->clut.x, instance->tim->clut.y);
             } else {
                 POLY_FT4 *quad = (POLY_FT4 *)ps1_engine_primitive(context, 1, sizeof(POLY_FT4));
                 int u_left = source[0] + (flip_x ? width - 1 : 0), u_right = source[0] + (flip_x ? 0 : width - 1);
-                int v_top = instance->tim.v + source[1] + (flip_y ? height - 1 : 0), v_bottom = instance->tim.v + source[1] + (flip_y ? 0 : height - 1);
+                int v_top = instance->tim->v + source[1] + (flip_y ? height - 1 : 0), v_bottom = instance->tim->v + source[1] + (flip_y ? 0 : height - 1);
                 if (quad == NULL) return;
                 setPolyFT4(quad);
                 setXY4(quad, x0, y0, x0 + draw_width, y0, x0, y0 + draw_height, x0 + draw_width, y0 + draw_height);
                 setUV4(quad, u_left, v_top, u_right, v_top, u_left, v_bottom, u_right, v_bottom);
                 setRGB0(quad, red, green, blue);
-                quad->tpage = getTPage(instance->tim.mode, 0, instance->tim.image.x, instance->tim.image.y);
-                if (instance->tim.has_clut) setClut(quad, instance->tim.clut.x, instance->tim.clut.y);
+                quad->tpage = getTPage(instance->tim->mode, 0, instance->tim->image.x, instance->tim->image.y);
+                if (instance->tim->has_clut) setClut(quad, instance->tim->clut.x, instance->tim->clut.y);
                 else quad->clut = 0;
             }
             return;
@@ -119,7 +114,7 @@ void sprite2d_draw(void *self) {
 
 void sprite2d_destroy(void *self) {
     sprite2d_instance_t *instance = (sprite2d_instance_t *)self;
-    instance->loaded = 0;
+    instance->tim = NULL;
 }
 
 static const node_property_t sprite2d_properties[] = {
