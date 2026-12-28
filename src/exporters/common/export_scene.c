@@ -816,7 +816,7 @@ int export_scenes_generate(const char *project_root, const char *src_dir) {
 
     FILE *out = fopen(source_path, "w");
     if (out == NULL) { remove(body_path); return 0; }
-    fputs("#include \"rebax.h\"\n#include \"rebax_scenes.h\"\n\n", out);
+    fputs("#include <stddef.h>\n#include \"rebax.h\"\n#include \"rebax_scenes.h\"\n\n", out);
     text = export_read_whole_file(body_path, &size);
     if (text != NULL) { fputs(text, out); free(text); }
     write_scene_switch(out);

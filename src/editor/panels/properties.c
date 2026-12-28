@@ -39,6 +39,8 @@
 
 #define TITLE_HEIGHT     34
 #define SECTION_HEIGHT   30
+#define SUB_HEIGHT       26
+#define TAP_SLOP         8
 #define ROW_HEIGHT       30
 #define ROW_PAD          10
 #define FIELD_HEIGHT     22
@@ -59,6 +61,7 @@ typedef enum { ROW_TEXT, ROW_ANGLE, ROW_ENUM, ROW_COLOR, ROW_BOOL, ROW_ASSET } r
 typedef struct {
     int property;
     row_kind_t kind;
+    const char *sub;
     text_field_t field;
 } row_t;
 
@@ -111,6 +114,8 @@ static char g_title[96];
 
 static int g_section_y[MAX_SECTIONS];
 static int g_row_y[MAX_ROWS];
+static int g_row_head_y[MAX_ROWS];
+static int g_press_down, g_press_x, g_press_y, g_press_moved, g_tap;
 static int g_scrub_row = -1;
 static int g_scrub_x0, g_scrub_y0, g_scrub_started;
 static float g_scrub_value0;
@@ -120,7 +125,7 @@ static float g_scrub_value0;
 #define SCRUB_START_PX 6
 
 static int is_default_collapsed(const char *name) {
-    static const char *const names[] = { "Raw Image", "Base Color", "Normal", "Roughness", "Metallic", "Occlusion", "Emission", "Region", "Frames" };
+    static const char *const names[] = { "Raw Image", "Textures", "Region", "Frames" };
     for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
         if (strcmp(name, names[i]) == 0) return 1;
     return 0;
@@ -140,6 +145,7 @@ static int property_visible(const node_registry_entry_t *entry, const node_prope
     name[len] = '\0';
     for (int j = 0; j < entry->property_count; j++) {
         if (strcmp(entry->properties[j].name, name) != 0) continue;
+        if (eq[1] == '*') return values[j].s != NULL && values[j].s[0] != '\0';
         for (const char *p = eq + 1; *p != '\0';) {
             if (atoi(p) == values[j].i) return 1;
             p = strchr(p, ',');
@@ -149,6 +155,28 @@ static int property_visible(const node_registry_entry_t *entry, const node_prope
         return 0;
     }
     return 1;
+}
+
+static void section_top(const node_property_t *prop, char *out, size_t size) {
+    const char *name = prop->section != NULL ? prop->section : "General";
+    const char *slash = strchr(name, '/');
+    size_t n = slash != NULL ? (size_t)(slash - name) : strlen(name);
+    if (n >= size) n = size - 1;
+    memcpy(out, name, n);
+    out[n] = '\0';
+}
+
+static const char *section_sub(const node_property_t *prop) {
+    const char *slash = prop->section != NULL ? strchr(prop->section, '/') : NULL;
+    return slash != NULL ? slash + 1 : NULL;
+}
+
+static void track_press(void) {
+    int down = window_mouse_left_down(), mx = window_mouse_x(), my = window_mouse_y();
+    if (window_mouse_left_just_pressed()) { g_press_x = mx; g_press_y = my; g_press_moved = 0; }
+    if (down && (abs(mx - g_press_x) > TAP_SLOP || abs(my - g_press_y) > TAP_SLOP)) g_press_moved = 1;
+    g_tap = g_press_down && !down && !g_press_moved;
+    g_press_down = down;
 }
 
 static const char *row_label(const node_property_t *prop, const char *section, char *out, size_t size) {
@@ -201,6 +229,13 @@ static int parse_choices(const char *choices, choice_t *out, int max) {
         if (end == NULL) break;
         p = end + 1;
     }
+    return count;
+}
+
+static int parse_property_choices(const node_property_t *prop, choice_t *out, int max) {
+    int count = parse_choices(prop->choices, out, max);
+    const project_settings_t *settings = current_project_get_settings();
+    if (count > 0 && settings != NULL && settings->type != PROJECT_TYPE_MODERN && strcmp(out[count - 1].text, "Import model") == 0) count--;
     return count;
 }
 
@@ -260,8 +295,9 @@ static void rebuild_rows(void) {
 
     for (int i = 0; i < entry->property_count && i < MAX_ROWS; i++) {
         const node_property_t *prop = &entry->properties[i];
-        const char *section_name = prop->section != NULL ? prop->section : "General";
+        char section_name[40];
         int s = -1;
+        section_top(prop, section_name, sizeof(section_name));
         if (prop->kind == NODE_PROPERTY_KIND_HIDDEN) continue;
         for (int k = 0; k < g_section_count; k++)
             if (strcmp(g_sections[k].name, section_name) == 0) { s = k; break; }
@@ -294,13 +330,15 @@ static void rebuild_rows(void) {
         g_sections[s].row_start = g_row_count;
         for (int i = 0; i < entry->property_count && i < MAX_ROWS; i++) {
             const node_property_t *prop = &entry->properties[i];
-            const char *section_name = prop->section != NULL ? prop->section : "General";
+            char section_name[40];
             row_t *row;
+            section_top(prop, section_name, sizeof(section_name));
             if (prop->kind == NODE_PROPERTY_KIND_HIDDEN || strcmp(section_name, g_sections[s].name) != 0) continue;
             if (g_row_count >= MAX_ROWS) break;
             row = &g_rows[g_row_count++];
             row->property = i;
             row->kind = kind_of(prop);
+            row->sub = section_sub(prop);
             text_field_init(&row->field);
             format_value(prop, row->kind, &values[i], row->field.text, TEXT_FIELD_MAX_LEN);
             row->field.cursor_pos = (int)strlen(row->field.text);
@@ -311,6 +349,7 @@ static void rebuild_rows(void) {
 
 static int compute_layout(const node_registry_entry_t *entry, const node_property_value_t *values) {
     int y = 0;
+    const char *last_sub;
     for (int s = 0; s < g_section_count; s++) {
         int visible_rows = 0;
         for (int r = 0; r < g_sections[s].row_count; r++) {
@@ -325,9 +364,16 @@ static int compute_layout(const node_registry_entry_t *entry, const node_propert
         }
         g_section_y[s] = y;
         y += SECTION_HEIGHT;
+        last_sub = NULL;
         for (int r = 0; r < g_sections[s].row_count; r++) {
             int i = g_sections[s].row_start + r;
+            g_row_head_y[i] = LAYOUT_HIDDEN;
             if (!property_visible(entry, values, g_rows[i].property) || g_sections[s].collapsed) { g_row_y[i] = LAYOUT_HIDDEN; continue; }
+            if (g_rows[i].sub != NULL && (last_sub == NULL || strcmp(last_sub, g_rows[i].sub) != 0)) {
+                g_row_head_y[i] = y;
+                y += SUB_HEIGHT;
+            }
+            last_sub = g_rows[i].sub;
             g_row_y[i] = y;
             y += ROW_HEIGHT;
         }
@@ -364,6 +410,33 @@ static void on_asset_picked(const char *picked_path, void *user_data) {
     free(ctx);
 }
 
+static void open_asset_picker(int property_index, int asset_kind) {
+    asset_pick_context_t *ctx;
+    if (file_manager_is_open()) return;
+    ctx = malloc(sizeof(asset_pick_context_t));
+    if (ctx == NULL) return;
+    ctx->node_index = g_selected_node_index;
+    ctx->property_index = property_index;
+    if (asset_kind == 2)
+        file_manager_open(FILE_MANAGER_ROOT_ASSETS, FILE_MANAGER_MODE_PICK_FILE,
+                          model_formats_extensions(), model_formats_count(), on_asset_picked, ctx);
+    else
+        file_manager_open(FILE_MANAGER_ROOT_ASSETS, FILE_MANAGER_MODE_PICK_FILE,
+                          image_formats_extensions(current_project_get_settings()->type),
+                          image_formats_count(current_project_get_settings()->type), on_asset_picked, ctx);
+}
+
+static void open_picker_for_choice(const node_registry_entry_t *entry, const node_property_value_t *values, int choice_property, int item) {
+    const char *name = entry->properties[choice_property].name;
+    for (int j = 0; j < entry->property_count; j++) {
+        const node_property_t *p = &entry->properties[j];
+        char rule[48];
+        if (p->is_asset_path != 2 || p->show_if == NULL || (values[j].s != NULL && values[j].s[0] != '\0')) continue;
+        snprintf(rule, sizeof(rule), "%s=%d", name, item);
+        if (strcmp(p->show_if, rule) == 0) { open_asset_picker(j, p->is_asset_path); return; }
+    }
+}
+
 static int value_column_width(int w) {
     int v = w * 46 / 100;
     if (v < 104) v = 104;
@@ -398,7 +471,7 @@ static int update_popup(int x, int y, int w, int h, int list_y, node_property_va
     if (g_popup_row < 0 || g_popup_row >= g_row_count) { g_popup = POPUP_NONE; return 0; }
     row = &g_rows[g_popup_row];
     prop = &entry->properties[row->property];
-    if (g_popup == POPUP_ENUM) count = parse_choices(prop->choices, choices, MAX_CHOICES);
+    if (g_popup == POPUP_ENUM) count = parse_property_choices(prop, choices, MAX_CHOICES);
     popup_rect(g_popup_row, x, y, w, h, list_y, &px, &py, &pw, &ph, count);
     if (!pressed) return 1;
     if (!ui_point_in_rect(mx, my, px, py, pw, ph)) {
@@ -415,6 +488,7 @@ static int update_popup(int x, int y, int w, int h, int list_y, node_property_va
             if (values[row->property].i != item) {
                 values[row->property].i = item;
                 current_scene_mark_dirty();
+                open_picker_for_choice(entry, values, row->property, item);
             }
             g_popup = POPUP_NONE;
         }
@@ -469,6 +543,7 @@ void properties_panel_update(int x, int y, int w, int h) {
     int list_y = y + TITLE_HEIGHT, viewport_h = h - TITLE_HEIGHT;
     int mx = window_mouse_x(), my = window_mouse_y();
     int value_w, content_h, any_field_focused = 0;
+    track_press();
     if (g_selected_node_index < 0) return;
     values = scene_data_get_values(g_selected_node_index);
     entry = node_registry_get(scene_data_get_type(g_selected_node_index));
@@ -480,7 +555,7 @@ void properties_panel_update(int x, int y, int w, int h) {
     content_h = compute_layout(entry, values);
     value_w = value_column_width(w);
 
-    if (window_mouse_left_just_pressed() && ui_point_in_rect(mx, my, x, list_y, w - UI_SCROLLBAR_WIDTH, viewport_h)) {
+    if (g_tap && ui_point_in_rect(mx, my, x, list_y, w - UI_SCROLLBAR_WIDTH, viewport_h)) {
         for (int s = 0; s < g_section_count; s++) {
             int sy = list_y + g_section_y[s] - g_scroll_offset;
             if (LAYOUT_IS_HIDDEN(g_section_y[s])) continue;
@@ -504,34 +579,22 @@ void properties_panel_update(int x, int y, int w, int h) {
             int hover = in_view && ui_point_in_rect(mx, my, field_x, field_y, value_w, FIELD_HEIGHT);
             if (LAYOUT_IS_HIDDEN(g_row_y[i]) || row_y + ROW_HEIGHT < list_y || row_y >= y + h) continue;
             if (row->kind == ROW_ASSET) {
-                if (hover && window_mouse_left_just_pressed() && !file_manager_is_open()) {
-                    asset_pick_context_t *ctx = malloc(sizeof(asset_pick_context_t));
-                    if (ctx == NULL) continue;
-                    ctx->node_index = g_selected_node_index;
-                    ctx->property_index = row->property;
-                    if (prop->is_asset_path == 2)
-                        file_manager_open(FILE_MANAGER_ROOT_ASSETS, FILE_MANAGER_MODE_PICK_FILE,
-                                          model_formats_extensions(), model_formats_count(), on_asset_picked, ctx);
-                    else
-                        file_manager_open(FILE_MANAGER_ROOT_ASSETS, FILE_MANAGER_MODE_PICK_FILE,
-                                          image_formats_extensions(current_project_get_settings()->type),
-                                          image_formats_count(current_project_get_settings()->type), on_asset_picked, ctx);
-                }
+                if (hover && g_tap) open_asset_picker(row->property, prop->is_asset_path);
                 continue;
             }
             if (row->kind == ROW_ENUM) {
-                if (hover && window_mouse_left_just_pressed()) { g_popup = POPUP_ENUM; g_popup_row = i; return; }
+                if (hover && g_tap) { g_popup = POPUP_ENUM; g_popup_row = i; return; }
                 continue;
             }
             if (row->kind == ROW_BOOL) {
-                if (ui_point_in_rect(mx, my, field_x + value_w - 48, field_y, 48, FIELD_HEIGHT) && window_mouse_left_just_pressed()) {
+                if (ui_point_in_rect(mx, my, field_x + value_w - 48, field_y, 48, FIELD_HEIGHT) && g_tap) {
                     values[row->property].i = !values[row->property].i;
                     current_scene_mark_dirty();
                 }
                 continue;
             }
             if (row->kind == ROW_COLOR) {
-                if (ui_point_in_rect(mx, my, field_x, field_y, SWATCH_SIZE, FIELD_HEIGHT) && window_mouse_left_just_pressed()) {
+                if (ui_point_in_rect(mx, my, field_x, field_y, SWATCH_SIZE, FIELD_HEIGHT) && g_tap) {
                     g_popup = POPUP_COLOR; g_popup_row = i; return;
                 }
             }
@@ -604,7 +667,7 @@ static void draw_chevron(float cx, float cy, int open, int r, int g, int b) {
 
 static void draw_enum_button(int x, int y, int w, int h, const node_property_t *prop, int selected, int hover) {
     choice_t choices[MAX_CHOICES];
-    int count = parse_choices(prop->choices, choices, MAX_CHOICES);
+    int count = parse_property_choices(prop, choices, MAX_CHOICES);
     int shape = property_is_shape(prop);
     int text_x = x + 8;
     ui_color_t fill = hover ? UI_COLOR_HOVER_BLUE : UI_COLOR_SURFACE_CONTROL;
@@ -642,7 +705,7 @@ static void draw_popup(int x, int y, int w, int h, int list_y, node_property_val
     if (g_popup == POPUP_NONE || g_popup_row < 0 || g_popup_row >= g_row_count) return;
     row = &g_rows[g_popup_row];
     prop = &entry->properties[row->property];
-    if (g_popup == POPUP_ENUM) count = parse_choices(prop->choices, choices, MAX_CHOICES);
+    if (g_popup == POPUP_ENUM) count = parse_property_choices(prop, choices, MAX_CHOICES);
     popup_rect(g_popup_row, x, y, w, h, list_y, &px, &py, &pw, &ph, count);
     window_clear_clip_rect();
     ui_kit_rect(px + 2, py + 3, pw, ph, 6, 0, 0, 0);
@@ -721,7 +784,12 @@ void properties_panel_draw(int x, int y, int w, int h) {
             char fitted[64], label_buffer[64];
             const char *label;
             if (LAYOUT_IS_HIDDEN(g_row_y[i]) || row_y + ROW_HEIGHT < list_y || row_y > y + h) continue;
-            label = row_label(prop, g_sections[s].name, label_buffer, sizeof(label_buffer));
+            if (!LAYOUT_IS_HIDDEN(g_row_head_y[i])) {
+                int hy = list_y + g_row_head_y[i] - g_scroll_offset;
+                ui_kit_text(tr(row->sub), 12, x + ROW_PAD + 6, hy + (SUB_HEIGHT - ui_kit_text_height(row->sub, 12)) / 2 + 2, UI_RGB(UI_COLOR_TEXT_BRIGHT));
+                ui_kit_rect(x + ROW_PAD + 6, hy + SUB_HEIGHT - 2, w - UI_SCROLLBAR_WIDTH - ROW_PAD * 2 - 8, 1, 0, UI_COLOR_SURFACE_BORDER.r, UI_COLOR_SURFACE_BORDER.g, UI_COLOR_SURFACE_BORDER.b);
+            }
+            label = row_label(prop, row->sub != NULL ? row->sub : g_sections[s].name, label_buffer, sizeof(label_buffer));
             ui_kit_fit_text(tr(label), 12, field_x - x - ROW_PAD * 2, fitted, sizeof(fitted));
             ui_kit_text(fitted, 12, x + ROW_PAD + 6, row_y + (ROW_HEIGHT - ui_kit_text_height(fitted, 12)) / 2, UI_RGB(UI_COLOR_TEXT_MUTED));
             switch (row->kind) {
