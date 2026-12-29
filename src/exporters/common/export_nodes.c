@@ -158,6 +158,31 @@ static int type_is_used(const char *type_name) {
     return 0;
 }
 
+static void copy_header_dependencies(const char *name, const char *dest_src_dir, int depth) {
+    long size = 0;
+    if (depth > 4) return;
+    char *text = node_source_read(name, &size);
+    if (text == NULL) return;
+    for (char *line = text; line != NULL && *line != '\0'; ) {
+        char *next = strchr(line, '\n');
+        char *at = strstr(line, "#include");
+        if (at != NULL && (next == NULL || at < next)) {
+            char *open = strchr(at, '"');
+            if (open != NULL && (next == NULL || open < next)) {
+                char *close = strchr(open + 1, '"');
+                if (close != NULL && (next == NULL || close < next) && close - open < 96) {
+                    char dependency[100], destination[1600];
+                    snprintf(dependency, sizeof(dependency), "%.*s", (int)(close - open - 1), open + 1);
+                    snprintf(destination, sizeof(destination), "%s/%s", dest_src_dir, dependency);
+                    if (node_source_copy(dependency, destination)) copy_header_dependencies(dependency, dest_src_dir, depth + 1);
+                }
+            }
+        }
+        line = next != NULL ? next + 1 : NULL;
+    }
+    free(text);
+}
+
 static int include_node(const char *type_name, const char *base_name, const char *dest_src_dir) {
     char name_h[100], dst_h[1600], typed_h[100], typed_dst[1600];
     snprintf(name_h, sizeof(name_h), "%s.h", base_name);
@@ -173,6 +198,8 @@ static int include_node(const char *type_name, const char *base_name, const char
         log_pushf("[exporter] FAILED: the SDK package is missing %s; reinstall the SDK package.", typed_h);
         return 0;
     }
+    copy_header_dependencies(name_h, dest_src_dir, 0);
+    copy_header_dependencies(typed_h, dest_src_dir, 0);
     scan_node_source_for_export_flags(typed_h);
     scan_node_source_for_export_flags(name_h);
     log_pushf("[exporter] included node type: %s (%s)", type_name, base_name);
