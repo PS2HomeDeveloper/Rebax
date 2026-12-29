@@ -131,12 +131,16 @@ static int begin_launch(void) {
         if (g_last_library[0] != '\0') remove(g_last_library);
         snprintf(library, sizeof(library), "%s/libgame_%u_%d.so", g_run_dir, (unsigned)time(NULL), ++g_serial);
         remove(library);
-        if (!rebax_fs_copy_file(binary, library)) {
-            snprintf(message, sizeof(message), "copy failed: %s -> %s", binary, library);
+        int copied = rebax_fs_copy_file(binary, library);
+        if (!copied) {
+            run_trace("copy failed: %s -> %s", binary, library);
+            modern_export_release_run_files();
             output_log_error("Could not copy the game library to the device storage.");
             finish("Run failed. See Output");
             return 0;
         }
+        modern_export_release_run_files();
+        run_trace("library copied: %s", library);
         snprintf(g_last_library, sizeof(g_last_library), "%s", library);
 #if !defined(_WIN32)
         chmod(library, 0444);

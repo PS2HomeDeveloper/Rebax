@@ -926,6 +926,13 @@ int modern_export_start_run(const char *output_dir, const char *platform, const 
 
 const char *modern_export_run_binary(void) { return g_modern_run_binary; }
 
+void modern_export_release_run_files(void) {
+    if (g_modern_run_binary[0] != '\0' && strncmp(g_modern_run_binary, g_build_dir, strlen(g_build_dir)) == 0) {
+        rebax_fs_remove_recursive(g_build_dir);
+        g_modern_run_binary[0] = '\0';
+    }
+}
+
 int modern_export_start(const char *name, int release, const char *output_dir,
                         const char *platform, const char *architecture) {
     const char *architectures[1] = { architecture };
@@ -975,7 +982,7 @@ void modern_export_update(void) {
         return;
     }
     export_trace("trace: modern export completed");
-    rebax_fs_remove_recursive(g_build_dir);
+    if (!g_modern_run || strncmp(g_modern_run_binary, g_build_dir, strlen(g_build_dir)) != 0) rebax_fs_remove_recursive(g_build_dir);
     rebax_fs_remove_recursive(g_modern_apk_stage);
     g_modern_status = MODERN_EXPORT_SUCCESS;
 }
