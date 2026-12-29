@@ -31,6 +31,7 @@
 #include "app/engine_settings.h"
 #include "project/current_project.h"
 #include "run/compiled/android_embed.h"
+#include "run/compiled/run_trace.h"
 #include "run/compiled/android_launch.h"
 #include "run/compiled/game_window.h"
 #include "run/compiled/game_process.h"
@@ -144,6 +145,7 @@ static int begin_launch(void) {
         message[0] = '\0';
         if (g_embed_allowed) {
             if (android_embed_start(library, g_run_dir, message, sizeof(message))) {
+                run_trace("in-editor game window opened");
                 game_window_open(settings->display_width, settings->display_height);
                 g_embed_done = 0;
                 g_embed_code = 0;
@@ -152,6 +154,7 @@ static int begin_launch(void) {
                 snprintf(g_status, sizeof(g_status), "Running...");
                 return 1;
             }
+            run_trace("in-editor start failed: %s", message);
             if (message[0] != '\0') {
                 output_log_push(message);
                 output_log_push("The game opens in its own window instead.");
@@ -161,6 +164,7 @@ static int begin_launch(void) {
             g_fallback_noted = 1;
             output_log_push("The game opens in its own window because the in-editor window stopped the editor before.");
         }
+        run_trace("falling back to the separate game screen");
         if (!android_game_launch(library, settings->display_width >= settings->display_height, message, sizeof(message))) {
             output_log_error(message);
             finish("Run failed. See Output");
@@ -207,6 +211,8 @@ int compiled_runner_start(void) {
         }
         snprintf(log_path, sizeof(log_path), "%s/output.log", g_run_dir);
         g_embed_allowed = android_embed_available(g_run_dir) && engine_settings_run_inside_editor();
+        run_trace_reset();
+        run_trace("run begins: in-editor window allowed = %d", g_embed_allowed);
         if (android_embed_take_crash_note()) output_log_error(tr("The previous run closed the editor unexpectedly."));
     }
     snprintf(g_output_dir, sizeof(g_output_dir), "%s/run", rebax_temp_export_dir());

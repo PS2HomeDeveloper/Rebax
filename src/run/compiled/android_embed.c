@@ -14,6 +14,7 @@
  */
 
 #include "run/compiled/android_embed.h"
+#include "run/compiled/run_trace.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -137,7 +138,9 @@ static void restore_streams(void) {
 static void *game_thread(void *arg) {
     int code;
     (void)arg;
+    run_trace("game thread: main starts");
     code = g_main();
+    run_trace("game thread: main returned %d", code);
     atomic_store(&g_code, code);
     atomic_store(&g_state, 2);
     return NULL;
@@ -186,9 +189,14 @@ int android_embed_start(const char *library, const char *run_dir, char *error, s
     fflush(stderr);
     g_saved_out = dup(1);
     g_saved_err = dup(2);
+    run_trace("embed start: %s", library);
     handle = dlopen(library, RTLD_NOW | RTLD_LOCAL);
+    {
+        const char *load_error = handle != NULL ? NULL : dlerror();
+        run_trace("dlopen: %s", handle != NULL ? "ok" : (load_error != NULL ? load_error : "failed"));
+        if (handle == NULL) snprintf(error, error_cap, "Could not load the game: %s", load_error != NULL ? load_error : "unknown error");
+    }
     if (handle == NULL) {
-        snprintf(error, error_cap, "Could not load the game: %s", dlerror());
         goto fail;
     }
     g_main = (run_main_fn)dlsym(handle, "rebax_run_main");
@@ -216,6 +224,7 @@ int android_embed_start(const char *library, const char *run_dir, char *error, s
     }
     pthread_attr_destroy(&attr);
     g_active = 1;
+    run_trace("game thread started");
     return 1;
 fail:
     restore_streams();
@@ -250,6 +259,7 @@ static void finish_cleanup(int joined) {
 void android_embed_stop(void) {
     int waited = 0;
     if (!g_active) return;
+    run_trace("embed stop requested (state %d)", atomic_load(&g_state));
     if (atomic_load(&g_state) != 2 && g_input != NULL) g_input(EMBED_INPUT_QUIT, 0, 0, 0);
     while (atomic_load(&g_state) != 2 && waited < STOP_WAIT_MS) {
         SDL_Delay(10);
@@ -259,8 +269,19 @@ void android_embed_stop(void) {
 }
 
 int android_embed_frame(const void **pixels, int *width, int *height, int *pitch) {
+    int serial;
+    static int polls, last_serial;
     if (!g_active || g_frame == NULL || atomic_load(&g_state) != 1) return 0;
-    return g_frame(pixels, width, height, pitch);
+    serial = g_frame(pixels, width, height, pitch);
+    if (++polls == 1 || polls % 300 == 0) run_trace("frame poll %d: serial %d (%s)", polls, serial, serial != 0 ? "frames arrive" : "no frame yet");
+    if (serial != 0 && last_serial == 0) {
+        long lit = 0;
+        const unsigned char *bytes = (const unsigned char *)*pixels;
+        for (int y = 0; y < *height; y += 8) for (int x = 0; x < *width; x += 8) if (bytes[(size_t)y * (size_t)*pitch + (size_t)x * 4] != 0 || bytes[(size_t)y * (size_t)*pitch + (size_t)x * 4 + 1] != 0 || bytes[(size_t)y * (size_t)*pitch + (size_t)x * 4 + 2] != 0) lit++;
+        run_trace("first frame: %dx%d, lit samples %ld", *width, *height, lit);
+    }
+    last_serial = serial;
+    return serial;
 }
 
 void android_embed_input(int kind, int a, int b, int c) {

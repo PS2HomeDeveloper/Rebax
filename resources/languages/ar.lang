@@ -493,3 +493,5 @@ Path=>المسار
 Nodes=>العقد
 Default camera=>كاميرا افتراضية
 Texture size is not a power of two: tiling is ignored on this console=>حجم الصورة ليس من قوى الرقم ٢: يُهمَل التكرار على هذا الجهاز
+An image is set that the game does not use yet: it is left out of the build=>تم اختيار صورة لا تستعملها اللعبة بعد: لن تدخل في اللعبة المصدَّرة
+Not used yet=>غير مستعملة بعد

@@ -580,7 +580,7 @@ void properties_panel_update(int x, int y, int w, int h) {
             int hover = in_view && ui_point_in_rect(mx, my, field_x, field_y, value_w, FIELD_HEIGHT);
             if (LAYOUT_IS_HIDDEN(g_row_y[i]) || row_y + ROW_HEIGHT < list_y || row_y >= y + h) continue;
             if (row->kind == ROW_ASSET) {
-                if (hover && g_tap) open_asset_picker(row->property, prop->is_asset_path);
+                if (hover && g_tap) open_asset_picker(row->property, prop->is_asset_path == 3 ? 1 : prop->is_asset_path);
                 continue;
             }
             if (row->kind == ROW_ENUM) {
@@ -808,13 +808,14 @@ void properties_panel_draw(int x, int y, int w, int h) {
                 case ROW_ASSET: {
                     ui_color_t fill = hover_field ? UI_COLOR_BUTTON_BLUE : UI_COLOR_SURFACE_CONTROL;
                     const char *path = values[row->property].s;
-                    const char *label = (path != NULL && path[0] != '\0') ? path_utils_basename(path) : tr("Browse...");
+                    int idle = prop->is_asset_path == 3;
+                    const char *label = (path != NULL && path[0] != '\0') ? path_utils_basename(path) : tr(idle ? "Not used yet" : "Browse...");
                     char text[64];
                     ui_kit_rect(field_x, field_y, value_w, FIELD_HEIGHT, 4, fill.r, fill.g, fill.b);
                     ui_kit_outline(field_x, field_y, value_w, FIELD_HEIGHT, 4, UI_RGB(UI_COLOR_SURFACE_BORDER));
                     ui_kit_fit_text(label, 12, value_w - 14, text, sizeof(text));
                     ui_kit_text(text, 12, field_x + (value_w - ui_kit_text_width(text, 12)) / 2, field_y + (FIELD_HEIGHT - ui_kit_text_height(text, 12)) / 2,
-                                UI_RGB(UI_COLOR_TEXT_PRIMARY));
+                                idle ? UI_RGB(UI_COLOR_TEXT_MUTED) : UI_RGB(UI_COLOR_TEXT_PRIMARY));
                     break;
                 }
                 case ROW_ENUM:

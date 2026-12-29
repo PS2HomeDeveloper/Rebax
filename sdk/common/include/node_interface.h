@@ -41,7 +41,7 @@ typedef struct {
         const char *s;
     } default_value;
 
-    int is_asset_path; /* 0 none, 1 image, 2 3D model */
+    int is_asset_path; /* 0 none, 1 image, 2 3D model, 3 image the game does not use yet */
 
     int kind;
     const char *choices;

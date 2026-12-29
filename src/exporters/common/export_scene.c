@@ -504,6 +504,7 @@ static void generate_scene(const char *path) {
                 else fprintf(g_scene_source, "    .%s = 0,\n", field_name);
                 continue;
             }
+            if (prop->is_asset_path == 3) value = NULL;
             if (prop->is_asset_path && value != NULL && node_source_is_modern()) {
                 project_relative_asset(value, relative, sizeof(relative));
                 value = relative;
@@ -514,7 +515,7 @@ static void generate_scene(const char *path) {
             write_initializer_value(g_scene_source, prop, value);
             fputs(",\n", g_scene_source);
 
-            if (prop->is_asset_path && kv != NULL && kv->value[0] != '\0') {
+            if (prop->is_asset_path && prop->is_asset_path != 3 && kv != NULL && kv->value[0] != '\0') {
                 const rscene_kv_t *rw = find_prop(node, "Raw Width");
                 const rscene_kv_t *rh = find_prop(node, "Raw Height");
                 const rscene_kv_t *rf = find_prop(node, "Raw Format");

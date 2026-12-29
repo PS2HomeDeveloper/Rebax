@@ -246,6 +246,20 @@ void sim_world_set_origin(sim_world_t *world, int x, int y) {
     world->origin_y = y;
 }
 
+static void check_unused_images(sim_world_t *world) {
+    int i, p;
+    for (i = 0; i < world->node_count; i++) {
+        const sim_node_t *node = &world->nodes[i];
+        const node_registry_entry_t *entry = node_registry_get(node->type);
+        if (node->values == NULL || entry == NULL) continue;
+        for (p = 0; p < node->property_count && p < entry->property_count; p++) {
+            if (entry->properties[p].is_asset_path != 3 || node->values[p].s == NULL || node->values[p].s[0] == '\0') continue;
+            add_warning(world, "An image is set that the game does not use yet: it is left out of the build");
+            return;
+        }
+    }
+}
+
 static void check_shape_textures(sim_world_t *world) {
     const project_settings_t *settings = current_project_get_settings();
     int i;
@@ -316,6 +330,7 @@ int sim_world_build_from_scene(sim_world_t *world) {
         world->node_count++;
     }
     check_shape_textures(world);
+    check_unused_images(world);
     return 1;
 }
 
