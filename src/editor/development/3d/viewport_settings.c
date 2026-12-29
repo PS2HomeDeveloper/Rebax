@@ -24,7 +24,7 @@ typedef struct {
 
 static const setting_info_t g_info[VIEWPORT_SETTING_COUNT] = {
     { "viewport_fov", "Field of view", 30, 120, 60 },
-    { "viewport_near", "Near clip", 1, 100, 5 },
+    { "viewport_near_clip", "Near clip", 1, 100, 1 },
     { "viewport_far", "Far clip", 100, 20000, 5000 },
     { "viewport_move_speed", "Movement speed", 5, 400, 40 },
     { "viewport_sensitivity", "Mouse sensitivity", 20, 300, 100 },

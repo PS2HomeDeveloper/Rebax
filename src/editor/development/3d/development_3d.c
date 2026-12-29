@@ -59,6 +59,7 @@ static float g_fly_speed    = 4.0f;
 #define TOUCH_LOOK_SENSITIVITY (0.0050f * viewport_look_factor())
 #define WHEEL_ZOOM_FRACTION (0.12f * viewport_zoom_factor())
 #define ORBIT_DIST_MIN 0.2f
+#define ZOOM_SCALE_MIN 2.0f
 #define ORBIT_DIST_MAX 5000.0f
 #define FOCUS_DIST 8.0f
 #define TAP_MAX_MS 280u
@@ -189,9 +190,11 @@ static void pan_by(float screen_dx, float screen_dy, int view_h) {
     move_eye(up, screen_dy * k);
 }
 
+static float zoom_scale(void) {
+    return g_orbit_dist > ZOOM_SCALE_MIN ? g_orbit_dist : ZOOM_SCALE_MIN;
+}
+
 static void zoom_along(vp3d_vec3_t direction, float amount) {
-    float limit = g_orbit_dist - ORBIT_DIST_MIN;
-    if (amount > limit) amount = limit;
     move_eye(direction, amount);
     g_orbit_dist = clamp_dist(g_orbit_dist - amount);
 }
@@ -320,7 +323,7 @@ static void update_touch(int x, int y, int w, int h) {
         if (g_touch.previous_count < 2) {
             g_touch.valid = point_in_view((int)cx, (int)cy, x, y, w, h);
         } else if (g_touch.valid) {
-            zoom_by((dist - g_touch.last_dist) * g_orbit_dist * viewport_zoom_factor() / (float)(h > 1 ? h : 1));
+            zoom_by((dist - g_touch.last_dist) * zoom_scale() * viewport_zoom_factor() / (float)(h > 1 ? h : 1));
             pan_by(cx - g_touch.last_cx, cy - g_touch.last_cy, h);
         }
         g_touch.tap_candidate = 0;
@@ -380,7 +383,7 @@ static void vp3d_camera_update(int x, int y, int w, int h) {
         if (inside && wheel != 0) {
             int steps = wheel > 0 ? wheel : -wheel;
             if (steps > 5) steps = 5;
-            for (int i = 0; i < steps; i++) g_zoom_pending += g_orbit_dist * WHEEL_ZOOM_FRACTION * (wheel > 0 ? 1.0f : -1.0f);
+            for (int i = 0; i < steps; i++) g_zoom_pending += zoom_scale() * WHEEL_ZOOM_FRACTION * (wheel > 0 ? 1.0f : -1.0f);
         }
         if (!g_mouse_drag && inside && window_mouse_middle_just_pressed()) g_mouse_drag = 1;
         else if (g_mouse_drag && !window_mouse_middle_down()) g_mouse_drag = 0;
@@ -1018,5 +1021,7 @@ void development_3d_get_camera(shape_draw_camera_t *camera, int cam_x, int cam_y
     camera->focal = vp3d_focal_px(cam_h);
     camera->center_x = (float)cam_x + (float)cam_w * 0.5f;
     camera->center_y = (float)cam_y + (float)cam_h * 0.5f;
+    camera->half_w = (float)cam_w * 0.5f;
+    camera->half_h = (float)cam_h * 0.5f;
     camera->near_plane = CAM_NEAR;
 }

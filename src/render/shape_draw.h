@@ -24,6 +24,8 @@ typedef struct {
     float focal;
     float center_x;
     float center_y;
+    float half_w;
+    float half_h;
     float near_plane;
 } shape_draw_camera_t;
 
