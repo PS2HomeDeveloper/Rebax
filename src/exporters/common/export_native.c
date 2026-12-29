@@ -241,7 +241,7 @@ int export_native_discover(const char *source_root, const char *sdk_root) {
         char project_dir[DISCOVERY_MAX_PATH];
         struct stat st;
         snprintf(project_dir, sizeof(project_dir), "%s/project", source_root);
-        scan_tree(stat(project_dir, &st) == 0 && S_ISDIR(st.st_mode) ? project_dir : source_root);
+        if (stat(project_dir, &st) == 0 && S_ISDIR(st.st_mode)) scan_tree(project_dir);
     }
     if (g_unresolved_count > 0) {
         int i;
