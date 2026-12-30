@@ -19,6 +19,7 @@
 #include "render/shape_draw.h"
 #include "editor/ui/vector_draw.h"
 #include "rebax_shape3d.h"
+#include "rebax_shape3d_tex.h"
 #include "formats/model_loader.h"
 #include "formats/image_loader.h"
 #include "platform/common/window.h"
@@ -130,10 +131,9 @@ static baked_t g_baked[TEXTURE_CACHE];
 static int g_baked_next = 0;
 
 static window_texture_t *baked_get(const char *path, float tile_x, float tile_y, float offset_x, float offset_y) {
-    int i, width = 0, height = 0, out_w, out_h, x, y;
+    int i, width = 0, height = 0, baked_w = 0, baked_h = 0;
     unsigned char *source, *pixels;
     baked_t *entry;
-    float repeat_x = tile_x < 0.01f ? 0.01f : tile_x, repeat_y = tile_y < 0.01f ? 0.01f : tile_y;
     if (path == NULL || path[0] == '\0') return NULL;
     for (i = 0; i < TEXTURE_CACHE; i++) {
         if (g_baked[i].used && strcmp(g_baked[i].path, path) == 0 && g_baked[i].tile_x == tile_x && g_baked[i].tile_y == tile_y &&
@@ -154,32 +154,10 @@ static window_texture_t *baked_get(const char *path, float tile_x, float tile_y,
         free(source);
         return NULL;
     }
-    out_w = width * (repeat_x > 1.0f ? (int)ceilf(repeat_x) : 1);
-    out_h = height * (repeat_y > 1.0f ? (int)ceilf(repeat_y) : 1);
-    if (out_w > 1024) out_w = 1024;
-    if (out_h > 1024) out_h = 1024;
-    pixels = (unsigned char *)malloc((size_t)out_w * 2 * (size_t)out_h * 2 * 4);
-    if (pixels == NULL) {
-        free(source);
-        return NULL;
-    }
-    for (y = 0; y < out_h * 2; y++) {
-        float v = ((float)(y % out_h) + 0.5f) / (float)out_h * repeat_y + offset_y;
-        int sy;
-        v -= floorf(v);
-        sy = (int)(v * (float)height);
-        if (sy >= height) sy = height - 1;
-        for (x = 0; x < out_w * 2; x++) {
-            float u = ((float)(x % out_w) + 0.5f) / (float)out_w * repeat_x + offset_x;
-            int sx;
-            u -= floorf(u);
-            sx = (int)(u * (float)width);
-            if (sx >= width) sx = width - 1;
-            memcpy(pixels + ((size_t)y * (size_t)out_w * 2 + (size_t)x) * 4, source + ((size_t)sy * (size_t)width + (size_t)sx) * 4, 4);
-        }
-    }
+    pixels = shape3d_bake_tiles(source, width, height, tile_x, tile_y, offset_x, offset_y, &baked_w, &baked_h);
     free(source);
-    entry->texture = window_create_texture(pixels, out_w * 2, out_h * 2);
+    if (pixels == NULL) return NULL;
+    entry->texture = window_create_texture(pixels, baked_w, baked_h);
     free(pixels);
     return entry->texture;
 }
@@ -195,12 +173,8 @@ void shape_draw_camera_from_rotation(shape_draw_camera_t *camera, const float po
     float m[9];
     int i;
     shape3d_rotation(rotation[0], rotation[1], rotation[2], m);
-    for (i = 0; i < 3; i++) {
-        camera->eye[i] = position[i];
-        camera->right[i] = m[i * 3];
-        camera->up[i] = m[i * 3 + 1];
-        camera->back[i] = m[i * 3 + 2];
-    }
+    shape3d_view_basis(m, camera->right, camera->up, camera->back);
+    for (i = 0; i < 3; i++) camera->eye[i] = position[i];
     camera->focal = (view_height * 0.5f) / tanf(fov_degrees * 0.5f * 0.0174532925f);
     camera->center_x = center_x;
     camera->center_y = center_y;
@@ -279,137 +253,21 @@ int shape_draw_pick(const shape_draw_camera_t *camera, const shape_draw_params_t
     return hit;
 }
 
-typedef struct {
-    float x, y, z, u, v;
-} clipv_t;
+static shape3d_batch_t g_batch;
 
-#define BATCH_START 3072
-#define BATCH_MAX 240000
-#define SPLIT_PIXELS 24.0f
-#define SPLIT_ERROR_PIXELS 1.5f
-#define SPLIT_LEVELS 10
-#define SEAM_PIXELS 0.7f
-
-static float *s_xy = NULL, *s_uv = NULL;
-static unsigned char *s_rgba = NULL;
-static int s_count = 0, s_capacity = 0;
-
-static int batch_reserve(int extra) {
-    int cap = s_capacity > 0 ? s_capacity : BATCH_START;
-    float *xy, *uv;
-    unsigned char *rgba;
-    if (s_count + extra <= s_capacity) return 1;
-    while (cap < s_count + extra) cap *= 2;
-    if (cap > BATCH_MAX) return 0;
-    xy = (float *)realloc(s_xy, sizeof(float) * 2 * (size_t)cap);
-    if (xy == NULL) return 0;
-    s_xy = xy;
-    uv = (float *)realloc(s_uv, sizeof(float) * 2 * (size_t)cap);
-    if (uv == NULL) return 0;
-    s_uv = uv;
-    rgba = (unsigned char *)realloc(s_rgba, 4 * (size_t)cap);
-    if (rgba == NULL) return 0;
-    s_rgba = rgba;
-    s_capacity = cap;
-    return 1;
-}
-
-static void project_view(const shape_draw_camera_t *camera, const clipv_t *v, float *sx, float *sy) {
-    float depth = -v->z;
-    *sx = camera->center_x + v->x * camera->focal / depth;
-    *sy = camera->center_y - v->y * camera->focal / depth;
-}
-
-static int clip_near_triangle(const clipv_t in[3], clipv_t out[4], float near_plane) {
-    float limit = -near_plane;
-    int count = 0, i;
-    for (i = 0; i < 3; i++) {
-        const clipv_t *a = &in[i], *b = &in[(i + 1) % 3];
-        int a_front = a->z < limit, b_front = b->z < limit;
-        if (a_front) out[count++] = *a;
-        if (a_front != b_front) {
-            float t = (limit - a->z) / (b->z - a->z);
-            clipv_t c;
-            c.x = a->x + (b->x - a->x) * t;
-            c.y = a->y + (b->y - a->y) * t;
-            c.z = limit;
-            c.u = a->u + (b->u - a->u) * t;
-            c.v = a->v + (b->v - a->v) * t;
-            out[count++] = c;
-        }
-    }
-    return count;
-}
-
-static clipv_t middle_of(const clipv_t *a, const clipv_t *b) {
-    clipv_t m;
-    m.x = (a->x + b->x) * 0.5f;
-    m.y = (a->y + b->y) * 0.5f;
-    m.z = (a->z + b->z) * 0.5f;
-    m.u = (a->u + b->u) * 0.5f;
-    m.v = (a->v + b->v) * 0.5f;
-    return m;
-}
-
-static void emit_textured(const shape_draw_camera_t *camera, const clipv_t t[3], const unsigned char rgb[3], int level) {
-    float sx[3], sy[3], near_depth, far_depth, widest = 0.0f;
-    int k;
-    for (k = 0; k < 3; k++) project_view(camera, &t[k], &sx[k], &sy[k]);
-    near_depth = far_depth = -t[0].z;
-    for (k = 1; k < 3; k++) {
-        float depth = -t[k].z;
-        if (depth < near_depth) near_depth = depth;
-        if (depth > far_depth) far_depth = depth;
-    }
-    for (k = 0; k < 3; k++) {
-        int n = (k + 1) % 3;
-        float edge = fabsf(sx[n] - sx[k]) + fabsf(sy[n] - sy[k]);
-        if (edge > widest) widest = edge;
-    }
-    {
-        float reach_x = (camera->half_w > 1.0f ? camera->half_w : camera->focal * 4.0f) + 64.0f;
-        float reach_y = (camera->half_h > 1.0f ? camera->half_h : camera->focal * 4.0f) + 64.0f;
-        if ((sx[0] < camera->center_x - reach_x && sx[1] < camera->center_x - reach_x && sx[2] < camera->center_x - reach_x) ||
-            (sx[0] > camera->center_x + reach_x && sx[1] > camera->center_x + reach_x && sx[2] > camera->center_x + reach_x) ||
-            (sy[0] < camera->center_y - reach_y && sy[1] < camera->center_y - reach_y && sy[2] < camera->center_y - reach_y) ||
-            (sy[0] > camera->center_y + reach_y && sy[1] > camera->center_y + reach_y && sy[2] > camera->center_y + reach_y)) return;
-    }
-    if (level < SPLIT_LEVELS && widest > SPLIT_PIXELS && widest * (far_depth / near_depth - 1.0f) > SPLIT_ERROR_PIXELS && s_count + 12 <= BATCH_MAX) {
-        clipv_t m01 = middle_of(&t[0], &t[1]), m12 = middle_of(&t[1], &t[2]), m20 = middle_of(&t[2], &t[0]);
-        clipv_t a[3] = { t[0], m01, m20 }, b[3] = { m01, t[1], m12 }, c[3] = { m20, m12, t[2] }, d[3] = { m01, m12, m20 };
-        emit_textured(camera, a, rgb, level + 1);
-        emit_textured(camera, b, rgb, level + 1);
-        emit_textured(camera, c, rgb, level + 1);
-        emit_textured(camera, d, rgb, level + 1);
-        return;
-    }
-    if (!batch_reserve(3)) return;
-    if (level > 0) {
-        float mx = (sx[0] + sx[1] + sx[2]) / 3.0f, my = (sy[0] + sy[1] + sy[2]) / 3.0f;
-        for (k = 0; k < 3; k++) {
-            float dx = sx[k] - mx, dy = sy[k] - my, length = sqrtf(dx * dx + dy * dy);
-            if (length > 0.001f) {
-                sx[k] += dx / length * SEAM_PIXELS;
-                sy[k] += dy / length * SEAM_PIXELS;
-            }
-        }
-    }
-    for (k = 0; k < 3; k++) {
-        int o = s_count + k;
-        s_xy[o * 2] = sx[k];
-        s_xy[o * 2 + 1] = sy[k];
-        s_uv[o * 2] = t[k].u;
-        s_uv[o * 2 + 1] = t[k].v;
-        s_rgba[o * 4] = rgb[0];
-        s_rgba[o * 4 + 1] = rgb[1];
-        s_rgba[o * 4 + 2] = rgb[2];
-        s_rgba[o * 4 + 3] = 255;
-    }
-    s_count += 3;
+static shape3d_screen_t screen_of(const shape_draw_camera_t *camera) {
+    shape3d_screen_t screen;
+    screen.focal = camera->focal;
+    screen.center_x = camera->center_x;
+    screen.center_y = camera->center_y;
+    screen.half_w = camera->half_w;
+    screen.half_h = camera->half_h;
+    screen.near_plane = camera->near_plane;
+    return screen;
 }
 
 void shape_draw_mesh(const shape_draw_camera_t *camera, const shape_draw_params_t *params) {
-    static const float light_world[3] = { 0.349f, 0.848f, 0.399f };
+    shape3d_screen_t screen = screen_of(camera);
     float light[3], near_plane = camera->near_plane;
     int color = params->color, wireframe = params->wireframe, selected = params->selected;
     int base_r = (color >> 16) & 255, base_g = (color >> 8) & 255, base_b = color & 255;
@@ -418,9 +276,7 @@ void shape_draw_mesh(const shape_draw_camera_t *camera, const shape_draw_params_
     window_texture_t *texture = NULL;
     if (mesh == NULL) return;
     if (!wireframe) texture = baked_get(params->texture_path, params->tile_x, params->tile_y, params->offset_x, params->offset_y);
-    light[0] = light_world[0] * camera->right[0] + light_world[1] * camera->right[1] + light_world[2] * camera->right[2];
-    light[1] = light_world[0] * camera->up[0] + light_world[1] * camera->up[1] + light_world[2] * camera->up[2];
-    light[2] = light_world[0] * camera->back[0] + light_world[1] * camera->back[1] + light_world[2] * camera->back[2];
+    shape3d_light_view(camera->right, camera->up, camera->back, light);
     project_mesh(camera, mesh, params->transform);
     if (!wireframe) {
         if (g_sorted_capacity < mesh->triangle_count) {
@@ -430,67 +286,34 @@ void shape_draw_mesh(const shape_draw_camera_t *camera, const shape_draw_params_
         }
         if (g_sorted != NULL) {
             for (i = 0; i < mesh->triangle_count; i++) {
-                int a = mesh->triangles[i * 3], b = mesh->triangles[i * 3 + 1], c = mesh->triangles[i * 3 + 2];
-                const float *va = mesh->view + a * 3, *vb = mesh->view + b * 3, *vc = mesh->view + c * 3;
-                float ex = vb[0] - va[0], ey = vb[1] - va[1], ez = vb[2] - va[2];
-                float fx = vc[0] - va[0], fy = vc[1] - va[1], fz = vc[2] - va[2];
-                float nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
-                float length, shade, za, zb, zc;
-                if (va[2] >= -near_plane && vb[2] >= -near_plane && vc[2] >= -near_plane) continue;
-                if (nx * va[0] + ny * va[1] + nz * va[2] >= 0.0f) continue;
-                length = sqrtf(nx * nx + ny * ny + nz * nz);
-                if (length < 0.000001f) continue;
-                shade = (nx * light[0] + ny * light[1] + nz * light[2]) / length;
-                shade = 0.35f + 0.65f * (shade > 0.0f ? shade : 0.0f);
-                za = va[2] < -near_plane ? va[2] : -near_plane;
-                zb = vb[2] < -near_plane ? vb[2] : -near_plane;
-                zc = vc[2] < -near_plane ? vc[2] : -near_plane;
-                g_sorted[visible].depth = (za + zb + zc) / 3.0f;
-                g_sorted[visible].shade = shade;
+                const float *va = mesh->view + mesh->triangles[i * 3] * 3, *vb = mesh->view + mesh->triangles[i * 3 + 1] * 3;
+                const float *vc = mesh->view + mesh->triangles[i * 3 + 2] * 3;
+                if (!shape3d_face(va, vb, vc, light, near_plane, &g_sorted[visible].shade, &g_sorted[visible].depth)) continue;
                 g_sorted[visible].index = i;
                 visible++;
             }
             qsort(g_sorted, (size_t)visible, sizeof(sorted_t), compare_sorted);
-            if (texture != NULL) s_count = 0;
-            if (texture != NULL && visible > 0) {
+            if (texture != NULL) {
+                g_batch.count = 0;
                 for (i = 0; i < visible; i++) {
-                    int t = g_sorted[i].index, k;
+                    int t = g_sorted[i].index;
                     float shade = g_sorted[i].shade;
-                    const float *uv = mesh->uvs + t * 6;
-                    float lo_u = uv[0] < uv[2] ? (uv[0] < uv[4] ? uv[0] : uv[4]) : (uv[2] < uv[4] ? uv[2] : uv[4]);
-                    float lo_v = uv[1] < uv[3] ? (uv[1] < uv[5] ? uv[1] : uv[5]) : (uv[3] < uv[5] ? uv[3] : uv[5]);
-                    float shift_u = floorf(lo_u), shift_v = floorf(lo_v);
                     unsigned char rgb[3];
-                    clipv_t in[3], out[4];
-                    int n;
                     rgb[0] = (unsigned char)((float)base_r * shade);
                     rgb[1] = (unsigned char)((float)base_g * shade);
                     rgb[2] = (unsigned char)((float)base_b * shade);
-                    for (k = 0; k < 3; k++) {
-                        const float *vv = mesh->view + mesh->triangles[t * 3 + k] * 3;
-                        in[k].x = vv[0];
-                        in[k].y = vv[1];
-                        in[k].z = vv[2];
-                        in[k].u = (uv[k * 2] - shift_u) * 0.5f;
-                        in[k].v = (uv[k * 2 + 1] - shift_v) * 0.5f;
-                    }
-                    n = clip_near_triangle(in, out, near_plane);
-                    for (k = 1; k + 1 < n; k++) {
-                        clipv_t tri[3];
-                        tri[0] = out[0];
-                        tri[1] = out[k];
-                        tri[2] = out[k + 1];
-                        emit_textured(camera, tri, rgb, 0);
-                    }
+                    shape3d_batch_triangle(&g_batch, &screen, mesh->view + mesh->triangles[t * 3] * 3,
+                                           mesh->view + mesh->triangles[t * 3 + 1] * 3, mesh->view + mesh->triangles[t * 3 + 2] * 3,
+                                           mesh->uvs + t * 6, rgb);
                 }
-                if (s_count >= 3) window_draw_triangles_textured(texture, s_xy, s_uv, s_rgba, s_count);
+                if (g_batch.count >= 3) window_draw_triangles_textured(texture, g_batch.xy, g_batch.uv, g_batch.rgba, g_batch.count);
                 visible = 0;
             }
             vd_begin();
             for (i = 0; i < visible; i++) {
                 int t = g_sorted[i].index, k, n;
                 float shade = g_sorted[i].shade;
-                clipv_t in[3], out[4];
+                shape3d_clipv_t in[3], out[4];
                 for (k = 0; k < 3; k++) {
                     const float *vv = mesh->view + mesh->triangles[t * 3 + k] * 3;
                     in[k].x = vv[0];
@@ -498,12 +321,12 @@ void shape_draw_mesh(const shape_draw_camera_t *camera, const shape_draw_params_
                     in[k].z = vv[2];
                     in[k].u = in[k].v = 0.0f;
                 }
-                n = clip_near_triangle(in, out, near_plane);
+                n = shape3d_clip_near(in, out, near_plane);
                 for (k = 1; k + 1 < n; k++) {
                     float ax, ay, bx, by, cx, cy;
-                    project_view(camera, &out[0], &ax, &ay);
-                    project_view(camera, &out[k], &bx, &by);
-                    project_view(camera, &out[k + 1], &cx, &cy);
+                    shape3d_project(&screen, &out[0], &ax, &ay);
+                    shape3d_project(&screen, &out[k], &bx, &by);
+                    shape3d_project(&screen, &out[k + 1], &cx, &cy);
                     vd_triangle_flat(ax, ay, bx, by, cx, cy,
                                      (int)((float)base_r * shade), (int)((float)base_g * shade), (int)((float)base_b * shade), 1.0f);
                 }
@@ -518,20 +341,13 @@ void shape_draw_mesh(const shape_draw_camera_t *camera, const shape_draw_params_
         float alpha = wireframe ? 1.0f : 0.45f;
         for (i = 0; i < mesh->edge_count; i++) {
             int a = mesh->edges[i * 2], b = mesh->edges[i * 2 + 1];
-            clipv_t p, q;
+            shape3d_clipv_t p, q;
             float ax, ay, bx, by;
             p.x = mesh->view[a * 3]; p.y = mesh->view[a * 3 + 1]; p.z = mesh->view[a * 3 + 2]; p.u = p.v = 0.0f;
             q.x = mesh->view[b * 3]; q.y = mesh->view[b * 3 + 1]; q.z = mesh->view[b * 3 + 2]; q.u = q.v = 0.0f;
-            if (p.z >= -near_plane && q.z >= -near_plane) continue;
-            if (p.z >= -near_plane || q.z >= -near_plane) {
-                clipv_t *behind = p.z >= -near_plane ? &p : &q, *front = p.z >= -near_plane ? &q : &p;
-                float t = (-near_plane - behind->z) / (front->z - behind->z);
-                behind->x += (front->x - behind->x) * t;
-                behind->y += (front->y - behind->y) * t;
-                behind->z = -near_plane;
-            }
-            project_view(camera, &p, &ax, &ay);
-            project_view(camera, &q, &bx, &by);
+            if (!shape3d_clip_edge(&p, &q, near_plane)) continue;
+            shape3d_project(&screen, &p, &ax, &ay);
+            shape3d_project(&screen, &q, &bx, &by);
             vd_line(ax, ay, bx, by, thickness, line_r, line_g, line_b, alpha);
         }
     }

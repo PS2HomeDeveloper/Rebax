@@ -82,7 +82,6 @@ typedef struct {
     int built_shape;
     int built_detail;
     float *view;
-    float *screen;
     shape3d_sort_t *order;
     float *uvs;
     void *texture;
