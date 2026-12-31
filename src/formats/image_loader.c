@@ -20,6 +20,8 @@
 #include <strings.h>
 
 #include "filesystem/path_utils.h"
+#include "formats/image/image_tiff.h"
+#include "formats/image/image_webp.h"
 #include "formats/image_loader.h"
 #include "formats/tim/tim_codec.h"
 #include "image_decode.h"
@@ -47,8 +49,7 @@ static void unpack_5551(unsigned short val, unsigned char *out_rgba) {
     out_rgba[3] = a1 ? 255 : 0;
 }
 
-static unsigned char *load_generic(const char *path, int *out_width, int *out_height) {
-    int w = 0, h = 0;
+static unsigned char *read_whole_file(const char *path, long *out_size) {
     FILE *file = fopen(path, "rb");
     if (file == NULL) return NULL;
     fseek(file, 0, SEEK_END);
@@ -59,7 +60,20 @@ static unsigned char *load_generic(const char *path, int *out_width, int *out_he
     if (bytes == NULL) { fclose(file); return NULL; }
     size_t got = fread(bytes, 1, (size_t)size, file);
     fclose(file);
-    unsigned char *pixels = got == (size_t)size ? rebax_image_decode(bytes, (int)size, &w, &h) : NULL;
+    if (got != (size_t)size) { free(bytes); return NULL; }
+    *out_size = size;
+    return bytes;
+}
+
+static unsigned char *load_generic(const char *path, int *out_width, int *out_height) {
+    int w = 0, h = 0;
+    long size = 0;
+    unsigned char *bytes = read_whole_file(path, &size);
+    unsigned char *pixels;
+    if (bytes == NULL) return NULL;
+    if (path_utils_has_suffix_ci(path, ".tif") || path_utils_has_suffix_ci(path, ".tiff")) pixels = image_tiff_decode(bytes, (size_t)size, &w, &h);
+    else if (path_utils_has_suffix_ci(path, ".webp")) pixels = image_webp_decode(bytes, (size_t)size, &w, &h);
+    else pixels = rebax_image_decode(bytes, (int)size, &w, &h);
     free(bytes);
     if (pixels == NULL) return NULL;
     *out_width = w;
@@ -118,7 +132,8 @@ unsigned char *image_loader_editor_load(const char *path, int *out_width, int *o
                                          int raw_width, int raw_height, int raw_psm) {
     if (path_utils_has_suffix_ci(path, ".png") || path_utils_has_suffix_ci(path, ".jpg") || path_utils_has_suffix_ci(path, ".jpeg") ||
         path_utils_has_suffix_ci(path, ".bmp") || path_utils_has_suffix_ci(path, ".tga") ||
-        path_utils_has_suffix_ci(path, ".gif") || path_utils_has_suffix_ci(path, ".psd") || path_utils_has_suffix_ci(path, ".hdr")) {
+        path_utils_has_suffix_ci(path, ".gif") || path_utils_has_suffix_ci(path, ".psd") || path_utils_has_suffix_ci(path, ".hdr") ||
+        path_utils_has_suffix_ci(path, ".tif") || path_utils_has_suffix_ci(path, ".tiff") || path_utils_has_suffix_ci(path, ".webp")) {
         return load_generic(path, out_width, out_height);
     } else if (path_utils_has_suffix_ci(path, ".raw")) {
         unsigned char *result = load_raw(path, raw_width, raw_height, raw_psm);

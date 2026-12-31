@@ -17,8 +17,9 @@
 #define FORMATS_IMAGE_WRITER_H
 
 int image_writer_can_write(const char *path);
+int image_writer_can_convert_to(const char *path);
 int image_writer_is_indexed_format(const char *path);
 int image_writer_detect_bits(const char *path);
-int image_writer_write(const char *path, const unsigned char *rgba, int width, int height, int bits);
+int image_writer_write(const char *path, const unsigned char *rgba, int width, int height, int bits, int quality);
 
 #endif

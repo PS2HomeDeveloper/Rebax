@@ -176,6 +176,10 @@ static void button_clicked(int index) {
     } else if (index == 1) {
         rebuild();
     } else if (index == 2) {
+        if (!g_paused) {
+            g_paused = 1;
+            sim_clock_pause(&g_clock, 1);
+        }
         sim_clock_step(&g_clock);
     } else if (index == 3) {
         g_alternate_aspect = !g_alternate_aspect;

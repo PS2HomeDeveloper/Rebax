@@ -24,7 +24,7 @@
 static const char *const MODERN_FORMATS[] = { "png", "jpg", "jpeg", "bmp", "tga", "gif", "psd", "hdr" };
 static const char *const PS2_FORMATS[] = { "tm2", "tim2", "raw", "tim", "png", "jpg", "jpeg", "bmp", "tga", "tif", "tiff" };
 static const char *const PS1_FORMATS[] = { "tim", "png", "jpg", "jpeg", "bmp", "tga" };
-static const char *const ALL_FORMATS[] = { "png", "jpg", "jpeg", "bmp", "tga", "gif", "psd", "hdr", "tif", "tiff", "raw", "tm2", "tim2", "tim" };
+static const char *const ALL_FORMATS[] = { "png", "jpg", "jpeg", "bmp", "tga", "gif", "psd", "hdr", "tif", "tiff", "webp", "raw", "tm2", "tim2", "tim" };
 
 #define COUNT_OF(a) ((int)(sizeof(a) / sizeof((a)[0])))
 

@@ -16,6 +16,7 @@
 #include "exporters/common/export_native.h"
 #include "formats/image_formats.h"
 #include "formats/model_formats.h"
+#include "editor/dialogs/image_convert.h"
 #include "editor/dialogs/model_convert.h"
 #include "project/project_rules.h"
 #include "project/project_main_scene.h"
@@ -204,7 +205,7 @@ static void open_file_resource(const fs_row_t *row) {
 enum {
     MENU_OPEN = 1, MENU_PREVIEW, MENU_TOGGLE, MENU_NEW_FOLDER, MENU_NEW_SCRIPT,
     MENU_RENAME, MENU_DUPLICATE, MENU_DELETE, MENU_COPY_PATH,
-    MENU_IMPORT, MENU_RENAME_SECTION, MENU_REMOVE_SECTION, MENU_CONVERT,
+    MENU_IMPORT, MENU_RENAME_SECTION, MENU_REMOVE_SECTION, MENU_CONVERT, MENU_CONVERT_IMAGE,
     MENU_REFRESH, MENU_EXPAND_ALL, MENU_COLLAPSE_ALL, MENU_CLEAR_SEARCH, MENU_IMPORT_SECTION, MENU_SET_MAIN_SCENE
 };
 
@@ -369,6 +370,7 @@ static void on_menu_choice(int id, void *user_data) {
             break;
         }
         case MENU_CONVERT: model_convert_dialog_open(g_target_path); break;
+        case MENU_CONVERT_IMAGE: image_convert_dialog_open(g_target_path); break;
         case MENU_TOGGLE: toggle_expanded(g_target_path); g_needs_rebuild = 1; break;
         case MENU_NEW_FOLDER: prompt_input_open("New Folder", "NewFolder", "Create", on_new_folder, NULL); break;
         case MENU_NEW_SCRIPT: prompt_input_open("New Script", "script.c", "Create", on_new_script, NULL); break;
@@ -554,6 +556,7 @@ static void open_row_menu(const fs_row_t *row, int x, int y) {
         items[n++] = (context_menu_item_t){ "Open in Editor", MENU_OPEN, 1, 0 };
     } else if (image_extension_supported(row->display_name)) {
         items[n++] = (context_menu_item_t){ "Preview", MENU_PREVIEW, 1, 0 };
+        if (!path_utils_has_suffix_ci(row->display_name, ".raw")) items[n++] = (context_menu_item_t){ "Convert", MENU_CONVERT_IMAGE, 1, 0 };
     } else if (model_formats_is_model(row->display_name)) {
         items[n++] = (context_menu_item_t){ "Convert", MENU_CONVERT, 1, 0 };
     }

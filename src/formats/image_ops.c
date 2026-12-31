@@ -71,29 +71,104 @@ unsigned char *image_ops_crop(const unsigned char *px, int w, int h, int x, int 
     return out;
 }
 
+static float lanczos3(float x) {
+    if (x < 0.0f) x = -x;
+    if (x < 1e-6f) return 1.0f;
+    if (x >= 3.0f) return 0.0f;
+    float px = 3.14159265f * x;
+    return 3.0f * sinf(px) * sinf(px / 3.0f) / (px * px);
+}
+
+typedef struct {
+    int start, count;
+    float *weights;
+} lanczos_axis_t;
+
+static lanczos_axis_t *lanczos_axis(int from, int to) {
+    lanczos_axis_t *axis = (lanczos_axis_t *)calloc((size_t)to, sizeof(lanczos_axis_t));
+    float scale = (float)from / (float)to, filter = scale > 1.0f ? scale : 1.0f, support = 3.0f * filter;
+    if (axis == NULL) return NULL;
+    for (int i = 0; i < to; i++) {
+        float center = ((float)i + 0.5f) * scale;
+        int first = (int)floorf(center - support + 0.5f), last = (int)floorf(center + support + 0.5f), n = last - first + 1;
+        float sum = 0.0f;
+        axis[i].weights = (float *)malloc(sizeof(float) * (size_t)n);
+        if (axis[i].weights == NULL) {
+            for (int k = 0; k < i; k++) free(axis[k].weights);
+            free(axis);
+            return NULL;
+        }
+        axis[i].start = first;
+        axis[i].count = n;
+        for (int k = 0; k < n; k++) {
+            axis[i].weights[k] = lanczos3(((float)(first + k) + 0.5f - center) / filter);
+            sum += axis[i].weights[k];
+        }
+        if (sum != 0.0f) for (int k = 0; k < n; k++) axis[i].weights[k] /= sum;
+    }
+    return axis;
+}
+
+static void lanczos_axis_free(lanczos_axis_t *axis, int count) {
+    if (axis == NULL) return;
+    for (int i = 0; i < count; i++) free(axis[i].weights);
+    free(axis);
+}
+
+static unsigned char *resize_lanczos(const unsigned char *px, int w, int h, int nw, int nh) {
+    lanczos_axis_t *ax = lanczos_axis(w, nw), *ay = lanczos_axis(h, nh);
+    float *middle = (float *)malloc(sizeof(float) * (size_t)nw * (size_t)h * 4);
+    unsigned char *out = (unsigned char *)malloc((size_t)nw * (size_t)nh * 4);
+    if (ax == NULL || ay == NULL || middle == NULL || out == NULL) {
+        lanczos_axis_free(ax, nw);
+        lanczos_axis_free(ay, nh);
+        free(middle);
+        free(out);
+        return NULL;
+    }
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < nw; x++) {
+            float acc[4] = { 0, 0, 0, 0 };
+            for (int k = 0; k < ax[x].count; k++) {
+                const unsigned char *p = px + ((size_t)y * (size_t)w + (size_t)clampi(ax[x].start + k, 0, w - 1)) * 4;
+                float wt = ax[x].weights[k], a = (float)p[3] / 255.0f;
+                acc[0] += wt * (float)p[0] * a;
+                acc[1] += wt * (float)p[1] * a;
+                acc[2] += wt * (float)p[2] * a;
+                acc[3] += wt * (float)p[3];
+            }
+            memcpy(middle + ((size_t)y * (size_t)nw + (size_t)x) * 4, acc, sizeof(acc));
+        }
+    for (int y = 0; y < nh; y++)
+        for (int x = 0; x < nw; x++) {
+            float acc[4] = { 0, 0, 0, 0 };
+            unsigned char *dst = out + ((size_t)y * (size_t)nw + (size_t)x) * 4;
+            for (int k = 0; k < ay[y].count; k++) {
+                const float *m = middle + ((size_t)clampi(ay[y].start + k, 0, h - 1) * (size_t)nw + (size_t)x) * 4;
+                float wt = ay[y].weights[k];
+                for (int c = 0; c < 4; c++) acc[c] += wt * m[c];
+            }
+            int alpha = clampi((int)(acc[3] + 0.5f), 0, 255);
+            dst[3] = (unsigned char)alpha;
+            for (int c = 0; c < 3; c++)
+                dst[c] = alpha > 0 ? (unsigned char)clampi((int)(acc[c] * 255.0f / acc[3] + 0.5f), 0, 255) : 0;
+        }
+    lanczos_axis_free(ax, nw);
+    lanczos_axis_free(ay, nh);
+    free(middle);
+    return out;
+}
+
 unsigned char *image_ops_resize(const unsigned char *px, int w, int h, int nw, int nh, int smooth) {
-    if (nw <= 0 || nh <= 0 || nw > 16384 || nh > 16384) return NULL;
+    if (nw <= 0 || nh <= 0 || nw > 16384 || nh > 16384 || w <= 0 || h <= 0) return NULL;
+    if (smooth) return resize_lanczos(px, w, h, nw, nh);
     unsigned char *out = malloc((size_t)nw * (size_t)nh * 4);
     if (out == NULL) return NULL;
     for (int y = 0; y < nh; y++) {
+        int sy = clampi((int)(((long long)y * h) / nh), 0, h - 1);
         for (int x = 0; x < nw; x++) {
-            unsigned char *dst = out + ((size_t)y * (size_t)nw + (size_t)x) * 4;
-            if (!smooth) {
-                int sx = clampi((int)(((long long)x * w) / nw), 0, w - 1), sy = clampi((int)(((long long)y * h) / nh), 0, h - 1);
-                memcpy(dst, px + ((size_t)sy * (size_t)w + (size_t)sx) * 4, 4);
-                continue;
-            }
-            float fx = ((float)x + 0.5f) * (float)w / (float)nw - 0.5f, fy = ((float)y + 0.5f) * (float)h / (float)nh - 0.5f;
-            int x0 = (int)floorf(fx), y0 = (int)floorf(fy);
-            float tx = fx - (float)x0, ty = fy - (float)y0;
-            int xa = clampi(x0, 0, w - 1), xb = clampi(x0 + 1, 0, w - 1), ya = clampi(y0, 0, h - 1), yb = clampi(y0 + 1, 0, h - 1);
-            const unsigned char *p00 = px + ((size_t)ya * (size_t)w + (size_t)xa) * 4, *p10 = px + ((size_t)ya * (size_t)w + (size_t)xb) * 4;
-            const unsigned char *p01 = px + ((size_t)yb * (size_t)w + (size_t)xa) * 4, *p11 = px + ((size_t)yb * (size_t)w + (size_t)xb) * 4;
-            for (int c = 0; c < 4; c++) {
-                float top = (float)p00[c] * (1.0f - tx) + (float)p10[c] * tx;
-                float bottom = (float)p01[c] * (1.0f - tx) + (float)p11[c] * tx;
-                dst[c] = (unsigned char)clampi((int)(top * (1.0f - ty) + bottom * ty + 0.5f), 0, 255);
-            }
+            int sx = clampi((int)(((long long)x * w) / nw), 0, w - 1);
+            memcpy(out + ((size_t)y * (size_t)nw + (size_t)x) * 4, px + ((size_t)sy * (size_t)w + (size_t)sx) * 4, 4);
         }
     }
     return out;

@@ -12593,10 +12593,6 @@ static bool ufbxwi_fseek_set(FILE *f, uint64_t offset)
 	if (offset > (uint64_t)INT64_MAX) return false;
 #if !defined(UFBXW_STANDARD_C) && defined(_MSC_VER)
 	return _fseeki64(f, (int64_t)offset, SEEK_SET) == 0;
-#elif !defined(UFBXW_STANDARD_C) && defined(UFBXW_HAS_FSEEKO)
-	off_t off = (off_t)offset;
-	if (off < 0 || (uint64_t)off != offset) return false;
-	return fseeko(f, off, SEEK_SET) == 0;
 #else
 	long off = (long)offset;
 	if (off < 0 || (uint64_t)off != offset) return false;

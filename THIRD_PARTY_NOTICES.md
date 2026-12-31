@@ -8,11 +8,12 @@ Rebax Engine includes and uses the third-party software listed below. Each compo
 | --- | --- | --- | --- | --- |
 | Mbed TLS | 3.6.7 | Apache License 2.0 | `third_party/mbedtls` | https://github.com/Mbed-TLS/mbedtls |
 | stb_image | 2.30 | Public domain or MIT | `third_party/stb/image.h` | https://github.com/nothings/stb |
-| stb_image_write | 0.92 | Public domain | `third_party/stb/image_write.h` | https://github.com/nothings/stb |
+| stb_image_write | 1.19 | Public domain | `third_party/stb/image_write.h` | https://github.com/nothings/stb |
 | stb_truetype | 1.26 | Public domain or MIT | `third_party/stb/truetype.h` | https://github.com/nothings/stb |
 | cgltf (with cgltf_write) | 1.15 | MIT | `third_party/cgltf` | https://github.com/jkuhlmann/cgltf |
 | ufbx | master | Public domain or MIT | `third_party/ufbx` | https://github.com/ufbx/ufbx |
 | ufbx_write | 0.2.0 (main) | Public domain or MIT | `third_party/ufbx_write` | https://github.com/ufbx/ufbx-write |
+| libwebp | 1.5.0 | BSD 3-Clause (with patent grant) | `third_party/libwebp` | https://github.com/webmproject/libwebp |
 | XZ Embedded | master | BSD Zero Clause (0BSD) | `third_party/xz/embedded.c`, `third_party/xz/embedded.h` | https://tukaani.org/xz/embedded.html |
 | LZMA SDK (LZMA2 encoder) | 7-Zip | Public domain | `rebax_build_tool/src/lzma2_encoder.c` | https://www.7-zip.org/sdk.html |
 | Mozilla CA certificate bundle | | Mozilla Public License 2.0 | `resources/certs/cacert.pem` | https://curl.se/docs/caextract.html |

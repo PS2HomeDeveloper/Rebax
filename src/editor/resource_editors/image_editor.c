@@ -374,7 +374,7 @@ static void save_image(int copy) {
     }
     int bits = image_writer_is_indexed_format(path) ? g_save_bits : 32;
     path_utils_basename_copy(path, name, sizeof(name));
-    if (!image_writer_write(path, g_pix, g_w, g_h, bits)) {
+    if (!image_writer_write(path, g_pix, g_w, g_h, bits, 90)) {
         snprintf(line, sizeof(line), "Could not save %s.", name);
         output_log_error(line);
         return;

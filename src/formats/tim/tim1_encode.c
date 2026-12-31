@@ -25,6 +25,19 @@ static void put32(tim_buffer_t *b, unsigned long v) {
     tim_wr32(p, v);
     tim_buffer_put(b, p, 4);
 }
+static unsigned char *pad_width(unsigned char *src, int w, int h, int nw) {
+    unsigned char *out = (unsigned char *)malloc((size_t)nw * (size_t)h * 4);
+    int x, y;
+    if (!out)
+        return NULL;
+    for (y = 0; y < h; y++) {
+        memcpy(out + (size_t)y * nw * 4, src + (size_t)y * w * 4, (size_t)w * 4);
+        for (x = w; x < nw; x++)
+            memcpy(out + ((size_t)y * nw + x) * 4, src + ((size_t)y * w + w - 1) * 4, 4);
+    }
+    return out;
+}
+
 int tim1_encode_mem(const unsigned char *rgba, int w, int h, rebax_tim1_format_t fmt,
                     const rebax_tim_encode_options_t *o, tim_buffer_t *out) {
     unsigned char *work = NULL, *idx = NULL, *pal = NULL;
@@ -34,6 +47,18 @@ int tim1_encode_mem(const unsigned char *rgba, int w, int h, rebax_tim1_format_t
         return 0;
     if (!tim_pow2_resize(rgba, w, h, o ? o->resize_mode : 0, &work, &ww, &hh))
         return 0;
+    {
+        int align = fmt == REBAX_TIM1_4BIT ? 4 : (fmt == REBAX_TIM1_16BIT ? 1 : 2);
+        int padded = (ww + align - 1) / align * align;
+        if (padded != ww) {
+            unsigned char *wide = pad_width(work, ww, hh, padded);
+            free(work);
+            if (!wide)
+                return 0;
+            work = wide;
+            ww = padded;
+        }
+    }
     if (fmt == REBAX_TIM1_4BIT || fmt == REBAX_TIM1_8BIT) {
         colors = fmt == REBAX_TIM1_4BIT ? 16 : 256;
         if (!tim_quantize(work, ww, hh, colors, o ? o->dither : 0, &idx, &pal)) {
