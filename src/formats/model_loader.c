@@ -17,12 +17,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
+#include <sys/stat.h>
 
-#define CGLTF_IMPLEMENTATION
-#include "cgltf/cgltf.h"
-#include "ufbx/ufbx.h"
-
+#include "formats/model/model_flatten.h"
+#include "formats/model/model_read.h"
 #include "formats/model_loader.h"
 
 #define MODEL_CACHE_MAX 8
@@ -43,6 +41,7 @@ typedef struct {
 typedef struct {
     char path[512];
     model_data_t *model;
+    long long stamp;
 } cache_entry_t;
 
 static cache_entry_t g_cache[MODEL_CACHE_MAX];
@@ -71,192 +70,32 @@ static int soup_add(soup_t *soup, const float *p0, const float *p1, const float 
     return 1;
 }
 
-static unsigned char *read_file(const char *path, size_t *size) {
-    FILE *file = fopen(path, "rb");
-    unsigned char *data;
-    long length;
-    if (file == NULL) return NULL;
-    fseek(file, 0, SEEK_END);
-    length = ftell(file);
-    fseek(file, 0, SEEK_SET);
-    if (length <= 0) { fclose(file); return NULL; }
-    data = (unsigned char *)malloc((size_t)length + 1);
-    if (data == NULL) { fclose(file); return NULL; }
-    if (fread(data, 1, (size_t)length, file) != (size_t)length) { free(data); fclose(file); return NULL; }
-    fclose(file);
-    data[length] = 0;
-    *size = (size_t)length;
-    return data;
-}
-
-static int resolve_index(int value, int count) {
-    return value > 0 ? value - 1 : count + value;
-}
-
-static int load_obj(const char *path, soup_t *soup) {
-    size_t size = 0;
-    unsigned char *data = read_file(path, &size);
-    float *positions = NULL, *coords = NULL;
-    int position_count = 0, coord_count = 0, position_cap = 0, coord_cap = 0;
-    char *line, *save = NULL;
-    if (data == NULL) return 0;
-    for (line = strtok_r((char *)data, "\n", &save); line != NULL; line = strtok_r(NULL, "\n", &save)) {
-        while (*line == ' ' || *line == '\t') line++;
-        if (line[0] == 'v' && line[1] == ' ') {
-            float x, y, z;
-            if (sscanf(line + 2, "%f %f %f", &x, &y, &z) == 3) {
-                if (position_count == position_cap) {
-                    position_cap = position_cap == 0 ? 1024 : position_cap * 2;
-                    positions = (float *)realloc(positions, sizeof(float) * 3 * (size_t)position_cap);
-                    if (positions == NULL) { free(data); return 0; }
-                }
-                positions[position_count * 3] = x; positions[position_count * 3 + 1] = y; positions[position_count * 3 + 2] = z;
-                position_count++;
-            }
-        } else if (line[0] == 'v' && line[1] == 't' && line[2] == ' ') {
-            float u, v = 0.0f;
-            if (sscanf(line + 3, "%f %f", &u, &v) >= 1) {
-                if (coord_count == coord_cap) {
-                    coord_cap = coord_cap == 0 ? 1024 : coord_cap * 2;
-                    coords = (float *)realloc(coords, sizeof(float) * 2 * (size_t)coord_cap);
-                    if (coords == NULL) { free(positions); free(data); return 0; }
-                }
-                coords[coord_count * 2] = u; coords[coord_count * 2 + 1] = 1.0f - v;
-                coord_count++;
-            }
-        } else if (line[0] == 'f' && line[1] == ' ') {
-            int pi[64], ti[64], n = 0;
-            char *cursor = line + 2;
-            while (*cursor != '\0' && n < 64) {
-                char *end;
-                long a, b = 0;
-                while (*cursor == ' ' || *cursor == '\t' || *cursor == '\r') cursor++;
-                if (*cursor == '\0') break;
-                a = strtol(cursor, &end, 10);
-                if (end == cursor) break;
-                cursor = end;
-                ti[n] = 0;
-                if (*cursor == '/') {
-                    cursor++;
-                    if (*cursor != '/') { b = strtol(cursor, &end, 10); if (end != cursor) { ti[n] = resolve_index((int)b, coord_count) + 1; cursor = end; } }
-                    if (*cursor == '/') { cursor++; strtol(cursor, &end, 10); cursor = end; }
-                }
-                pi[n] = resolve_index((int)a, position_count);
-                n++;
-            }
-            for (int k = 1; k + 1 < n; k++) {
-                int idx[3] = { 0, k, k + 1 };
-                float p[3][3], t[3][2];
-                int ok = 1;
-                for (int c = 0; c < 3; c++) {
-                    int pv = pi[idx[c]], tv = ti[idx[c]] - 1;
-                    if (pv < 0 || pv >= position_count) { ok = 0; break; }
-                    memcpy(p[c], positions + pv * 3, sizeof(float) * 3);
-                    if (tv >= 0 && tv < coord_count) memcpy(t[c], coords + tv * 2, sizeof(float) * 2);
-                    else { t[c][0] = 0.0f; t[c][1] = 0.0f; }
-                }
-                if (ok && !soup_add(soup, p[0], p[1], p[2], t[0], t[1], t[2])) { free(positions); free(coords); free(data); return 0; }
-            }
-        }
+static void collect_primitive(void *user, int node, const model_mesh_t *mesh, const model_primitive_t *primitive, const float *positions, const float *normals) {
+    static const float zero[2] = { 0.0f, 0.0f };
+    soup_t *soup = (soup_t *)user;
+    int i;
+    (void)node;
+    (void)mesh;
+    (void)normals;
+    for (i = 0; i + 2 < primitive->index_count; i += 3) {
+        unsigned int a = primitive->indices[i], b = primitive->indices[i + 1], c = primitive->indices[i + 2];
+        if (a >= (unsigned int)primitive->vertex_count || b >= (unsigned int)primitive->vertex_count || c >= (unsigned int)primitive->vertex_count) continue;
+        soup_add(soup, positions + a * 3, positions + b * 3, positions + c * 3,
+                 primitive->uv0 != NULL ? primitive->uv0 + a * 2 : zero,
+                 primitive->uv0 != NULL ? primitive->uv0 + b * 2 : zero,
+                 primitive->uv0 != NULL ? primitive->uv0 + c * 2 : zero);
     }
-    free(positions);
-    free(coords);
-    free(data);
-    return soup->count > 0;
 }
 
-static void transform_point(const float m[16], const float in[3], float out[3]) {
-    out[0] = m[0] * in[0] + m[4] * in[1] + m[8] * in[2] + m[12];
-    out[1] = m[1] * in[0] + m[5] * in[1] + m[9] * in[2] + m[13];
-    out[2] = m[2] * in[0] + m[6] * in[1] + m[10] * in[2] + m[14];
-}
-
-static int load_gltf(const char *path, soup_t *soup) {
-    cgltf_options options;
-    cgltf_data *data = NULL;
-    int ok = 0;
-    memset(&options, 0, sizeof(options));
-    if (cgltf_parse_file(&options, path, &data) != cgltf_result_success) return 0;
-    if (cgltf_load_buffers(&options, data, path) != cgltf_result_success) { cgltf_free(data); return 0; }
-    for (cgltf_size n = 0; n < data->nodes_count; n++) {
-        const cgltf_node *node = &data->nodes[n];
-        float world[16];
-        if (node->mesh == NULL) continue;
-        cgltf_node_transform_world(node, world);
-        for (cgltf_size pi = 0; pi < node->mesh->primitives_count; pi++) {
-            const cgltf_primitive *prim = &node->mesh->primitives[pi];
-            const cgltf_accessor *position = NULL, *texcoord = NULL;
-            cgltf_size count;
-            if (prim->type != cgltf_primitive_type_triangles) continue;
-            for (cgltf_size a = 0; a < prim->attributes_count; a++) {
-                if (prim->attributes[a].type == cgltf_attribute_type_position && position == NULL) position = prim->attributes[a].data;
-                if (prim->attributes[a].type == cgltf_attribute_type_texcoord && prim->attributes[a].index == 0) texcoord = prim->attributes[a].data;
-            }
-            if (position == NULL) continue;
-            count = prim->indices != NULL ? prim->indices->count : position->count;
-            for (cgltf_size i = 0; i + 2 < count; i += 3) {
-                float p[3][3], t[3][2];
-                int valid = 1;
-                for (int c = 0; c < 3; c++) {
-                    cgltf_size vi = prim->indices != NULL ? cgltf_accessor_read_index(prim->indices, i + (cgltf_size)c) : i + (cgltf_size)c;
-                    float raw[3] = { 0, 0, 0 };
-                    if (vi >= position->count || !cgltf_accessor_read_float(position, vi, raw, 3)) { valid = 0; break; }
-                    transform_point(world, raw, p[c]);
-                    t[c][0] = 0.0f; t[c][1] = 0.0f;
-                    if (texcoord != NULL && vi < texcoord->count) cgltf_accessor_read_float(texcoord, vi, t[c], 2);
-                }
-                if (valid) {
-                    if (!soup_add(soup, p[0], p[1], p[2], t[0], t[1], t[2])) { cgltf_free(data); return 0; }
-                    ok = 1;
-                }
-            }
-        }
-    }
-    cgltf_free(data);
-    return ok;
-}
-
-static int load_fbx(const char *path, soup_t *soup) {
-    ufbx_load_opts options;
-    ufbx_error error;
-    ufbx_scene *scene;
-    int ok = 0;
-    memset(&options, 0, sizeof(options));
-    options.target_axes = ufbx_axes_right_handed_y_up;
-    options.target_unit_meters = 1.0f;
-    scene = ufbx_load_file(path, &options, &error);
+static int load_soup(const char *path, soup_t *soup) {
+    model_report_t report;
+    model_scene_t *scene;
+    memset(&report, 0, sizeof(report));
+    scene = model_read(path, &report);
     if (scene == NULL) return 0;
-    for (size_t n = 0; n < scene->nodes.count; n++) {
-        const ufbx_node *node = scene->nodes.data[n];
-        const ufbx_mesh *mesh = node->mesh;
-        uint32_t *corners;
-        if (mesh == NULL) continue;
-        corners = (uint32_t *)malloc(sizeof(uint32_t) * mesh->max_face_triangles * 3 + 12);
-        if (corners == NULL) continue;
-        for (size_t f = 0; f < mesh->num_faces; f++) {
-            ufbx_face face = mesh->faces.data[f];
-            uint32_t triangles = ufbx_triangulate_face(corners, mesh->max_face_triangles * 3, mesh, face);
-            for (uint32_t k = 0; k < triangles; k++) {
-                float p[3][3], t[3][2];
-                for (int c = 0; c < 3; c++) {
-                    uint32_t index = corners[k * 3 + (uint32_t)c];
-                    ufbx_vec3 local = ufbx_get_vertex_vec3(&mesh->vertex_position, index);
-                    ufbx_vec3 world = ufbx_transform_position(&node->geometry_to_world, local);
-                    p[c][0] = (float)world.x; p[c][1] = (float)world.y; p[c][2] = (float)world.z;
-                    t[c][0] = 0.0f; t[c][1] = 0.0f;
-                    if (mesh->vertex_uv.exists) {
-                        ufbx_vec2 uv = ufbx_get_vertex_vec2(&mesh->vertex_uv, index);
-                        t[c][0] = (float)uv.x; t[c][1] = 1.0f - (float)uv.y;
-                    }
-                }
-                if (!soup_add(soup, p[0], p[1], p[2], t[0], t[1], t[2])) { free(corners); ufbx_free_scene(scene); return 0; }
-                ok = 1;
-            }
-        }
-        free(corners);
-    }
-    ufbx_free_scene(scene);
-    return ok;
+    model_flatten(scene, collect_primitive, soup);
+    model_scene_free(scene);
+    return soup->count > 0;
 }
 
 static int compare_weld(const void *a, const void *b) {
@@ -365,14 +204,9 @@ static model_data_t *build_model(const soup_t *soup) {
 model_data_t *model_loader_load(const char *path) {
     soup_t soup;
     model_data_t *model = NULL;
-    const char *dot = path != NULL ? strrchr(path, '.') : NULL;
-    int ok = 0;
-    if (dot == NULL) return NULL;
+    if (path == NULL) return NULL;
     memset(&soup, 0, sizeof(soup));
-    if (strcasecmp(dot, ".obj") == 0) ok = load_obj(path, &soup);
-    else if (strcasecmp(dot, ".gltf") == 0 || strcasecmp(dot, ".glb") == 0) ok = load_gltf(path, &soup);
-    else if (strcasecmp(dot, ".fbx") == 0) ok = load_fbx(path, &soup);
-    if (ok) model = build_model(&soup);
+    if (load_soup(path, &soup)) model = build_model(&soup);
     free(soup.pos);
     free(soup.uv);
     return model;
@@ -387,22 +221,34 @@ void model_loader_free(model_data_t *model) {
     free(model);
 }
 
+static long long file_stamp(const char *path) {
+    struct stat status;
+    if (stat(path, &status) != 0) return 0;
+    return (long long)status.st_mtime * 1000003LL + (long long)status.st_size;
+}
+
 const model_data_t *model_loader_get(const char *path) {
     if (path == NULL || path[0] == '\0') return NULL;
-    for (int i = 0; i < g_cache_count; i++)
-        if (strcmp(g_cache[i].path, path) == 0) return g_cache[i].model;
+    for (int i = 0; i < g_cache_count; i++) {
+        if (strcmp(g_cache[i].path, path) != 0) continue;
+        if (g_cache[i].model == NULL) {
+            long long stamp = file_stamp(path);
+            if (stamp != g_cache[i].stamp) {
+                g_cache[i].stamp = stamp;
+                g_cache[i].model = model_loader_load(path);
+            }
+        }
+        return g_cache[i].model;
+    }
     if (g_cache_count >= MODEL_CACHE_MAX) {
         model_loader_free(g_cache[0].model);
         memmove(&g_cache[0], &g_cache[1], sizeof(cache_entry_t) * (MODEL_CACHE_MAX - 1));
         g_cache_count--;
     }
-    {
-        model_data_t *model = model_loader_load(path);
-        if (model == NULL) return NULL;
-        snprintf(g_cache[g_cache_count].path, sizeof(g_cache[0].path), "%s", path);
-        g_cache[g_cache_count].model = model;
-        return g_cache[g_cache_count++].model;
-    }
+    snprintf(g_cache[g_cache_count].path, sizeof(g_cache[0].path), "%s", path);
+    g_cache[g_cache_count].stamp = file_stamp(path);
+    g_cache[g_cache_count].model = model_loader_load(path);
+    return g_cache[g_cache_count++].model;
 }
 
 void model_loader_clear_cache(void) {

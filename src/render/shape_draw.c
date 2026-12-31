@@ -21,8 +21,10 @@
 #include "rebax_shape3d.h"
 #include "rebax_shape3d_tex.h"
 #include "formats/model_loader.h"
+#include "editor/core/output_log.h"
 #include "formats/image_loader.h"
 #include "platform/common/window.h"
+#include <stdio.h>
 #include <string.h>
 
 #define CACHE_SIZE 16
@@ -67,6 +69,8 @@ static void mesh_free(mesh_t *mesh) {
     mesh->shape = -1;
 }
 
+static char g_warned_model[512];
+
 static mesh_t *mesh_get(int shape, int detail, const char *model_path) {
     mesh_t *mesh;
     const model_data_t *model = NULL;
@@ -74,7 +78,16 @@ static mesh_t *mesh_get(int shape, int detail, const char *model_path) {
     int i;
     if (shape == SHAPE3D_IMPORT) {
         if (model_path != NULL && model_path[0] != '\0') model = model_loader_get(model_path);
-        if (model == NULL || model->vertex_count <= 0 || model->triangle_count <= 0) { model = NULL; shape = SHAPE3D_CUBE; }
+        if (model == NULL || model->vertex_count <= 0 || model->triangle_count <= 0) {
+            if (model_path != NULL && model_path[0] != '\0' && strcmp(g_warned_model, model_path) != 0) {
+                char line[700];
+                snprintf(g_warned_model, sizeof(g_warned_model), "%s", model_path);
+                snprintf(line, sizeof(line), "The model %s could not be opened, so a cube is shown instead.", model_path);
+                output_log_error(line);
+            }
+            model = NULL;
+            shape = SHAPE3D_CUBE;
+        }
         else key = model_path;
     }
     if (shape != SHAPE3D_IMPORT && shape != SHAPE3D_CUBE && (shape < 0 || shape >= SHAPE3D_COUNT)) shape = SHAPE3D_CUBE;

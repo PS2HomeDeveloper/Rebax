@@ -24,6 +24,7 @@
 #include "editor/dialogs/close_scene.h"
 #include "editor/dialogs/context_menu.h"
 #include "editor/dialogs/emulator_select.h"
+#include "editor/dialogs/model_convert.h"
 #include "editor/dialogs/export.h"
 #include "editor/dialogs/project_settings_dialog.h"
 #include "editor/dialogs/prompt.h"
@@ -276,6 +277,7 @@ void editor_workspace_shutdown(void) {
     run_controls_shutdown();
     ps2_network_dialog_shutdown();
     emulator_select_dialog_shutdown();
+    model_convert_dialog_shutdown();
     scene_tabs_shutdown();
     close_scene_dialog_shutdown();
     context_menu_shutdown();

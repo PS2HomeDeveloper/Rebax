@@ -418,7 +418,7 @@ NODE_SIM_REGISTRY_GENERATED := $(GEN_DIR)/node_sim_registry_generated.h
 NODE_TYPES_HEADER := $(GEN_DIR)/node_types.h
 SRCS := $(call rwildcard,$(SRC_DIR)/,*.c)
 SRC_OBJS := $(patsubst $(SRC_DIR)/%.c,$(OBJ_DIR)/%.o,$(SRCS))
-THIRD_PARTY_SRCS := third_party/xz/embedded.c third_party/ufbx/ufbx.c $(MBEDTLS_SRCS)
+THIRD_PARTY_SRCS := third_party/xz/embedded.c third_party/ufbx/ufbx.c third_party/ufbx_write/ufbx_write.c $(MBEDTLS_SRCS)
 CACHE_OBJ := $(CACHE_DIR)/obj/$(TARGET_PLATFORM)_$(TARGET_ARCH)
 THIRD_PARTY_OBJS := $(patsubst third_party/%.c,$(CACHE_OBJ)/third_party/%.o,$(THIRD_PARTY_SRCS))
 SDK_IMAGE_SRCS := $(sort $(wildcard sdk/modern/api/src/image_*.c))
@@ -588,5 +588,6 @@ ifeq ($(TARGET_PLATFORM),android)
 endif
 $(CACHE_OBJ)/third_party/xz/embedded.o: CFLAGS += -O3
 $(CACHE_OBJ)/third_party/ufbx/ufbx.o: CFLAGS += -w -O2
+$(CACHE_OBJ)/third_party/ufbx_write/ufbx_write.o: CFLAGS += -w -O2
 $(CACHE_OBJ)/third_party/mbedtls/%.o: CFLAGS += -w -O2
 $(OBJ_DIR)/filesystem/rebax_fs.o: CFLAGS += -O2

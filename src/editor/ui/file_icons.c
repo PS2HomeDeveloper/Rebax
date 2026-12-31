@@ -19,6 +19,7 @@
 
 #include <stdio.h>
 #include "formats/image_formats.h"
+#include "formats/model_formats.h"
 #include "editor/ui/file_icons.h"
 #include "editor/ui/icon_atlas.h"
 
@@ -47,6 +48,7 @@ int file_icons_for_name(const char *file_name) {
     if (ext_equals(ext, "chh")) return ICON_file_chh;
     if (ext_equals(ext, "rscene")) return ICON_scene;
     if (file_icons_is_raster_image_ext(ext)) return ICON_broken_image;
+    if (model_formats_is_model(file_name)) return ICON_file_model;
     if (ext_equals(ext, "wav") || ext_equals(ext, "mp3") || ext_equals(ext, "ogg"))
         return ICON_audio_file;
     return ICON_file;
