@@ -18,18 +18,7 @@
 #include <string.h>
 
 #include "formats/model/model_flatten.h"
-
-static void multiply(const float *a, const float *b, float *out) {
-    float result[16];
-    int c, r, k;
-    for (c = 0; c < 4; c++)
-        for (r = 0; r < 4; r++) {
-            float sum = 0.0f;
-            for (k = 0; k < 4; k++) sum += a[k * 4 + r] * b[c * 4 + k];
-            result[c * 4 + r] = sum;
-        }
-    memcpy(out, result, sizeof(result));
-}
+#include "formats/model/model_math.h"
 
 int model_flatten_world_matrices(const model_scene_t *scene, float *out) {
     int count = scene->node_count, i, pass;
@@ -43,7 +32,7 @@ int model_flatten_world_matrices(const model_scene_t *scene, float *out) {
             if (done[i]) continue;
             if (node->parent >= 0 && node->parent < count && !done[node->parent]) continue;
             model_scene_node_matrix(node, local);
-            if (node->parent >= 0 && node->parent < count) multiply(out + node->parent * 16, local, out + i * 16);
+            if (node->parent >= 0 && node->parent < count) model_math_multiply(out + node->parent * 16, local, out + i * 16);
             else memcpy(out + i * 16, local, sizeof(local));
             done[i] = 1;
             progress = 1;
@@ -122,7 +111,7 @@ static void flatten_primitive(const model_scene_t *scene, const float *world, in
             for (j = 0; j < skin->joint_count; j++) {
                 int joint_node = skin->joint_nodes[j];
                 if (joint_node < 0 || joint_node >= scene->node_count) joint_node = 0;
-                multiply(world + joint_node * 16, skin->inverse_bind + j * 16, joint_matrices + j * 16);
+                model_math_multiply(world + joint_node * 16, skin->inverse_bind + j * 16, joint_matrices + j * 16);
                 inverse_transpose_3x3(joint_matrices + j * 16, joint_normals + j * 16);
             }
         }

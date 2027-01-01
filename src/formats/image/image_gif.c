@@ -18,41 +18,11 @@
 #include <string.h>
 
 #include "formats/image/image_gif.h"
+#include "libraries/bytes/byte_buffer.h"
 #include "formats/tim/tim_internal.h"
 
 typedef struct {
-    unsigned char *data;
-    size_t size, capacity;
-    int failed;
-} buffer_t;
-
-static void put(buffer_t *b, const void *src, size_t n) {
-    if (b->failed) return;
-    if (b->size + n > b->capacity) {
-        size_t capacity = b->capacity ? b->capacity * 2 : 4096;
-        unsigned char *grown;
-        while (capacity < b->size + n) capacity *= 2;
-        grown = (unsigned char *)realloc(b->data, capacity);
-        if (grown == NULL) { b->failed = 1; return; }
-        b->data = grown;
-        b->capacity = capacity;
-    }
-    memcpy(b->data + b->size, src, n);
-    b->size += n;
-}
-
-static void put_byte(buffer_t *b, int v) {
-    unsigned char c = (unsigned char)v;
-    put(b, &c, 1);
-}
-
-static void put_word(buffer_t *b, int v) {
-    put_byte(b, v & 255);
-    put_byte(b, (v >> 8) & 255);
-}
-
-typedef struct {
-    buffer_t *out;
+    byte_buf_t *out;
     unsigned char block[255];
     int block_size;
     uint32_t bits;
@@ -61,8 +31,8 @@ typedef struct {
 
 static void flush_block(lzw_writer_t *w) {
     if (w->block_size > 0) {
-        put_byte(w->out, w->block_size);
-        put(w->out, w->block, (size_t)w->block_size);
+        byte_buf_u8(w->out, w->block_size);
+        byte_buf_put(w->out, w->block, (size_t)w->block_size);
         w->block_size = 0;
     }
 }
@@ -78,7 +48,7 @@ static void emit(lzw_writer_t *w, int code, int width) {
     }
 }
 
-static void lzw_compress(buffer_t *out, const unsigned char *indices, size_t count, int min_code_size) {
+static void lzw_compress(byte_buf_t *out, const unsigned char *indices, size_t count, int min_code_size) {
     lzw_writer_t w;
     int clear = 1 << min_code_size, end = clear + 1, next = end + 1, width = min_code_size + 1;
     int32_t *table = (int32_t *)malloc(sizeof(int32_t) * 5003 * 2);
@@ -131,7 +101,7 @@ int image_gif_encode(const unsigned char *rgba, int width, int height, unsigned 
     size_t count = (size_t)width * (size_t)height, i;
     int transparent = 0, colors, palette_size, bits = 1, ok = 0;
     unsigned char *work = NULL, *indices = NULL, *palette = NULL;
-    buffer_t b;
+    byte_buf_t b;
     if (rgba == NULL || width <= 0 || height <= 0 || width > 65535 || height > 65535 || out == NULL || out_size == NULL) return 0;
     for (i = 0; i < count; i++)
         if (rgba[i * 4 + 3] < 128) { transparent = 1; break; }
@@ -147,29 +117,29 @@ int image_gif_encode(const unsigned char *rgba, int width, int height, unsigned 
     if (transparent)
         for (i = 0; i < count; i++)
             if (rgba[i * 4 + 3] < 128) indices[i] = (unsigned char)colors;
-    memset(&b, 0, sizeof(b));
-    put(&b, "GIF89a", 6);
-    put_word(&b, width);
-    put_word(&b, height);
-    put_byte(&b, 0x80 | 0x70 | (bits - 1));
-    put_byte(&b, transparent ? colors : 0);
-    put_byte(&b, 0);
+    byte_buf_init(&b);
+    byte_buf_put(&b, "GIF89a", 6);
+    byte_buf_u16(&b, width);
+    byte_buf_u16(&b, height);
+    byte_buf_u8(&b, 0x80 | 0x70 | (bits - 1));
+    byte_buf_u8(&b, transparent ? colors : 0);
+    byte_buf_u8(&b, 0);
     for (i = 0; i < (size_t)(1 << bits); i++) {
         unsigned char rgb[3] = { 0, 0, 0 };
         if ((int)i < colors) { rgb[0] = palette[i * 4]; rgb[1] = palette[i * 4 + 1]; rgb[2] = palette[i * 4 + 2]; }
-        put(&b, rgb, 3);
+        byte_buf_put(&b, rgb, 3);
     }
     if (transparent) {
-        put_byte(&b, 0x21); put_byte(&b, 0xF9); put_byte(&b, 4);
-        put_byte(&b, 1); put_word(&b, 0); put_byte(&b, colors); put_byte(&b, 0);
+        byte_buf_u8(&b, 0x21); byte_buf_u8(&b, 0xF9); byte_buf_u8(&b, 4);
+        byte_buf_u8(&b, 1); byte_buf_u16(&b, 0); byte_buf_u8(&b, colors); byte_buf_u8(&b, 0);
     }
-    put_byte(&b, 0x2C);
-    put_word(&b, 0); put_word(&b, 0); put_word(&b, width); put_word(&b, height);
-    put_byte(&b, 0);
-    put_byte(&b, bits);
+    byte_buf_u8(&b, 0x2C);
+    byte_buf_u16(&b, 0); byte_buf_u16(&b, 0); byte_buf_u16(&b, width); byte_buf_u16(&b, height);
+    byte_buf_u8(&b, 0);
+    byte_buf_u8(&b, bits);
     lzw_compress(&b, indices, count, bits);
-    put_byte(&b, 0);
-    put_byte(&b, 0x3B);
+    byte_buf_u8(&b, 0);
+    byte_buf_u8(&b, 0x3B);
     if (!b.failed) {
         *out = b.data;
         *out_size = b.size;

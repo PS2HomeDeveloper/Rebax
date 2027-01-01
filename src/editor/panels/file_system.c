@@ -18,6 +18,7 @@
 #include "formats/model_formats.h"
 #include "editor/dialogs/image_convert.h"
 #include "editor/dialogs/model_convert.h"
+#include "editor/development/3d/model_preview.h"
 #include "project/project_rules.h"
 #include "project/project_main_scene.h"
 #include "editor/core/output_log.h"
@@ -199,6 +200,8 @@ static void open_file_resource(const fs_row_t *row) {
         code_editor_open_path(row->path);
     } else if (image_extension_supported(row->display_name)) {
         image_editor_open(row->path);
+    } else if (model_formats_is_model(row->display_name)) {
+        model_preview_open(row->path);
     }
 }
 

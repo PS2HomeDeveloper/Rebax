@@ -192,8 +192,9 @@ static void button_clicked(int index) {
 
 static const char *overlay_label(void) {
     static char line[256];
-    snprintf(line, sizeof(line), "%s: %s  %dx%d  %s: %d  %d:%04.1f", tr("Profile"), g_profile.label, g_target_width, g_target_height, tr("Nodes"),
-             g_world != NULL ? sim_world_get_node_count(g_world) : 0, (int)(g_sim_time / 60.0), g_sim_time - 60.0 * (double)(int)(g_sim_time / 60.0));
+    snprintf(line, sizeof(line), "%s: %s  %dx%d  %s: %d  %d:%04.1f  %s %d", tr("Profile"), g_profile.label, g_target_width, g_target_height, tr("Nodes"),
+             g_world != NULL ? sim_world_get_node_count(g_world) : 0, (int)(g_sim_time / 60.0), g_sim_time - 60.0 * (double)(int)(g_sim_time / 60.0),
+             tr("Frame"), (int)(g_sim_time / g_clock.step + 0.5));
     if (sim_world_uses_default_camera(g_world)) {
         size_t used = strlen(line);
         snprintf(line + used, sizeof(line) - used, "  %s", tr("Default camera"));

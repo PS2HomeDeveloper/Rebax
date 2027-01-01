@@ -21,6 +21,7 @@
 #define CGLTF_IMPLEMENTATION
 #include "cgltf/cgltf.h"
 
+#include "formats/model/model_math.h"
 #include "formats/model/model_read.h"
 
 static int slot_texture(const cgltf_data *data, const cgltf_texture_view *view, model_texture_t *out) {
@@ -197,51 +198,11 @@ static int read_primitive(const cgltf_data *data, const cgltf_primitive *src, mo
     return 1;
 }
 
-static void quaternion_from_matrix(const float m[16], const float scale[3], float q[4]) {
-    float r[9], trace;
-    int i;
-    for (i = 0; i < 3; i++) {
-        r[i * 3] = m[i * 4] / (scale[i] != 0.0f ? scale[i] : 1.0f);
-        r[i * 3 + 1] = m[i * 4 + 1] / (scale[i] != 0.0f ? scale[i] : 1.0f);
-        r[i * 3 + 2] = m[i * 4 + 2] / (scale[i] != 0.0f ? scale[i] : 1.0f);
-    }
-    trace = r[0] + r[4] + r[8];
-    if (trace > 0.0f) {
-        float s = sqrtf(trace + 1.0f) * 2.0f;
-        q[3] = 0.25f * s;
-        q[0] = (r[5] - r[7]) / s;
-        q[1] = (r[6] - r[2]) / s;
-        q[2] = (r[1] - r[3]) / s;
-    } else if (r[0] > r[4] && r[0] > r[8]) {
-        float s = sqrtf(1.0f + r[0] - r[4] - r[8]) * 2.0f;
-        q[3] = (r[5] - r[7]) / s;
-        q[0] = 0.25f * s;
-        q[1] = (r[1] + r[3]) / s;
-        q[2] = (r[6] + r[2]) / s;
-    } else if (r[4] > r[8]) {
-        float s = sqrtf(1.0f + r[4] - r[0] - r[8]) * 2.0f;
-        q[3] = (r[6] - r[2]) / s;
-        q[0] = (r[1] + r[3]) / s;
-        q[1] = 0.25f * s;
-        q[2] = (r[5] + r[7]) / s;
-    } else {
-        float s = sqrtf(1.0f + r[8] - r[0] - r[4]) * 2.0f;
-        q[3] = (r[1] - r[3]) / s;
-        q[0] = (r[6] + r[2]) / s;
-        q[1] = (r[5] + r[7]) / s;
-        q[2] = 0.25f * s;
-    }
-}
 
 static void read_node_transform(const cgltf_node *src, model_node_t *node) {
     if (src->has_matrix) {
         const float *m = src->matrix;
-        int i;
-        for (i = 0; i < 3; i++) {
-            node->scale[i] = sqrtf(m[i * 4] * m[i * 4] + m[i * 4 + 1] * m[i * 4 + 1] + m[i * 4 + 2] * m[i * 4 + 2]);
-            node->translation[i] = m[12 + i];
-        }
-        quaternion_from_matrix(m, node->scale, node->rotation);
+        model_math_decompose(m, node->translation, node->rotation, node->scale);
         return;
     }
     if (src->has_translation) memcpy(node->translation, src->translation, sizeof(float) * 3);

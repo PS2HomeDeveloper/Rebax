@@ -337,6 +337,14 @@ int ui_kit_clicked(int x, int y, int w, int h) {
     return window_mouse_left_just_pressed() && ui_kit_hover(x, y, w, h);
 }
 
+void ui_kit_chip(const char *text, int size, int x, int y, int w, int h, int chosen) {
+    char fitted[120];
+    ui_kit_round_box(x, y, w, h, 8, UI_RGB(UI_COLOR_SURFACE_RAISED), UI_RGB(UI_COLOR_SURFACE_BORDER));
+    if (chosen) ui_kit_outline(x, y, w, h, 9, UI_RGB(UI_COLOR_INFO));
+    ui_kit_fit_text(text, size, w - 10, fitted, sizeof(fitted));
+    ui_kit_text(fitted, size, x + (w - ui_kit_text_width(fitted, size)) / 2, y + (h - ui_kit_text_height("A", size)) / 2, UI_RGB(UI_COLOR_TEXT_BRIGHT));
+}
+
 void ui_kit_shutdown(void) {
     for (int i = 0; i < TEXT_CACHE; i++) { if (g_text[i].tex) window_destroy_texture(g_text[i].tex); memset(&g_text[i], 0, sizeof(g_text[i])); }
     for (int i = 0; i < CORNER_SETS; i++) {

@@ -16,7 +16,10 @@
 #ifndef IMAGE_LOADER_H
 #define IMAGE_LOADER_H
 
+#include <stddef.h>
+
 unsigned char *image_loader_editor_load(const char *path, int *out_width, int *out_height,
                                          int raw_width, int raw_height, int raw_psm);
+unsigned char *image_loader_decode_memory(const unsigned char *bytes, size_t size, int *out_width, int *out_height);
 
 #endif

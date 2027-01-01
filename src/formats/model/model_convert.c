@@ -24,6 +24,7 @@
 #include "formats/model/model_io.h"
 #include "formats/model/model_read.h"
 #include "formats/model/model_write.h"
+#include "formats/model/rpm/rpm_textures.h"
 
 typedef struct {
     const char *name;
@@ -34,6 +35,8 @@ static const format_t g_formats[] = {
     { "OBJ", ".obj" },
     { "GLB", ".glb" },
     { "FBX", ".fbx" },
+    { "PS1", ".rp1m" },
+    { "PS2", ".rp2m" },
 };
 
 int model_convert_format_count(void) { return (int)(sizeof(g_formats) / sizeof(g_formats[0])); }
@@ -50,6 +53,27 @@ int model_convert_format_of(const char *path) {
     for (i = 0; i < model_convert_format_count(); i++)
         if (strcasecmp(dot, g_formats[i].extension) == 0) return i;
     return -1;
+}
+
+int model_convert_platform(int format) {
+    return format == 3 ? RPM_PLATFORM_PS1 : (format == 4 ? RPM_PLATFORM_PS2 : 0);
+}
+
+int model_convert_inspect(const char *source, rpm_info_t *info) {
+    model_report_t ignored;
+    model_scene_t *scene;
+    memset(&ignored, 0, sizeof(ignored));
+    memset(info, 0, sizeof(*info));
+    scene = model_read(source, &ignored);
+    if (scene == NULL) return 0;
+    rpm_inspect(scene, info);
+    model_scene_free(scene);
+    return 1;
+}
+
+void model_convert_options_default(int target, model_convert_options_t *options) {
+    options->extract_images = 1;
+    rpm_choice_default(model_convert_platform(target), &options->choice);
 }
 
 static void unique_path(const char *directory, const char *stem, const char *extension, char *out, int size) {
@@ -122,21 +146,29 @@ static void extract_images(model_scene_t *scene, const char *directory, model_re
     }
 }
 
-int model_convert_run(const char *source, int target, int extract, char *out_path, int out_size, model_report_t *report) {
+int model_convert_run(const char *source, int target, const model_convert_options_t *options, char *out_path, int out_size, model_report_t *report) {
     model_scene_t *scene;
     char directory[MODEL_PATH_MAX], stem[MODEL_NAME_MAX];
-    int ok;
+    int ok, platform;
     if (target < 0 || target >= model_convert_format_count()) return 0;
     scene = model_read(source, report);
     if (scene == NULL) {
         model_report_add(report, "The model could not be read");
         return 0;
     }
+    platform = model_convert_platform(target);
     path_utils_parent(source, directory, sizeof(directory));
     path_utils_basename_no_ext(source, stem, sizeof(stem));
     unique_path(directory, stem, g_formats[target].extension, out_path, out_size);
-    if (extract || target == 0) extract_images(scene, directory, report);
-    ok = model_write(scene, out_path, report);
+    if (platform != 0) {
+        rpm_choice_t choice = options->choice;
+        choice.platform = platform;
+        rpm_textures_convert(scene, directory, directory, &choice, report);
+        ok = rpm_write(scene, out_path, &choice, report);
+    } else {
+        if (options->extract_images || target == 0) extract_images(scene, directory, report);
+        ok = model_write(scene, out_path, report);
+    }
     if (!ok) model_report_add(report, "The converted file could not be saved");
     model_scene_free(scene);
     return ok;

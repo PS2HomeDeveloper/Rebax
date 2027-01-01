@@ -17,6 +17,7 @@
 #include <strings.h>
 
 #include "formats/model/model_read.h"
+#include "formats/model/rpm/rpm_format.h"
 
 model_scene_t *model_read(const char *path, model_report_t *report) {
     const char *dot = path != NULL ? strrchr(path, '.') : NULL;
@@ -24,5 +25,6 @@ model_scene_t *model_read(const char *path, model_report_t *report) {
     if (strcasecmp(dot, ".obj") == 0) return model_read_obj(path, report);
     if (strcasecmp(dot, ".gltf") == 0 || strcasecmp(dot, ".glb") == 0) return model_read_gltf(path, report);
     if (strcasecmp(dot, ".fbx") == 0) return model_read_fbx(path, report);
+    if (strcasecmp(dot, ".rp1m") == 0 || strcasecmp(dot, ".rp2m") == 0) return rpm_read(path, report);
     return NULL;
 }

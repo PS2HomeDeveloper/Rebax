@@ -18,7 +18,7 @@
 
 #include "formats/model_formats.h"
 
-static const char *k_extensions[] = { "obj", "gltf", "glb", "fbx" };
+static const char *k_extensions[] = { "obj", "gltf", "glb", "fbx", "rp1m", "rp2m" };
 
 int model_formats_count(void) { return (int)(sizeof(k_extensions) / sizeof(k_extensions[0])); }
 

@@ -65,19 +65,27 @@ static unsigned char *read_whole_file(const char *path, long *out_size) {
     return bytes;
 }
 
-static unsigned char *load_generic(const char *path, int *out_width, int *out_height) {
+unsigned char *image_loader_decode_memory(const unsigned char *bytes, size_t size, int *out_width, int *out_height) {
     int w = 0, h = 0;
+    unsigned char *pixels;
+    if (bytes == NULL || size < 12 || size > 0x7fffffff) return NULL;
+    if ((bytes[0] == 'I' && bytes[1] == 'I' && bytes[2] == 42 && bytes[3] == 0) || (bytes[0] == 'M' && bytes[1] == 'M' && bytes[2] == 0 && bytes[3] == 42))
+        pixels = image_tiff_decode(bytes, size, &w, &h);
+    else if (memcmp(bytes, "RIFF", 4) == 0 && memcmp(bytes + 8, "WEBP", 4) == 0) pixels = image_webp_decode(bytes, size, &w, &h);
+    else pixels = rebax_image_decode(bytes, (int)size, &w, &h);
+    if (pixels == NULL) return NULL;
+    *out_width = w;
+    *out_height = h;
+    return pixels;
+}
+
+static unsigned char *load_generic(const char *path, int *out_width, int *out_height) {
     long size = 0;
     unsigned char *bytes = read_whole_file(path, &size);
     unsigned char *pixels;
     if (bytes == NULL) return NULL;
-    if (path_utils_has_suffix_ci(path, ".tif") || path_utils_has_suffix_ci(path, ".tiff")) pixels = image_tiff_decode(bytes, (size_t)size, &w, &h);
-    else if (path_utils_has_suffix_ci(path, ".webp")) pixels = image_webp_decode(bytes, (size_t)size, &w, &h);
-    else pixels = rebax_image_decode(bytes, (int)size, &w, &h);
+    pixels = image_loader_decode_memory(bytes, (size_t)size, out_width, out_height);
     free(bytes);
-    if (pixels == NULL) return NULL;
-    *out_width = w;
-    *out_height = h;
     return pixels;
 }
 

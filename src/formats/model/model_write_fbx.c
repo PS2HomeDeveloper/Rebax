@@ -20,6 +20,7 @@
 
 #include "ufbx_write/ufbx_write.h"
 
+#include "formats/model/model_math.h"
 #include "formats/model/model_write.h"
 
 #define KEY_SECOND ((double)UFBXW_KTIME_SECOND)
@@ -44,29 +45,6 @@ static ufbxw_matrix matrix_from_model(const float *m) {
     int i;
     for (i = 0; i < 16; i++) out.m[i] = m[i];
     return out;
-}
-
-static int invert_affine(const float *m, float *out) {
-    float a = m[0], b = m[4], c = m[8], d = m[1], e = m[5], f = m[9], g = m[2], h = m[6], i = m[10];
-    float det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-    float inv;
-    if (fabsf(det) < 1e-20f) return 0;
-    inv = 1.0f / det;
-    out[0] = (e * i - f * h) * inv;
-    out[4] = -(b * i - c * h) * inv;
-    out[8] = (b * f - c * e) * inv;
-    out[1] = -(d * i - f * g) * inv;
-    out[5] = (a * i - c * g) * inv;
-    out[9] = -(a * f - c * d) * inv;
-    out[2] = (d * h - e * g) * inv;
-    out[6] = -(a * h - b * g) * inv;
-    out[10] = (a * e - b * d) * inv;
-    out[3] = out[7] = out[11] = 0.0f;
-    out[12] = -(out[0] * m[12] + out[4] * m[13] + out[8] * m[14]);
-    out[13] = -(out[1] * m[12] + out[5] * m[13] + out[9] * m[14]);
-    out[14] = -(out[2] * m[12] + out[6] * m[13] + out[10] * m[14]);
-    out[15] = 1.0f;
-    return 1;
 }
 
 static void build_images(ufbxw_scene *fbx, const model_scene_t *scene, ufbxw_video *videos) {
@@ -266,7 +244,7 @@ static void build_skin(ufbxw_scene *fbx, const model_scene_t *scene, int mesh_in
         if (clusters[j].count > 0)
             ufbxw_skin_cluster_set_weights(fbx, cluster, ufbxw_copy_int_array(fbx, clusters[j].joints, (size_t)clusters[j].count), ufbxw_copy_real_array(fbx, clusters[j].weights, (size_t)clusters[j].count));
         ufbxw_skin_cluster_set_transform(fbx, cluster, matrix_from_model(skin->inverse_bind + j * 16));
-        if (invert_affine(skin->inverse_bind + j * 16, inverse)) ufbxw_skin_cluster_set_link_transform(fbx, cluster, matrix_from_model(inverse));
+        if (model_math_invert(skin->inverse_bind + j * 16, inverse)) ufbxw_skin_cluster_set_link_transform(fbx, cluster, matrix_from_model(inverse));
     }
     for (j = 0; j < skin->joint_count; j++) {
         free(clusters[j].joints);

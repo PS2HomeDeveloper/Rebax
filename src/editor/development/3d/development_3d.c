@@ -25,6 +25,7 @@
 #include "render/shape_draw.h"
 #include "editor/development/3d/viewport_settings.h"
 #include "editor/panels/properties.h"
+#include "editor/development/3d/model_preview.h"
 
 #define BG_R  0x1A
 #define BG_G  0x1A
@@ -265,6 +266,17 @@ static void focus_selected(void) {
     g_cam_pos_x = target[0] - forward.x * g_orbit_dist;
     g_cam_pos_y = target[1] - forward.y * g_orbit_dist;
     g_cam_pos_z = target[2] - forward.z * g_orbit_dist;
+}
+
+void development_3d_frame(const float center[3], float radius) {
+    vp3d_vec3_t forward, right, up;
+    float half = CAM_FOV_DEG * 0.5f * VP3D_PI / 180.0f;
+    ensure_camera_initialized();
+    camera_axes(&forward, &right, &up);
+    g_orbit_dist = clamp_dist(radius / tanf(half) * 1.2f + radius);
+    g_cam_pos_x = center[0] - forward.x * g_orbit_dist;
+    g_cam_pos_y = center[1] - forward.y * g_orbit_dist;
+    g_cam_pos_z = center[2] - forward.z * g_orbit_dist;
 }
 
 static int point_in_view(int px, int py, int x, int y, int w, int h) {
@@ -965,6 +977,7 @@ static int vp3d_body_update(int x, int y, int w, int h) {
 void development_3d_update(int x, int y, int w, int h) {
     if (w <= 0 || h <= 0) return;
     ensure_camera_initialized();
+    if (model_preview_update(x, y, w, h)) return;
     if (vp3d_gizmo_update(x, y, w, h) || vp3d_body_update(x, y, w, h)) {
         g_touch.previous_count = window_touch_count();
         g_touch.valid = 0;
@@ -989,6 +1002,11 @@ void development_3d_draw(int x, int y, int w, int h) {
     vd_end();
 
     vp3d_draw_nodes(&cam, x, y, w, h);
+    if (model_preview_is_active()) {
+        shape_draw_camera_t preview_camera;
+        development_3d_get_camera(&preview_camera, x, y, w, h);
+        model_preview_draw(&preview_camera, x, y, w, h);
+    }
     vp3d_gizmo_draw(&cam, x, y, w, h);
     draw_orientation_gizmo(&cam, x, y, w);
     window_clear_clip_rect();
