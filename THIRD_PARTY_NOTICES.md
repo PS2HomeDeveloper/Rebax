@@ -15,9 +15,11 @@ Rebax Engine includes and uses the third-party software listed below. Each compo
 | ufbx_write | 0.2.0 (main) | Public domain or MIT | `third_party/ufbx_write` | https://github.com/ufbx/ufbx-write |
 | libwebp | 1.5.0 | BSD 3-Clause (with patent grant) | `third_party/libwebp` | https://github.com/webmproject/libwebp |
 | XZ Embedded | master | BSD Zero Clause (0BSD) | `third_party/xz/embedded.c`, `third_party/xz/embedded.h` | https://tukaani.org/xz/embedded.html |
-| LZMA SDK (LZMA2 encoder) | 7-Zip | Public domain | `rebax_build_tool/src/lzma2_encoder.c` | https://www.7-zip.org/sdk.html |
+| LZMA SDK (LZMA2 encoder) | 7-Zip | Public domain | `third_party/lzma/lzma2_encoder.c`, `third_party/lzma/lzma2_encoder.h` | https://www.7-zip.org/sdk.html |
 | Mozilla CA certificate bundle | | Mozilla Public License 2.0 | `resources/certs/cacert.pem` | https://curl.se/docs/caextract.html |
 | Space Grotesk font | | SIL Open Font License 1.1 | `resources/fonts` (license in `resources/fonts/OFL.txt`) | https://github.com/floriankarsten/space-grotesk |
+| JetBrains Mono font | | SIL Open Font License 1.1 | `resources/fonts` (license in `resources/fonts/OFL-JetBrainsMono.txt`) | https://github.com/JetBrains/JetBrainsMono |
+| Noto Sans Arabic font | | SIL Open Font License 1.1 | `resources/fonts` (license in `resources/fonts/OFL-NotoSansArabic.txt`) | https://github.com/notofonts/arabic |
 
 Mbed TLS is available under the Apache License 2.0 or the GNU General Public License 2.0 or later. Rebax uses it under the Apache License 2.0. Its license is in `third_party/mbedtls/LICENSE`.
 

@@ -313,7 +313,7 @@ ifeq ($(RBX_TOOL_READY),1)
 endif
 
 MBEDTLS_SRCS := $(sort $(wildcard third_party/mbedtls/library/*.c))
-RTOOL_THIRD_PARTY := third_party/xz/embedded.c $(MBEDTLS_SRCS) $(wildcard src/network/*.c) src/filesystem/rebax_archive.c src/filesystem/rebax_fs.c src/filesystem/rebax_fs_tree.c src/filesystem/path_utils.c $(wildcard src/libraries/apk/*.c) $(wildcard src/libraries/bytes/*.c) $(wildcard src/libraries/zip/*.c)
+RTOOL_THIRD_PARTY := third_party/xz/embedded.c third_party/lzma/lzma2_encoder.c $(MBEDTLS_SRCS) $(wildcard src/network/*.c) src/filesystem/rebax_archive.c src/filesystem/rebax_fs.c src/filesystem/rebax_fs_tree.c src/filesystem/path_utils.c $(wildcard src/libraries/apk/*.c) $(wildcard src/libraries/bytes/*.c) $(wildcard src/libraries/zip/*.c)
 RTOOL_HEADERS := $(wildcard src/network/*.h) $(wildcard src/filesystem/*.h) $(wildcard src/libraries/apk/*.h) $(wildcard src/libraries/bytes/*.h) $(wildcard src/libraries/zip/*.h)
 RTOOL_INCLUDES := -Isdk/modern/api/src -Ithird_party -Ithird_party/mbedtls/include -Isrc
 RTOOL_LIBS := -lm

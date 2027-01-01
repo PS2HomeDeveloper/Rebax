@@ -1,0 +1,8 @@
+The LZMA SDK (7-Zip) by Igor Pavlov is placed in the public domain.
+
+Source: https://www.7-zip.org/sdk.html
+
+The files lzma2_encoder.c and lzma2_encoder.h are assembled from LZMA SDK source files.
+Anyone is free to copy, modify, publish, use, compile, sell, or distribute the original
+LZMA SDK code, either in source code form or as a compiled binary, for any purpose,
+commercial or non-commercial, and by any means.
